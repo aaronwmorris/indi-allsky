@@ -3121,6 +3121,25 @@ class ConfigView(FormView):
             'GENERIC_GPIO__A_I2C_ADDRESS'    : self.indi_allsky_config.get('GENERIC_GPIO', {}).get('A_I2C_ADDRESS', '0x12'),
             'GENERIC_GPIO__A_PIN_1'          : self.indi_allsky_config.get('GENERIC_GPIO', {}).get('A_PIN_1', 'D21'),
             'GENERIC_GPIO__A_INVERT_OUTPUT'  : self.indi_allsky_config.get('GENERIC_GPIO', {}).get('A_INVERT_OUTPUT', False),
+            'SHUTTER__CLASSNAME'             : self.indi_allsky_config.get('SHUTTER', {}).get('CLASSNAME', ''),
+            'SHUTTER__INVERT_OUTPUT'         : self.indi_allsky_config.get('SHUTTER', {}).get('INVERT_OUTPUT', False),
+            'SHUTTER__PIN_OPEN'              : self.indi_allsky_config.get('SHUTTER', {}).get('PIN_OPEN', 'D5'),
+            'SHUTTER__PIN_CLOSE'             : self.indi_allsky_config.get('SHUTTER', {}).get('PIN_CLOSE', 'D6'),
+            'SHUTTER__PIN_LIMIT_OPEN'        : self.indi_allsky_config.get('SHUTTER', {}).get('PIN_LIMIT_OPEN', ''),
+            'SHUTTER__PIN_LIMIT_CLOSE'       : self.indi_allsky_config.get('SHUTTER', {}).get('PIN_LIMIT_CLOSE', ''),
+            'SHUTTER__OPEN_SECONDS'          : self.indi_allsky_config.get('SHUTTER', {}).get('OPEN_SECONDS', 5.0),
+            'SHUTTER__CLOSE_SECONDS'         : self.indi_allsky_config.get('SHUTTER', {}).get('CLOSE_SECONDS', 5.0),
+            'SHUTTER__DEADTIME_SECONDS'      : self.indi_allsky_config.get('SHUTTER', {}).get('DEADTIME_SECONDS', 0.25),
+            'SHUTTER__OPEN_DUTY'             : self.indi_allsky_config.get('SHUTTER', {}).get('OPEN_DUTY', 2.5),
+            'SHUTTER__CLOSE_DUTY'            : self.indi_allsky_config.get('SHUTTER', {}).get('CLOSE_DUTY', 12.5),
+            'SHUTTER__SUN_ALT_THRESHOLD'     : self.indi_allsky_config.get('SHUTTER', {}).get('SUN_ALT_THRESHOLD', -1.0),
+            'SHUTTER__CLOSE_ON_RAIN'         : self.indi_allsky_config.get('SHUTTER', {}).get('CLOSE_ON_RAIN', False),
+            'SHUTTER__RAIN_DRY_HOLD_SECONDS' : self.indi_allsky_config.get('SHUTTER', {}).get('RAIN_DRY_HOLD_SECONDS', 600),
+            'SHUTTER__PAUSE_CAPTURE_WHEN_CLOSED' : self.indi_allsky_config.get('SHUTTER', {}).get('PAUSE_CAPTURE_WHEN_CLOSED', False),
+            'SHUTTER__MQTT_TOPIC'            : self.indi_allsky_config.get('SHUTTER', {}).get('MQTT_TOPIC', 'indi-allsky/shutter/set'),
+            'SHUTTER__MQTT_OPEN_PAYLOAD'     : self.indi_allsky_config.get('SHUTTER', {}).get('MQTT_OPEN_PAYLOAD', 'OPEN'),
+            'SHUTTER__MQTT_CLOSE_PAYLOAD'    : self.indi_allsky_config.get('SHUTTER', {}).get('MQTT_CLOSE_PAYLOAD', 'CLOSE'),
+            'SHUTTER__SCRIPT_PATH'           : self.indi_allsky_config.get('SHUTTER', {}).get('SCRIPT_PATH', ''),
             'MANUAL_GPIO__A_CLASSNAME'       : self.indi_allsky_config.get('MANUAL_GPIO', {}).get('A_CLASSNAME', ''),
             'MANUAL_GPIO__A_PIN_1'           : self.indi_allsky_config.get('MANUAL_GPIO', {}).get('A_PIN_1', '21'),
             'MANUAL_GPIO__A_PIN_2'           : self.indi_allsky_config.get('MANUAL_GPIO', {}).get('A_PIN_2', '25'),
@@ -3587,6 +3606,7 @@ class AjaxConfigView(BaseView):
             'DEW_HEATER',
             'FAN',
             'GENERIC_GPIO',
+            'SHUTTER',
             'MANUAL_GPIO',
             'DEVICE',
             'TEMP_SENSOR',
@@ -4212,6 +4232,25 @@ class AjaxConfigView(BaseView):
         self.indi_allsky_config['GENERIC_GPIO']['A_I2C_ADDRESS']        = str(request.json['GENERIC_GPIO__A_I2C_ADDRESS'])
         self.indi_allsky_config['GENERIC_GPIO']['A_PIN_1']              = str(request.json['GENERIC_GPIO__A_PIN_1'])
         self.indi_allsky_config['GENERIC_GPIO']['A_INVERT_OUTPUT']      = bool(request.json['GENERIC_GPIO__A_INVERT_OUTPUT'])
+        self.indi_allsky_config['SHUTTER']['CLASSNAME']                 = str(request.json['SHUTTER__CLASSNAME'])
+        self.indi_allsky_config['SHUTTER']['INVERT_OUTPUT']             = bool(request.json['SHUTTER__INVERT_OUTPUT'])
+        self.indi_allsky_config['SHUTTER']['PIN_OPEN']                  = str(request.json['SHUTTER__PIN_OPEN'])
+        self.indi_allsky_config['SHUTTER']['PIN_CLOSE']                 = str(request.json['SHUTTER__PIN_CLOSE'])
+        self.indi_allsky_config['SHUTTER']['PIN_LIMIT_OPEN']            = str(request.json['SHUTTER__PIN_LIMIT_OPEN'])
+        self.indi_allsky_config['SHUTTER']['PIN_LIMIT_CLOSE']           = str(request.json['SHUTTER__PIN_LIMIT_CLOSE'])
+        self.indi_allsky_config['SHUTTER']['OPEN_SECONDS']              = float(request.json['SHUTTER__OPEN_SECONDS'])
+        self.indi_allsky_config['SHUTTER']['CLOSE_SECONDS']             = float(request.json['SHUTTER__CLOSE_SECONDS'])
+        self.indi_allsky_config['SHUTTER']['DEADTIME_SECONDS']          = float(request.json['SHUTTER__DEADTIME_SECONDS'])
+        self.indi_allsky_config['SHUTTER']['OPEN_DUTY']                 = float(request.json['SHUTTER__OPEN_DUTY'])
+        self.indi_allsky_config['SHUTTER']['CLOSE_DUTY']                = float(request.json['SHUTTER__CLOSE_DUTY'])
+        self.indi_allsky_config['SHUTTER']['SUN_ALT_THRESHOLD']         = float(request.json['SHUTTER__SUN_ALT_THRESHOLD'])
+        self.indi_allsky_config['SHUTTER']['CLOSE_ON_RAIN']             = bool(request.json['SHUTTER__CLOSE_ON_RAIN'])
+        self.indi_allsky_config['SHUTTER']['RAIN_DRY_HOLD_SECONDS']     = int(request.json['SHUTTER__RAIN_DRY_HOLD_SECONDS'])
+        self.indi_allsky_config['SHUTTER']['PAUSE_CAPTURE_WHEN_CLOSED'] = bool(request.json['SHUTTER__PAUSE_CAPTURE_WHEN_CLOSED'])
+        self.indi_allsky_config['SHUTTER']['MQTT_TOPIC']                = str(request.json['SHUTTER__MQTT_TOPIC'])
+        self.indi_allsky_config['SHUTTER']['MQTT_OPEN_PAYLOAD']         = str(request.json['SHUTTER__MQTT_OPEN_PAYLOAD'])
+        self.indi_allsky_config['SHUTTER']['MQTT_CLOSE_PAYLOAD']        = str(request.json['SHUTTER__MQTT_CLOSE_PAYLOAD'])
+        self.indi_allsky_config['SHUTTER']['SCRIPT_PATH']               = str(request.json['SHUTTER__SCRIPT_PATH'])
         self.indi_allsky_config['MANUAL_GPIO']['A_CLASSNAME']           = str(request.json['MANUAL_GPIO__A_CLASSNAME'])
         self.indi_allsky_config['MANUAL_GPIO']['A_PIN_1']               = str(request.json['MANUAL_GPIO__A_PIN_1'])
         self.indi_allsky_config['MANUAL_GPIO']['A_PIN_2']               = str(request.json['MANUAL_GPIO__A_PIN_2'])
@@ -8243,7 +8282,7 @@ class AjaxLensSolverView(BaseView):
 
 class ManualGpioView(TemplateView):
     decorators = [login_required]
-    page_title = 'Manual GPIO'
+    page_title = 'Device Control'
 
 
     def get_context(self):
@@ -8251,6 +8290,11 @@ class ManualGpioView(TemplateView):
 
         from ..devices import generic as indi_allsky_gpio
         from ..devices.exceptions import DeviceControlException
+
+
+        context['shutter_class'] = self.indi_allsky_config.get('SHUTTER', {}).get('CLASSNAME', '')
+        context['shutter_mode'] = str(self._miscDb.getState('SHUTTER_MODE', default='auto')).lower()
+        context['shutter_state'] = str(self._miscDb.getState('SHUTTER_STATE', default='unknown')).lower()
 
 
         gpio_class_str = self.indi_allsky_config.get('MANUAL_GPIO', {}).get('A_CLASSNAME')
@@ -8368,6 +8412,47 @@ class AjaxManualGpioView(BaseView):
 
         #pin.deinit()  # deinit returns pin to default state
 
+        return jsonify(message)
+
+
+class AjaxShutterControlView(BaseView):
+    methods = ['POST']
+    decorators = [login_required]
+
+    def dispatch_request(self):
+        if not app.config['LOGIN_DISABLED']:
+            if not current_user.is_admin:
+                message = {
+                    'failure-message' : 'User is not an admin',
+                }
+                return jsonify(message), 400
+
+
+        shutter_class_str = self.indi_allsky_config.get('SHUTTER', {}).get('CLASSNAME')
+        if not shutter_class_str:
+            message = {
+                'failure-message' : 'Shutter not configured',
+            }
+            return jsonify(message), 400
+
+
+        payload = request.get_json(silent=True) or {}
+        mode = str(payload.get('SHUTTER_MODE', '')).lower()
+        if mode not in ('auto', 'open', 'closed'):
+            message = {
+                'failure-message' : 'Invalid shutter mode',
+            }
+            return jsonify(message), 400
+
+
+        self._miscDb.setState('SHUTTER_MODE', mode)
+        shutter_state = str(self._miscDb.getState('SHUTTER_STATE', default='unknown')).lower()
+
+        message = {
+            'success-message' : 'Shutter mode set to {0:s}'.format(mode),
+            'shutter_mode' : mode,
+            'shutter_state' : shutter_state,
+        }
         return jsonify(message)
 
 
@@ -14855,6 +14940,7 @@ bp_allsky.add_url_rule('/ajax/focuscontroller', view_func=AjaxFocusControllerVie
 
 bp_allsky.add_url_rule('/manual_gpio', view_func=ManualGpioView.as_view('manual_gpio_view', template_name='manual_gpio.html'))
 bp_allsky.add_url_rule('/ajax/manual_gpio', view_func=AjaxManualGpioView.as_view('ajax_manual_gpio_view'))
+bp_allsky.add_url_rule('/ajax/shutter_control', view_func=AjaxShutterControlView.as_view('ajax_shutter_control_view'))
 
 bp_allsky.add_url_rule('/log', view_func=LogView.as_view('log_view', template_name='log.html'))
 bp_allsky.add_url_rule('/log/indiserver', view_func=LogIndiserverLogView.as_view('log_indiserver_view', template_name='log.html'))

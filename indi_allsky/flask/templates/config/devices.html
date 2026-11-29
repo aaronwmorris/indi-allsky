@@ -11,7 +11,7 @@
             <div class="tw:card-body tw:p-6 tw:flex tw:flex-col tw:gap-4">
                 <div class="tw:flex tw:items-center tw:justify-between">
                     <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-widest tw:text-base-content/50">Manual & Generic GPIO Relays</span>
-                    <a href="{{ url_for('indi_allsky.manual_gpio_view') }}" class="tw:link tw:link-info tw:text-xs tw:no-underline">Manual GPIO View</a>
+                    <a href="{{ url_for('indi_allsky.manual_gpio_view') }}" class="tw:link tw:link-info tw:text-xs tw:no-underline">Device Control</a>
                 </div>
 
                 <!-- Manual GPIO Class & Pins -->
@@ -79,6 +79,129 @@
                     </div>
                 </div>
 
+            </div>
+        </div>
+
+        <!-- Shutter / Cover Controller Card -->
+        <div class="tw:card tw:bg-base-200 tw:border tw:border-base-300 tw:rounded-[var(--radius-box)] shadow-sm">
+            <div class="tw:card-body tw:p-6 tw:flex tw:flex-col tw:gap-4">
+                <div class="tw:flex tw:items-center tw:justify-between">
+                    <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-widest tw:text-base-content/50">Mechanical Shutter / Cover Controller</span>
+                    <a href="https://github.com/aaronwmorris/indi-allsky/wiki/Shutter-Control" class="tw:link tw:link-info tw:text-xs tw:no-underline" target="_blank">Shutter Wiki</a>
+                </div>
+
+                <div class="tw:grid tw:grid-cols-1 md:tw:grid-cols-4 tw:gap-2 md:tw:gap-4 tw:items-center tw:py-3 tw:border-b tw:border-base-300/60">
+                    <div class="tw:flex tw:flex-col">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.SHUTTER__CLASSNAME.label.text }}</span>
+                        <span class="tw:text-[0.625rem] tw:text-base-content/40">Select shutter actuator driver</span>
+                    </div>
+                    <div class="md:tw:col-span-3 tw:flex tw:flex-col">
+                        {{ form_config.SHUTTER__CLASSNAME(class='tw:select tw:select-bordered tw:select-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="SHUTTER__CLASSNAME-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                </div>
+
+                <div class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-2 md:tw:grid-cols-4 tw:gap-4">
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.SHUTTER__PIN_OPEN.label.text }}</span>
+                        {{ form_config.SHUTTER__PIN_OPEN(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="SHUTTER__PIN_OPEN-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.SHUTTER__PIN_CLOSE.label.text }}</span>
+                        {{ form_config.SHUTTER__PIN_CLOSE(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="SHUTTER__PIN_CLOSE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.SHUTTER__PIN_LIMIT_OPEN.label.text }}</span>
+                        {{ form_config.SHUTTER__PIN_LIMIT_OPEN(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="SHUTTER__PIN_LIMIT_OPEN-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.SHUTTER__PIN_LIMIT_CLOSE.label.text }}</span>
+                        {{ form_config.SHUTTER__PIN_LIMIT_CLOSE(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="SHUTTER__PIN_LIMIT_CLOSE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                </div>
+
+                <div class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-3 md:tw:grid-cols-5 tw:gap-4">
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.SHUTTER__OPEN_SECONDS.label.text }}</span>
+                        {{ form_config.SHUTTER__OPEN_SECONDS(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="SHUTTER__OPEN_SECONDS-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.SHUTTER__CLOSE_SECONDS.label.text }}</span>
+                        {{ form_config.SHUTTER__CLOSE_SECONDS(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="SHUTTER__CLOSE_SECONDS-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.SHUTTER__DEADTIME_SECONDS.label.text }}</span>
+                        {{ form_config.SHUTTER__DEADTIME_SECONDS(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="SHUTTER__DEADTIME_SECONDS-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.SHUTTER__OPEN_DUTY.label.text }}</span>
+                        {{ form_config.SHUTTER__OPEN_DUTY(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="SHUTTER__OPEN_DUTY-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.SHUTTER__CLOSE_DUTY.label.text }}</span>
+                        {{ form_config.SHUTTER__CLOSE_DUTY(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="SHUTTER__CLOSE_DUTY-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                </div>
+
+                <div class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-2 md:tw:grid-cols-4 tw:gap-4">
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.SHUTTER__SUN_ALT_THRESHOLD.label.text }}</span>
+                        {{ form_config.SHUTTER__SUN_ALT_THRESHOLD(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="SHUTTER__SUN_ALT_THRESHOLD-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.SHUTTER__RAIN_DRY_HOLD_SECONDS.label.text }}</span>
+                        {{ form_config.SHUTTER__RAIN_DRY_HOLD_SECONDS(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="SHUTTER__RAIN_DRY_HOLD_SECONDS-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.SHUTTER__INVERT_OUTPUT.label.text }}</span>
+                        {{ form_config.SHUTTER__INVERT_OUTPUT(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
+                        <div id="SHUTTER__INVERT_OUTPUT-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.SHUTTER__CLOSE_ON_RAIN.label.text }}</span>
+                        {{ form_config.SHUTTER__CLOSE_ON_RAIN(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
+                        <div id="SHUTTER__CLOSE_ON_RAIN-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                </div>
+
+                <div class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-2 md:tw:grid-cols-5 tw:gap-4">
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.SHUTTER__MQTT_TOPIC.label.text }}</span>
+                        {{ form_config.SHUTTER__MQTT_TOPIC(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="SHUTTER__MQTT_TOPIC-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.SHUTTER__MQTT_OPEN_PAYLOAD.label.text }}</span>
+                        {{ form_config.SHUTTER__MQTT_OPEN_PAYLOAD(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="SHUTTER__MQTT_OPEN_PAYLOAD-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.SHUTTER__MQTT_CLOSE_PAYLOAD.label.text }}</span>
+                        {{ form_config.SHUTTER__MQTT_CLOSE_PAYLOAD(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="SHUTTER__MQTT_CLOSE_PAYLOAD-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.SHUTTER__SCRIPT_PATH.label.text }}</span>
+                        {{ form_config.SHUTTER__SCRIPT_PATH(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="SHUTTER__SCRIPT_PATH-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.SHUTTER__PAUSE_CAPTURE_WHEN_CLOSED.label.text }}</span>
+                        {{ form_config.SHUTTER__PAUSE_CAPTURE_WHEN_CLOSED(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
+                        <div id="SHUTTER__PAUSE_CAPTURE_WHEN_CLOSED-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                </div>
             </div>
         </div>
 
