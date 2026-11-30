@@ -429,8 +429,11 @@ class ImageWorker(Process):
             if self.config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_SMOOTHING', False):
                 history = self.cloudiness_index_history.setdefault(camera.id, [])
                 raw_index = i_ref.cloudiness_index
-                i_ref.cloudiness_index = sensors_mapping.apply_cloudiness_smoothing(raw_index, history)
-                if raw_index is not None:
+                if raw_index is None:
+                    # Don't smooth a recovered reading against values from before an outage.
+                    history.clear()
+                else:
+                    i_ref.cloudiness_index = sensors_mapping.apply_cloudiness_smoothing(raw_index, history)
                     history.append(raw_index)
                     del history[:-3]
             else:

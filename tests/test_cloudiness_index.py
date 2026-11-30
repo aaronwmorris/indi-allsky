@@ -308,9 +308,32 @@ def test_image_cloudiness_calculation_uses_snapshot_after_releasing_lock(monkeyp
     assert image_ref.cloudiness_index == (result if enabled else None)
     assert worker.cloudiness_index_history[18] == [90.0, 90.0, 90.0]
     if enabled and smoothing:
-        assert worker.cloudiness_index_history[17] == ([20.0, 30.0, expected] if expected is not None else [10.0, 20.0, 30.0])
+        # An unavailable reading resets history so recovery is not smoothed against stale values.
+        assert worker.cloudiness_index_history[17] == ([20.0, 30.0, expected] if expected is not None else [])
     elif enabled:
         assert 17 not in worker.cloudiness_index_history
+
+
+def test_smoothing_restarts_after_cloudiness_becomes_unavailable(monkeypatch):
+    method = _source_member('image.py', 'ImageWorker', 'processImage')
+    start = method.body.index(_source_assignment(method.body, 'i_ref.cloudiness_index'))
+    raw_indices = iter([80.0, 80.0, None, 20.0])
+    monkeypatch.setattr(sensors_mapping, 'calculate_cloudiness_index', lambda config, getter: next(raw_indices))
+
+    values = Array('f', [0.0] * 110)
+    worker = SimpleNamespace(config=_config(CLOUDINESS_INDEX_SMOOTHING=True), sensors_user_av=values,
+                             sensors_user_read_time_av=None, cloudiness_index_history={})
+    results = []
+    for _ in range(4):
+        image_ref = SimpleNamespace(cloudiness_index=None)
+        _exec_source('image.py', method.body[start:start + 2],
+                     {'self': worker, 'i_ref': image_ref, 'sensors_mapping': sensors_mapping,
+                      'time': __import__('time'), 'camera': SimpleNamespace(id=17)})
+        results.append(image_ref.cloudiness_index)
+
+    # The post-outage reading is reported raw, not pulled towards the pre-outage 80%.
+    assert results == [80.0, 80.0, None, 20.0]
+    assert worker.cloudiness_index_history[17] == [20.0]
 
 
 @pytest.mark.parametrize('config', [{}, {'TEMP_SENSOR': {}}, _config(CLOUDINESS_INDEX_ENABLE=False)])
@@ -1021,6 +1044,29 @@ def test_failed_ancillary_conversion_leaves_shared_values_untouched():
 
     assert values[:] == [1.0] * 110
     assert read_times[10:12] == [0.0, 0.0]
+
+
+def test_sensor_write_path_is_unchanged_when_freshness_tracking_is_disabled(monkeypatch):
+    import indi_allsky.sensor as sensor_module
+
+    class Sensor:
+        slot = 10
+        METADATA = {'count': 2}
+
+        def update(self):
+            return {'data': (7.0, -9.0), 'dew_point': 3.0}
+
+    def unexpected(*args):
+        raise AssertionError('tracking-only helper used with cloudiness disabled')
+
+    monkeypatch.setattr(sensor_module, '_write_sensor_data', unexpected)
+    monkeypatch.setattr(sensor_module, '_record_sensor_read_times', unexpected)
+    values = Array('f', [1.0] * 110)
+    worker = SimpleNamespace(sensors=[Sensor()], sensors_user_av=values, sensors_user_read_time_av=None)
+    SensorWorker.update_sensors(worker)
+
+    assert values[10:12] == [7.0, -9.0]
+    assert values[constants.SENSOR_USER_DEW_POINT] == 3.0
 
 
 @pytest.mark.parametrize('key,value', [

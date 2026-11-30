@@ -23,8 +23,9 @@ logger = logging.getLogger('indi_allsky')
 
 
 def _write_sensor_data(values, sensor, sensor_data):
-    # Caller must hold the values lock.  Returns the number of slot values written.
-    # Convert every reading first so a bad value cannot leave a partial write behind.
+    # Used only when freshness tracking is enabled.  Caller must hold the values lock.
+    # Convert every reading first so a bad value cannot leave a partial write behind;
+    # returns the number of slot values written.
     ancillary_slots = (
         ('dew_point', constants.SENSOR_USER_DEW_POINT),
         ('frost_point', constants.SENSOR_USER_FROST_POINT),
@@ -716,13 +717,37 @@ class SensorWorker(Process):
                 sensor_data = sensor.update()
 
                 with self.sensors_user_av.get_lock():
-                    read_count = 0
-                    try:
-                        read_count = _write_sensor_data(self.sensors_user_av, sensor, sensor_data)
-                    finally:
-                        # Same lock acquisition as the values, so snapshots never pair a new value with a stale timestamp.
-                        _record_sensor_read_times(self.sensors_user_read_time_av, sensor, read_count)
-                        read_times_recorded = True
+                    if self.sensors_user_read_time_av is None:
+                        # Freshness tracking disabled (cloudiness index off): original write path.
+                        if not isinstance(sensor_data.get('dew_point'), type(None)):
+                            self.sensors_user_av[constants.SENSOR_USER_DEW_POINT] = float(sensor_data['dew_point'])
+
+                        if not isinstance(sensor_data.get('frost_point'), type(None)):
+                            self.sensors_user_av[constants.SENSOR_USER_FROST_POINT] = float(sensor_data['frost_point'])
+
+                        if not isinstance(sensor_data.get('heat_index'), type(None)):
+                            self.sensors_user_av[constants.SENSOR_USER_HEAT_INDEX] = float(sensor_data['heat_index'])
+
+                        if not isinstance(sensor_data.get('wind_degrees'), type(None)):
+                            self.sensors_user_av[constants.SENSOR_USER_WIND_DIR] = float(sensor_data['wind_degrees'])
+
+                        if not isinstance(sensor_data.get('sqm_mag'), type(None)):
+                            self.sensors_user_av[constants.SENSOR_USER_SENSOR_SQM_MAG] = float(sensor_data['sqm_mag'])
+
+                        if not isinstance(sensor_data.get('rain'), type(None)):
+                            self.sensors_user_av[constants.SENSOR_USER_RAIN] = float(sensor_data['rain'])
+
+
+                        for i, v in enumerate(sensor_data['data']):
+                            self.sensors_user_av[sensor.slot + i] = float(v)
+                    else:
+                        read_count = 0
+                        try:
+                            read_count = _write_sensor_data(self.sensors_user_av, sensor, sensor_data)
+                        finally:
+                            # Same lock acquisition as the values, so snapshots never pair a new value with a stale timestamp.
+                            _record_sensor_read_times(self.sensors_user_read_time_av, sensor, read_count)
+                            read_times_recorded = True
             except SensorReadException as e:
                 logger.error('SensorReadException: {0:s}'.format(str(e)))
             except OSError as e:
