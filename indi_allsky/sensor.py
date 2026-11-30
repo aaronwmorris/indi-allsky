@@ -22,6 +22,40 @@ from .devices.exceptions import DeviceControlException
 logger = logging.getLogger('indi_allsky')
 
 
+def _write_sensor_data(values, sensor, sensor_data):
+    # Caller must hold the values lock.  Returns the number of slot values written.
+    ancillary_slots = (
+        ('dew_point', constants.SENSOR_USER_DEW_POINT),
+        ('frost_point', constants.SENSOR_USER_FROST_POINT),
+        ('heat_index', constants.SENSOR_USER_HEAT_INDEX),
+        ('wind_degrees', constants.SENSOR_USER_WIND_DIR),
+        ('sqm_mag', constants.SENSOR_USER_SENSOR_SQM_MAG),
+        ('rain', constants.SENSOR_USER_RAIN),
+    )
+    for key, index in ancillary_slots:
+        if not isinstance(sensor_data.get(key), type(None)):
+            values[index] = float(sensor_data[key])
+
+    updated_count = 0
+    for updated_count, value in enumerate(sensor_data['data'], start=1):
+        values[sensor.slot + updated_count - 1] = float(value)
+
+    return updated_count
+
+
+def _record_sensor_read_times(read_times, sensor, read_count):
+    # Caller must hold the sensor values lock.
+    if read_times is None:
+        return
+
+    read_time = time.monotonic()
+    for offset in range(sensor.METADATA['count']):
+        index = sensor.slot + offset
+        if 0 <= index < len(read_times):
+            read_times[index] = read_time if offset < read_count else 0.0
+
+
+
 ### lgpio module appears to not be thread safe when using with multiprocessing
 
 class SensorWorker(Process):
@@ -676,34 +710,18 @@ class SensorWorker(Process):
     def update_sensors(self):
         # update sensor readings
         for sensor in self.sensors:
-            read_count = 0
+            read_times_recorded = False
             try:
                 sensor_data = sensor.update()
 
                 with self.sensors_user_av.get_lock():
-                    if not isinstance(sensor_data.get('dew_point'), type(None)):
-                        self.sensors_user_av[constants.SENSOR_USER_DEW_POINT] = float(sensor_data['dew_point'])
-
-                    if not isinstance(sensor_data.get('frost_point'), type(None)):
-                        self.sensors_user_av[constants.SENSOR_USER_FROST_POINT] = float(sensor_data['frost_point'])
-
-                    if not isinstance(sensor_data.get('heat_index'), type(None)):
-                        self.sensors_user_av[constants.SENSOR_USER_HEAT_INDEX] = float(sensor_data['heat_index'])
-
-                    if not isinstance(sensor_data.get('wind_degrees'), type(None)):
-                        self.sensors_user_av[constants.SENSOR_USER_WIND_DIR] = float(sensor_data['wind_degrees'])
-
-                    if not isinstance(sensor_data.get('sqm_mag'), type(None)):
-                        self.sensors_user_av[constants.SENSOR_USER_SENSOR_SQM_MAG] = float(sensor_data['sqm_mag'])
-
-                    if not isinstance(sensor_data.get('rain'), type(None)):
-                        self.sensors_user_av[constants.SENSOR_USER_RAIN] = float(sensor_data['rain'])
-
-
-                    updated_count = 0
-                    for updated_count, value in enumerate(sensor_data['data'], start=1):
-                        self.sensors_user_av[sensor.slot + updated_count - 1] = float(value)
-                    read_count = updated_count
+                    read_count = 0
+                    try:
+                        read_count = _write_sensor_data(self.sensors_user_av, sensor, sensor_data)
+                    finally:
+                        # Same lock acquisition as the values, so snapshots never pair a new value with a stale timestamp.
+                        _record_sensor_read_times(self.sensors_user_read_time_av, sensor, read_count)
+                        read_times_recorded = True
             except SensorReadException as e:
                 logger.error('SensorReadException: {0:s}'.format(str(e)))
             except OSError as e:
@@ -713,13 +731,10 @@ class SensorWorker(Process):
             except IndexError as e:
                 logger.error('Sensor slot error: {0:s}'.format(str(e)))
             finally:
-                if self.sensors_user_read_time_av is not None:
+                if not read_times_recorded and self.sensors_user_read_time_av is not None:
+                    # sensor.update() failed before any value was written; only invalidate.
                     with self.sensors_user_av.get_lock():
-                        read_time = time.monotonic()
-                        for offset in range(sensor.METADATA['count']):
-                            index = sensor.slot + offset
-                            if 0 <= index < len(self.sensors_user_read_time_av):
-                                self.sensors_user_read_time_av[index] = read_time if offset < read_count else 0.0
+                        _record_sensor_read_times(self.sensors_user_read_time_av, sensor, 0)
 
 
     def check_dew_heater_thresholds(self):

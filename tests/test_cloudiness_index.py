@@ -939,6 +939,62 @@ def test_unexpected_sensor_errors_propagate_and_invalidate_readings(error_type, 
         assert read_times[12] == 100.0
 
 
+@pytest.mark.parametrize('outcome', ['success', 'update_fails', 'write_fails'])
+def test_sensor_values_and_timestamps_change_in_one_lock_acquisition(monkeypatch, outcome):
+    import indi_allsky.sensor as sensor_module
+
+    class InvalidReading:
+        def __float__(self):
+            raise ValueError('bad reading')
+
+    class Sensor:
+        slot = 10
+        METADATA = {'count': 2}
+
+        def update(self):
+            if outcome == 'update_fails':
+                raise SensorReadException('Disconnected')
+            return {'data': (7.0, InvalidReading() if outcome == 'write_fails' else -9.0)}
+
+    values = Array('f', [0.0] * 110)
+    values[10:12] = [1.0, -1.0]
+    read_times = Array('d', [50.0] * 110)
+    snapshots = []
+
+    class RecordingLock:
+        def __enter__(self):
+            values.get_lock().acquire()
+
+        def __exit__(self, *exc):
+            snapshots.append((values[10:12], read_times[10:12]))
+            values.get_lock().release()
+
+    class LockedValues:
+        def get_lock(self):
+            return RecordingLock()
+
+        def __setitem__(self, index, value):
+            values[index] = value
+
+    monkeypatch.setattr(sensor_module, 'time', SimpleNamespace(monotonic=lambda: 100.0))
+    worker = SimpleNamespace(sensors=[Sensor()], sensors_user_av=LockedValues(),
+                             sensors_user_read_time_av=read_times)
+    if outcome == 'write_fails':
+        with pytest.raises(ValueError):
+            SensorWorker.update_sensors(worker)
+    else:
+        SensorWorker.update_sensors(worker)
+
+    assert len(snapshots) == 1
+    for slot_values, slot_times in snapshots:
+        for value, original, read_time in zip(slot_values, (1.0, -1.0), slot_times):
+            # A changed value must never be published alongside its previous timestamp.
+            assert value == original or read_time in (0.0, 100.0)
+            assert read_time != 50.0
+    expected_times = {'success': [100.0, 100.0], 'update_fails': [0.0, 0.0], 'write_fails': [0.0, 0.0]}
+    assert snapshots[-1][1] == expected_times[outcome]
+
+
 @pytest.mark.parametrize('key,value', [
     ('CLOUDINESS_INDEX_COEFFICIENT', 0.0), ('CLOUDINESS_INDEX_COEFFICIENT', -1.0),
     ('CLOUDINESS_INDEX_COEFFICIENT', 10.1), ('CLOUDINESS_INDEX_OFFSET', -100.1),
@@ -1094,7 +1150,7 @@ def test_sensor_poll_only_locks_and_tracks_freshness_when_enabled(monkeypatch, e
     SensorWorker.update_sensors(worker)
 
     assert values.values[10:12] == [10.0, -5.0]
-    assert values.lock_count == (3 if enabled else 1)
+    assert values.lock_count == (2 if enabled else 1)
     assert monotonic.call_count == int(enabled)
     timestamps = controller.sensors_user_read_time_av
     if enabled:
