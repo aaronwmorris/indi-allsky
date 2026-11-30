@@ -1,12 +1,15 @@
 import ast
+import copy
 import io
 import json
 import logging
 import math
+import sys
 from functools import lru_cache
 from multiprocessing import Array
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -916,6 +919,158 @@ def test_runtime_enforces_form_calibration_limits(key, value):
 def test_overflow_from_finite_readings_is_unavailable():
     assert sensors_mapping.calculate_cloudiness_index(
         _config(), _values({10: -1e308, 11: 1e308})) is None
+
+
+def _allsky_sensor_controller(config):
+    source_class = _source_member('allsky.py', 'IndiAllSky')
+    initializer = copy.deepcopy(_source_member('allsky.py', 'IndiAllSky', '__init__'))
+    first = initializer.body.index(_source_assignment(initializer.body, 'self.sensors_user_av'))
+    last = initializer.body.index(_source_assignment(initializer.body, 'self.exposure_av'))
+    initializer.body = initializer.body[first:last]
+    methods = [
+        node for node in source_class.body
+        if getattr(node, 'name', None) in (
+            '_configureSensorReadTimes', '_startImageWorker', '_startSensorWorker', 'reload_handler',
+        )
+    ]
+    controller_class = ast.ClassDef(
+        name='SensorController', bases=[], keywords=[], body=[initializer, *methods], decorator_list=[],
+    )
+    ast.fix_missing_locations(controller_class)
+
+    allocations = []
+
+    def tracked_array(typecode, values):
+        allocations.append(typecode)
+        return Array(typecode, values)
+
+    namespace = {
+        '__package__': 'indi_allsky', 'Array': tracked_array,
+        'logger': logging.getLogger('test'), '__config_level__': 1,
+    }
+    _exec_source('allsky.py', [controller_class], namespace)
+    controller = namespace['SensorController'].__new__(namespace['SensorController'])
+    controller.config = config
+    controller.__init__()
+    return controller, namespace, allocations
+
+
+@pytest.mark.parametrize('config, enabled', [
+    ({}, False),
+    ({'TEMP_SENSOR': {}}, False),
+    (_config(CLOUDINESS_INDEX_ENABLE=False), False),
+    (_config(CLOUDINESS_INDEX_ENABLE=True), True),
+])
+def test_sensor_timestamp_allocation_follows_cloudiness_setting(config, enabled):
+    controller, _, allocations = _allsky_sensor_controller(config)
+
+    assert allocations == (['f', 'd'] if enabled else ['f'])
+    if enabled:
+        assert controller.sensors_user_read_time_av[:] == [0.0] * 110
+    else:
+        assert controller.sensors_user_read_time_av is None
+
+
+@pytest.mark.parametrize('initial_enabled, reloaded_enabled', [
+    (False, False), (False, True), (True, False), (True, True),
+])
+def test_reload_updates_shared_timestamp_array_before_workers_start(
+        monkeypatch, initial_enabled, reloaded_enabled):
+    controller, namespace, allocations = _allsky_sensor_controller(
+        _config(CLOUDINESS_INDEX_ENABLE=initial_enabled))
+    previous = controller.sensors_user_read_time_av
+    if previous is not None:
+        previous[10] = 100.0
+    config = _config(CLOUDINESS_INDEX_ENABLE=reloaded_enabled)
+    namespace['IndiAllSkyConfig'] = lambda: SimpleNamespace(
+        config=config, config_level=1, config_id=42)
+    states = []
+    controller._miscDb = SimpleNamespace(setState=lambda *args: states.append(args))
+    controller.reload_handler()
+
+    timestamps = controller.sensors_user_read_time_av
+    assert (timestamps is not None) is reloaded_enabled
+    assert allocations.count('d') == int(initial_enabled or reloaded_enabled)
+    if initial_enabled and reloaded_enabled:
+        assert timestamps is previous
+    if not initial_enabled and reloaded_enabled:
+        assert timestamps[:] == [0.0] * 110
+    assert states == [('CONFIG_ID', 42)]
+
+    class ImageWorker:
+        def __init__(self, *args, sensors_user_read_time_av):
+            self.sensors_user_read_time_av = sensors_user_read_time_av
+
+        def start(self):
+            pass
+
+    image_module = ModuleType('indi_allsky.image')
+    image_module.ImageWorker = ImageWorker
+    monkeypatch.setitem(sys.modules, 'indi_allsky.image', image_module)
+    monkeypatch.setattr(SensorWorker, 'start', lambda self: None)
+    controller.image_worker = controller.sensor_worker = None
+    controller.image_worker_idx = controller.sensor_worker_idx = 0
+    controller.image_error_q = controller.image_q = controller.upload_q = None
+    controller.sensor_q = controller.sensor_error_q = None
+    controller.position_av = controller.exposure_av = controller.gain_av = controller.binning_av = None
+    controller.sensors_temp_av = controller.night_av = controller.astro_av = None
+    controller._startImageWorker()
+    controller._startSensorWorker()
+
+    assert controller.image_worker.sensors_user_read_time_av is timestamps
+    assert controller.sensor_worker.sensors_user_read_time_av is timestamps
+    if timestamps is not None:
+        assert timestamps[:] == [0.0] * 110
+
+
+@pytest.mark.parametrize('enabled', [False, True])
+def test_sensor_poll_only_locks_and_tracks_freshness_when_enabled(monkeypatch, enabled):
+    import indi_allsky.sensor as sensor_module
+
+    class Sensor:
+        slot = 10
+        METADATA = {'count': 2}
+
+        def update(self):
+            return {'data': [10.0, -5.0]}
+
+    class CountingSensorArray:
+        def __init__(self):
+            self.values = Array('f', [0.0] * 110)
+            self.lock_count = 0
+
+        def get_lock(self):
+            self.lock_count += 1
+            return self.values.get_lock()
+
+        def __setitem__(self, index, value):
+            self.values[index] = value
+
+    controller, _, _ = _allsky_sensor_controller(_config(CLOUDINESS_INDEX_ENABLE=enabled))
+    controller.sensors_user_av = values = CountingSensorArray()
+    controller.sensor_worker = None
+    controller.sensor_worker_idx = 0
+    controller.sensor_q = controller.sensor_error_q = None
+    controller.sensors_temp_av = controller.night_av = controller.astro_av = None
+    monkeypatch.setattr(SensorWorker, 'start', lambda self: None)
+    controller._startSensorWorker()
+    worker = controller.sensor_worker
+    worker.sensors = [Sensor()]
+    monotonic = Mock(return_value=100.0)
+    monkeypatch.setattr(sensor_module, 'time', SimpleNamespace(monotonic=monotonic))
+    SensorWorker.update_sensors(worker)
+
+    assert values.values[10:12] == [10.0, -5.0]
+    assert values.lock_count == (3 if enabled else 1)
+    assert monotonic.call_count == int(enabled)
+    timestamps = controller.sensors_user_read_time_av
+    if enabled:
+        assert timestamps[10] == 100.0
+        assert timestamps[10] == timestamps[11]
+        assert sensors_mapping.get_fresh_sensor_value(
+            values.values[:], timestamps[:], 11, now=101.0) == -5.0
+    else:
+        assert timestamps is None
 
 
 def test_sensor_restart_clears_read_validity_and_passes_shared_timestamps(monkeypatch):

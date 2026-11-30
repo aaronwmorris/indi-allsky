@@ -188,7 +188,8 @@ class IndiAllSky(object):
         # 108 reserved for future use
         # 109 reserved for future use
         self.sensors_user_av = Array('f', [0.0 for x in range(110)])
-        self.sensors_user_read_time_av = Array('d', [0.0 for x in range(110)])
+        self.sensors_user_read_time_av = None
+        self._configureSensorReadTimes()
 
 
         ### all values in microseconds (0.000001 second)
@@ -299,6 +300,14 @@ class IndiAllSky(object):
         signal.signal(signal.SIGHUP, self.sighup_handler_main)
         signal.signal(signal.SIGTERM, self.sigterm_handler_main)
         signal.signal(signal.SIGINT, self.sigint_handler_main)
+
+
+    def _configureSensorReadTimes(self):
+        if self.config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_ENABLE', False):
+            if self.sensors_user_read_time_av is None:
+                self.sensors_user_read_time_av = Array('d', [0.0 for x in range(110)])
+        else:
+            self.sensors_user_read_time_av = None
 
 
 
@@ -644,8 +653,9 @@ class IndiAllSky(object):
         self.sensor_worker_idx += 1
 
         logger.info('Starting Sensor-%d worker', self.sensor_worker_idx)
-        with self.sensors_user_av.get_lock():
-            self.sensors_user_read_time_av[:] = [0.0] * len(self.sensors_user_read_time_av)
+        if self.sensors_user_read_time_av is not None:
+            with self.sensors_user_av.get_lock():
+                self.sensors_user_read_time_av[:] = [0.0] * len(self.sensors_user_read_time_av)
         self.sensor_worker = SensorWorker(
             self.sensor_worker_idx,
             self.config,
@@ -834,6 +844,7 @@ class IndiAllSky(object):
 
         # overwrite config
         self.config = self._config_obj.config
+        self._configureSensorReadTimes()
 
 
         if __config_level__ != self._config_obj.config_level:
