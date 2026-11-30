@@ -151,7 +151,7 @@ def _normalize_cloudiness_calibration(clear_sky_temp, cloudy_sky_temp,
     cloudy_sky_c = cloudy_sky_c * coefficient
     clear_delta = clear_ground_c - clear_sky_c
     span = clear_delta - (cloudy_ground_c - cloudy_sky_c)
-    if not math.isfinite(span) or span <= 2.0 or math.isclose(span, 2.0, rel_tol=0.0, abs_tol=1e-12):
+    if not math.isfinite(span) or span <= 2.0:
         return None
 
     return clear_delta, span

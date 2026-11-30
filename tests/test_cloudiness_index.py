@@ -473,7 +473,7 @@ def test_calibration_span_must_exceed_two_celsius(clear_delta, cloudy_delta, val
 @pytest.mark.parametrize('unit', ['c', 'f', 'k'])
 @pytest.mark.parametrize('span,valid', [
     (0.0, False), (-3.0, False), (1.9, False), (2.0, False),
-    (math.nextafter(2.0, math.inf), False), (2.000001, True), (30.0, True),
+    (2.000001, True), (30.0, True),
 ])
 def test_shared_cloudiness_calibration_validation_normalizes_units(unit, span, valid):
     def reference(temperature):
@@ -494,6 +494,15 @@ def test_shared_cloudiness_calibration_validation_rejects_invalid_references(pos
     references = [-20.0, 10.0, 10.0, 10.0]
     references[position] = value
     assert sensors_mapping.validate_cloudiness_calibration(*references) is False
+
+
+@pytest.mark.parametrize('span, valid', [
+    (math.nextafter(2.0, -math.inf), False),
+    (2.0, False),
+    (math.nextafter(2.0, math.inf), True),
+])
+def test_cloudiness_calibration_uses_strict_two_degree_boundary(span, valid):
+    assert sensors_mapping.validate_cloudiness_calibration(-span, 0.0, 0.0, 0.0) is valid
 
 
 def test_shared_cloudiness_calibration_validation_rejects_overflowing_span():
