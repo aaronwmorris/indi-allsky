@@ -24,6 +24,7 @@ logger = logging.getLogger('indi_allsky')
 
 def _write_sensor_data(values, sensor, sensor_data):
     # Caller must hold the values lock.  Returns the number of slot values written.
+    # Convert every reading first so a bad value cannot leave a partial write behind.
     ancillary_slots = (
         ('dew_point', constants.SENSOR_USER_DEW_POINT),
         ('frost_point', constants.SENSOR_USER_FROST_POINT),
@@ -32,15 +33,15 @@ def _write_sensor_data(values, sensor, sensor_data):
         ('sqm_mag', constants.SENSOR_USER_SENSOR_SQM_MAG),
         ('rain', constants.SENSOR_USER_RAIN),
     )
-    for key, index in ancillary_slots:
-        if not isinstance(sensor_data.get(key), type(None)):
-            values[index] = float(sensor_data[key])
+    writes = [(index, float(sensor_data[key])) for key, index in ancillary_slots
+              if not isinstance(sensor_data.get(key), type(None))]
+    readings = [float(value) for value in sensor_data['data']]
+    writes.extend((sensor.slot + offset, value) for offset, value in enumerate(readings))
 
-    updated_count = 0
-    for updated_count, value in enumerate(sensor_data['data'], start=1):
-        values[sensor.slot + updated_count - 1] = float(value)
+    for index, value in writes:
+        values[index] = value
 
-    return updated_count
+    return len(readings)
 
 
 def _record_sensor_read_times(read_times, sensor, read_count):

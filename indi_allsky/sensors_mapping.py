@@ -200,9 +200,11 @@ def calculate_cloudiness_index(config: Dict[str, Any], get_sensor_value) -> Any:
     of IR attenuation: scaling Celsius values changes direction either side of
     0 C, whereas a cover's effect depends on radiance, transmission and the
     cover's own emission.
-    The offset is in Celsius and corrects the live sky reading only, so the
-    calibration references stay as entered. A positive offset narrows the live
-    ground-to-sky difference and raises the index; a negative offset lowers it.
+    The offset is an index bias adjustment (default 0.0), not a sensor
+    calibration correction. It is added in Celsius to the live sky reading only,
+    so the calibration references stay as entered. A positive offset narrows
+    the live ground-to-sky difference and biases the index towards cloudy; a
+    negative offset biases it towards clear.
 
     ``get_sensor_value`` is a callable accepting a sensor_user index and
     returning its current float value, so this works against either the
@@ -302,7 +304,7 @@ def calculate_cloudiness_index(config: Dict[str, Any], get_sensor_value) -> Any:
         coefficient = float(temp_sensor_cfg.get('CLOUDINESS_INDEX_COEFFICIENT', 1.0))
         offset = float(temp_sensor_cfg.get('CLOUDINESS_INDEX_OFFSET', 0.0))
     except (TypeError, ValueError, OverflowError):
-        logger.error('Sky temperature correction coefficient or offset is invalid')
+        logger.error('Sky temperature scaling or index bias offset is invalid')
         return None
 
     if (not math.isfinite(coefficient) or not 0.0 < coefficient <= 10.0

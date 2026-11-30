@@ -794,7 +794,7 @@
                     </div>
                 </div>
 
-                <span class="tw:text-xs tw:text-base-content/60">Enter raw sensor readings for clear-sky and cloudy-sky calibration; corrections are applied automatically.</span>
+                <span class="tw:text-xs tw:text-base-content/60">Enter raw sensor readings for clear-sky and cloudy-sky calibration; optional tuning adjustments are applied automatically.</span>
                 <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/60">Clear-Sky Reference</span>
                 <div class="tw:grid tw:grid-cols-1 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
                     <div class="tw:flex tw:flex-col tw:gap-1">
@@ -828,7 +828,7 @@
                     {{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING(class='tw:toggle tw:toggle-primary tw:toggle-sm', aria_controls='cloudiness-index-tuning', aria_describedby='cloudiness-index-tuning-description', aria_expanded=('true' if form_config.TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING.data else 'false')) }}
                     <span class="tw:text-xs tw:text-base-content">{{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING.label.text }}</span>
                 </label>
-                <span id="cloudiness-index-tuning-description" class="tw:text-xs tw:text-base-content/60">Corrects raw MLX sky readings before calculating cloudiness: the coefficient scales live and calibration sky readings, the offset adjusts the live sky reading only; ambient readings are unchanged.</span>
+                <span id="cloudiness-index-tuning-description" class="tw:text-xs tw:text-base-content/60">Optional empirical tuning, not physical sensor corrections: the scaling multiplies live and calibration sky readings, the index bias offset shifts the live sky reading only; ambient readings are unchanged. Leave both at their neutral defaults unless tuned against local observations.</span>
                 <div id="cloudiness-index-tuning" class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-2 tw:gap-4 tw:py-3"{% if not form_config.TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING.data %} style="display: none;"{% endif %}>
                     <div class="tw:flex tw:flex-col tw:gap-1">
                         <label class="tw:flex tw:items-center tw:gap-3" for="TEMP_SENSOR__CLOUDINESS_INDEX_SMOOTHING">
@@ -847,8 +847,8 @@
                     <div class="tw:flex tw:flex-col tw:gap-1">
                         <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_OFFSET.label.text }}</span>
                         {{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_OFFSET(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
-                        <span class="tw:text-[0.625rem] tw:text-base-content/60">Corrects the live IR sky reading in Celsius after multiplication by the coefficient. Calibration reference temperatures are not changed; enter them as raw sensor readings.</span>
-                        <span class="tw:text-[0.625rem] tw:text-base-content/40">A positive offset raises the corrected sky temperature, narrowing the ground-to-sky difference and increasing the cloudiness index; a negative offset decreases it. The result remains limited to 0-100%.</span>
+                        <span class="tw:text-[0.625rem] tw:text-base-content/60">Index bias adjustment, not a sensor calibration correction. Added in Celsius to the live sky reading (after scaling) to bias the cloudiness index; calibration reference temperatures are not changed, so enter them as raw sensor readings. Default 0 (no bias).</span>
+                        <span class="tw:text-[0.625rem] tw:text-base-content/40">A positive value biases the index towards cloudy; a negative value biases it towards clear. The result remains limited to 0-100%.</span>
                         <div id="TEMP_SENSOR__CLOUDINESS_INDEX_OFFSET-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                 </div>

@@ -228,8 +228,9 @@ def test_cloudiness_settings_initial_visibility_follows_enable_toggle(enabled, u
     assert ('checked' in toggle) is show_tuning
     assert 'aria-expanded="' + ('true' if show_tuning else 'false') + '"' in toggle
     assert 'aria-describedby="cloudiness-index-tuning-description"' in before_tuning
-    assert 'Corrects raw MLX sky readings before calculating cloudiness: the coefficient scales live and calibration sky readings, the offset adjusts the live sky reading only; ambient readings are unchanged.' in before_tuning
-    assert 'Enter raw sensor readings for clear-sky and cloudy-sky calibration; corrections are applied automatically.' in before_tuning
+    assert 'Optional empirical tuning, not physical sensor corrections' in before_tuning
+    assert 'the index bias offset shifts the live sky reading only; ambient readings are unchanged.' in before_tuning
+    assert 'Enter raw sensor readings for clear-sky and cloudy-sky calibration; optional tuning adjustments are applied automatically.' in before_tuning
     assert ('style="display: none;"' in tuning.split('>', 1)[0]) is not show_tuning
     for name in ('TEMP_SENSOR__CLOUDINESS_INDEX_COEFFICIENT', 'TEMP_SENSOR__CLOUDINESS_INDEX_OFFSET', 'TEMP_SENSOR__CLOUDINESS_INDEX_SMOOTHING'):
         assert 'id="' + name + '"' not in before_tuning
@@ -242,11 +243,12 @@ def test_cloudiness_settings_initial_visibility_follows_enable_toggle(enabled, u
     assert 'signal loss (i.e.' not in coefficient_field
     forms_source = (_SOURCE_ROOT / 'flask' / 'forms.py').read_text(encoding='utf-8')
     assert "FloatField('Sky Temperature Scaling (Empirical)'" in forms_source
+    assert "FloatField('Index Bias Offset (°C)'" in forms_source
     offset_field = tuning.split('id="TEMP_SENSOR__CLOUDINESS_INDEX_OFFSET"', 1)[1].split('</div>', 1)[0]
-    assert 'Corrects the live IR sky reading in Celsius after multiplication by the coefficient.' in offset_field
-    assert 'Calibration reference temperatures are not changed; enter them as raw sensor readings.' in offset_field
-    assert 'A positive offset raises the corrected sky temperature' in offset_field
-    assert 'cancels out' not in offset_field
+    assert 'Index bias adjustment, not a sensor calibration correction.' in offset_field
+    assert 'calibration reference temperatures are not changed, so enter them as raw sensor readings.' in offset_field
+    assert 'A positive value biases the index towards cloudy; a negative value biases it towards clear.' in offset_field
+    assert 'Corrects the live IR' not in offset_field
 
 
 @pytest.mark.parametrize('read_time, expected', [(100.0, 50.0), (40.0, None), (0.0, None), (None, None)])
@@ -993,6 +995,32 @@ def test_sensor_values_and_timestamps_change_in_one_lock_acquisition(monkeypatch
             assert read_time != 50.0
     expected_times = {'success': [100.0, 100.0], 'update_fails': [0.0, 0.0], 'write_fails': [0.0, 0.0]}
     assert snapshots[-1][1] == expected_times[outcome]
+    # A failed conversion must not leave a partial write in the shared array.
+    expected_values = {'success': [7.0, -9.0], 'update_fails': [1.0, -1.0], 'write_fails': [1.0, -1.0]}
+    assert values[10:12] == expected_values[outcome]
+
+
+def test_failed_ancillary_conversion_leaves_shared_values_untouched():
+    class InvalidReading:
+        def __float__(self):
+            raise ValueError('bad reading')
+
+    class Sensor:
+        slot = 10
+        METADATA = {'count': 2}
+
+        def update(self):
+            return {'data': (7.0, -9.0), 'dew_point': 3.0, 'rain': InvalidReading()}
+
+    values = Array('f', [1.0] * 110)
+    read_times = Array('d', [50.0] * 110)
+    worker = SimpleNamespace(sensors=[Sensor()], sensors_user_av=values,
+                             sensors_user_read_time_av=read_times)
+    with pytest.raises(ValueError):
+        SensorWorker.update_sensors(worker)
+
+    assert values[:] == [1.0] * 110
+    assert read_times[10:12] == [0.0, 0.0]
 
 
 @pytest.mark.parametrize('key,value', [
