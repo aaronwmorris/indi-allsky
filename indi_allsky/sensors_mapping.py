@@ -196,6 +196,10 @@ def calculate_cloudiness_index(config: Dict[str, Any], get_sensor_value) -> Any:
     Their unit is declared explicitly via CLOUDINESS_INDEX_TEMP_UNIT rather
     than assumed to match TEMP_DISPLAY. The coefficient scales sky readings in
     both references and live data in Celsius; ambient readings are unchanged.
+    It is an arbitrary empirical scaling parameter (default 1.0), not a model
+    of IR attenuation: scaling Celsius values changes direction either side of
+    0 C, whereas a cover's effect depends on radiance, transmission and the
+    cover's own emission.
     The offset is in Celsius and corrects the live sky reading only, so the
     calibration references stay as entered. A positive offset narrows the live
     ground-to-sky difference and raises the index; a negative offset lowers it.

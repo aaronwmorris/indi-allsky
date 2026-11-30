@@ -840,7 +840,8 @@
                     <div class="tw:flex tw:flex-col tw:gap-1">
                         <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_COEFFICIENT.label.text }}</span>
                         {{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_COEFFICIENT(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
-                        <span class="tw:text-[0.625rem] tw:text-base-content/40">Empirical adjustment for signal loss (i.e. from external lenses or waterproof covers); multiplies raw reference and live sky temperatures in Celsius.</span>
+                        <span class="tw:text-[0.625rem] tw:text-base-content/60">Arbitrary empirical scaling parameter; multiplies raw reference and live sky temperatures in Celsius. Leave at 1.0 unless tuned against your own observations.</span>
+                        <span class="tw:text-[0.625rem] tw:text-base-content/40">This is not a physical correction for IR signal loss or cover transmission: because it scales Celsius values, its effect changes direction either side of 0 &deg;C.</span>
                         <div id="TEMP_SENSOR__CLOUDINESS_INDEX_COEFFICIENT-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">

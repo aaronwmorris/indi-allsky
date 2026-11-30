@@ -237,8 +237,11 @@ def test_cloudiness_settings_initial_visibility_follows_enable_toggle(enabled, u
     assert 'Temporal smoothing: 80% of the current raw cloudiness index and 20% of the mean of up to three preceding valid raw indices.' in tuning
     assert 'This reduces short-term fluctuations without recursively filtering the result.' in tuning
     coefficient_field = tuning.split('id="TEMP_SENSOR__CLOUDINESS_INDEX_COEFFICIENT"', 1)[1].split('</div>', 1)[0]
-    assert 'Empirical adjustment for signal loss' in coefficient_field
-    assert 'external lenses or waterproof covers' in coefficient_field
+    assert 'Arbitrary empirical scaling parameter' in coefficient_field
+    assert 'not a physical correction for IR signal loss or cover transmission' in coefficient_field
+    assert 'signal loss (i.e.' not in coefficient_field
+    forms_source = (_SOURCE_ROOT / 'flask' / 'forms.py').read_text(encoding='utf-8')
+    assert "FloatField('Sky Temperature Scaling (Empirical)'" in forms_source
     offset_field = tuning.split('id="TEMP_SENSOR__CLOUDINESS_INDEX_OFFSET"', 1)[1].split('</div>', 1)[0]
     assert 'Corrects the live IR sky reading in Celsius after multiplication by the coefficient.' in offset_field
     assert 'Calibration reference temperatures are not changed; enter them as raw sensor readings.' in offset_field
