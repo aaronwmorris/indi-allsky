@@ -93,6 +93,7 @@ class ImageWorker(Process):
         self.name = 'Image-{0:d}'.format(idx)
 
         self.config = config
+        sensors_mapping.resolve_cloudiness_sensor_indices(self.config)
 
         self.error_q = error_q
         self.image_q = image_q

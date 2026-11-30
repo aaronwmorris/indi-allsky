@@ -303,6 +303,7 @@ class IndiAllSky(object):
 
 
     def _configureSensorReadTimes(self):
+        # The reload loop stops image and sensor workers before replacing this array.
         if self.config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_ENABLE', False):
             if self.sensors_user_read_time_av is None:
                 self.sensors_user_read_time_av = Array('d', [0.0 for x in range(110)])
@@ -838,6 +839,7 @@ class IndiAllSky(object):
 
 
     def reload_handler(self):
+        """Load config after the reload loop has stopped workers; it then restarts them."""
         logger.warning('Reconfiguring...')
 
         self._config_obj = IndiAllSkyConfig()

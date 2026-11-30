@@ -7,6 +7,7 @@ import math
 import time
 from typing import Dict, Any, List
 from datetime import datetime
+from functools import lru_cache
 from . import constants
 
 logger = logging.getLogger('indi_allsky')
@@ -161,9 +162,88 @@ def validate_cloudiness_calibration(clear_sky_temp, cloudy_sky_temp,
         temp_unit=temp_unit, coefficient=coefficient) is not None
 
 
+def resolve_cloudiness_sensor_indices(config):
+    """Cache channel resolution by sensor configuration, including in-place edits."""
+    settings = config.get('TEMP_SENSOR', {})
+    if not settings.get('CLOUDINESS_INDEX_ENABLE', False):
+        return None
+
+    configured_sensors = tuple(
+        (str(settings.get('{0:s}_CLASSNAME'.format(letter))),
+         str(settings.get('{0:s}_USER_VAR_SLOT'.format(letter))))
+        for letter in ('A', 'B', 'C', 'D', 'E', 'F')
+    )
+    return _resolve_cloudiness_sensor_indices(
+        configured_sensors, settings.get('CLOUDINESS_INDEX_SENSOR', ''),
+        bool(settings.get('CLOUDINESS_INDEX_USE_GROUND_SENSOR', False)),
+        str(settings.get('CLOUDINESS_INDEX_GROUND_SENSOR', '')),
+    )
+
+
+@lru_cache(maxsize=32)
+def _resolve_cloudiness_sensor_indices(configured_sensors, selected_slot,
+                                      use_ground_sensor, selected_ground_slot):
+    from .devices import sensors as indi_allsky_sensors
+
+    candidates = []
+    for classname, user_var_slot in configured_sensors:
+        if classname not in constants.CLOUD_SENSOR_CLASSNAMES:
+            continue
+        base_index = constants.SENSOR_INDEX_MAP.get(user_var_slot)
+        if base_index is None:
+            continue
+        try:
+            labels = getattr(indi_allsky_sensors, classname).METADATA.get('labels', ())
+            sky_offset = labels.index(CLOUD_SKY_TEMP_LABEL)
+        except (AttributeError, ValueError):
+            continue
+        try:
+            ambient_offset = labels.index(constants.CLOUD_AMBIENT_TEMP_LABEL)
+        except ValueError:
+            ambient_offset = None
+        candidates.append((
+            user_var_slot, base_index + sky_offset,
+            base_index + ambient_offset if ambient_offset is not None else None,
+        ))
+
+    if selected_slot:
+        candidates = [candidate for candidate in candidates if candidate[0] == selected_slot]
+    if len(candidates) != 1:
+        if candidates:
+            logger.error('Select one MLX cloud sensor when multiple supported sensors are configured')
+        return None
+
+    _, sky_index, ambient_index = candidates[0]
+    if use_ground_sensor or ambient_index is None:
+        ground_index = constants.SENSOR_INDEX_MAP.get(selected_ground_slot)
+    else:
+        ground_index = ambient_index
+    if ground_index is None:
+        logger.error('Select a ground temperature sensor for this cloudiness index')
+        return None
+    if ground_index == sky_index:
+        logger.error('The cloudiness ambient reference cannot be the selected sky-temperature channel')
+        return None
+
+    if use_ground_sensor or ambient_index is None:
+        ground_indices = set()
+        for classname, user_var_slot in configured_sensors:
+            base_index = constants.SENSOR_INDEX_MAP.get(user_var_slot)
+            if base_index is None:
+                continue
+            for offset in get_cloudiness_ground_sensor_offsets(classname):
+                ground_indices.add(base_index + offset)
+        if ground_index not in ground_indices:
+            logger.error('Cloudiness requires a configured hardware ambient temperature sensor; '
+                         'cached/API and sky-temperature readings are not supported')
+            return None
+
+    return sky_index, ground_index
+
+
 def calculate_cloudiness_index(config: Dict[str, Any], get_sensor_value) -> Any:
     """
-    Scans configured TEMP_SENSOR slots (A-F) for an MLX90614/90615/90640
+    Resolves configured TEMP_SENSOR slots (A-F) for an MLX90614/90615/90640
     family sensor and derives a 0-100 local cloudiness index from the
     difference between the ground and sky temperatures.
 
@@ -217,84 +297,18 @@ def calculate_cloudiness_index(config: Dict[str, Any], get_sensor_value) -> Any:
     if not temp_sensor_cfg.get('CLOUDINESS_INDEX_ENABLE', False):
         return None
 
-    from .devices import sensors as indi_allsky_sensors
-
-    candidates = list()
-
-    for letter in ('A', 'B', 'C', 'D', 'E', 'F'):
-        classname = temp_sensor_cfg.get('{0:s}_CLASSNAME'.format(letter))
-        if classname not in constants.CLOUD_SENSOR_CLASSNAMES:
-            continue
-
-        user_var_slot = temp_sensor_cfg.get('{0:s}_USER_VAR_SLOT'.format(letter))
-        base_index = constants.SENSOR_INDEX_MAP.get(str(user_var_slot))
-        if base_index is None:
-            continue
-
-        try:
-            sensor_cls = getattr(indi_allsky_sensors, classname)
-            labels = sensor_cls.METADATA.get('labels', ())
-            sky_offset = labels.index(CLOUD_SKY_TEMP_LABEL)
-        except (AttributeError, ValueError):
-            continue
-
-        try:
-            ambient_offset = labels.index(constants.CLOUD_AMBIENT_TEMP_LABEL)
-        except ValueError:
-            ambient_offset = None
-
-        candidates.append({
-            'slot': str(user_var_slot),
-            'sky_index': base_index + sky_offset,
-            'ambient_index': base_index + ambient_offset if ambient_offset is not None else None,
-        })
-
-    selected_slot = temp_sensor_cfg.get('CLOUDINESS_INDEX_SENSOR', '')
-    if selected_slot:
-        candidates = [candidate for candidate in candidates if candidate['slot'] == selected_slot]
-
-    if len(candidates) != 1:
-        if candidates:
-            logger.error('Select one MLX cloud sensor when multiple supported sensors are configured')
+    indices = resolve_cloudiness_sensor_indices(config)
+    if indices is None:
         return None
 
-    candidate = candidates[0]
-    sky_temp = get_sensor_value(candidate['sky_index'])
+    sky_index, ground_index = indices
+    sky_temp = get_sensor_value(sky_index)
 
     if sky_temp is None:
         return None
 
     temp_display = config.get('TEMP_DISPLAY', 'c')
     ref_unit = temp_sensor_cfg.get('CLOUDINESS_INDEX_TEMP_UNIT', 'c')
-
-    selected_ground_slot = temp_sensor_cfg.get('CLOUDINESS_INDEX_GROUND_SENSOR', '')
-    use_ground_sensor = temp_sensor_cfg.get('CLOUDINESS_INDEX_USE_GROUND_SENSOR', False)
-    if use_ground_sensor or candidate['ambient_index'] is None:
-        ground_index = constants.SENSOR_INDEX_MAP.get(str(selected_ground_slot))
-    else:
-        ground_index = candidate['ambient_index']
-
-    if ground_index is None:
-        logger.error('Select a ground temperature sensor for this cloudiness index')
-        return None
-
-    if ground_index == candidate['sky_index']:
-        logger.error('The cloudiness ambient reference cannot be the selected sky-temperature channel')
-        return None
-
-    if use_ground_sensor or candidate['ambient_index'] is None:
-        ground_indices = set()
-        for letter in ('A', 'B', 'C', 'D', 'E', 'F'):
-            base_index = constants.SENSOR_INDEX_MAP.get(str(temp_sensor_cfg.get('{0:s}_USER_VAR_SLOT'.format(letter))))
-            if base_index is None:
-                continue
-            for offset in get_cloudiness_ground_sensor_offsets(temp_sensor_cfg.get('{0:s}_CLASSNAME'.format(letter))):
-                ground_indices.add(base_index + offset)
-
-        if ground_index not in ground_indices:
-            logger.error('Cloudiness requires a configured hardware ambient temperature sensor; '
-                         'cached/API and sky-temperature readings are not supported')
-            return None
 
     ground_temp = get_sensor_value(ground_index)
     if ground_temp is None:
