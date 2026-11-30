@@ -228,7 +228,7 @@ def test_cloudiness_settings_initial_visibility_follows_enable_toggle(enabled, u
     assert ('checked' in toggle) is show_tuning
     assert 'aria-expanded="' + ('true' if show_tuning else 'false') + '"' in toggle
     assert 'aria-describedby="cloudiness-index-tuning-description"' in before_tuning
-    assert 'Corrects raw MLX sky readings (live and calibration references) before calculating cloudiness; ambient readings are unchanged.' in before_tuning
+    assert 'Corrects raw MLX sky readings before calculating cloudiness: the coefficient scales live and calibration sky readings, the offset adjusts the live sky reading only; ambient readings are unchanged.' in before_tuning
     assert 'Enter raw sensor readings for clear-sky and cloudy-sky calibration; corrections are applied automatically.' in before_tuning
     assert ('style="display: none;"' in tuning.split('>', 1)[0]) is not show_tuning
     for name in ('TEMP_SENSOR__CLOUDINESS_INDEX_COEFFICIENT', 'TEMP_SENSOR__CLOUDINESS_INDEX_OFFSET', 'TEMP_SENSOR__CLOUDINESS_INDEX_SMOOTHING'):
@@ -240,10 +240,10 @@ def test_cloudiness_settings_initial_visibility_follows_enable_toggle(enabled, u
     assert 'Empirical adjustment for signal loss' in coefficient_field
     assert 'external lenses or waterproof covers' in coefficient_field
     offset_field = tuning.split('id="TEMP_SENSOR__CLOUDINESS_INDEX_OFFSET"', 1)[1].split('</div>', 1)[0]
-    assert 'Applied automatically in Celsius after multiplication to raw MLX sky readings (live and calibration).' in offset_field
-    assert 'Enter raw sensor readings; do not manually adjust calibration readings.' in offset_field
-    assert 'Brings sky temperatures within this calculation closer to a known true baseline by correcting constant sensor bias.' in offset_field
-    assert 'it cancels out and does not change the cloudiness percentage.' in offset_field
+    assert 'Corrects the live IR sky reading in Celsius after multiplication by the coefficient.' in offset_field
+    assert 'Calibration reference temperatures are not changed; enter them as raw sensor readings.' in offset_field
+    assert 'A positive offset raises the corrected sky temperature' in offset_field
+    assert 'cancels out' not in offset_field
 
 
 @pytest.mark.parametrize('read_time, expected', [(100.0, 50.0), (40.0, None), (0.0, None), (None, None)])
@@ -524,6 +524,23 @@ def test_coefficient_and_offset_correct_raw_sky_temperatures(coefficient, ground
     cloudiness_index = sensors_mapping.calculate_cloudiness_index(
         config, _values({10: ground_temp * scale + shift, 11: -5.0 * scale + shift}),
     )
+
+    # The Celsius offset shifts only the live sky reading; calibration span is 30 C * coefficient.
+    shifted = expected + offset * 100.0 / (30.0 * coefficient)
+    assert cloudiness_index == pytest.approx(max(0.0, min(100.0, shifted)))
+
+
+@pytest.mark.parametrize('display_unit', ['c', 'f', 'k'])
+@pytest.mark.parametrize('offset,expected', [
+    (0.0, 50.0), (3.0, 60.0), (-3.0, 40.0), (15.0, 100.0), (-15.0, 0.0), (100.0, 100.0), (-100.0, 0.0),
+])
+def test_offset_shifts_live_sky_reading_only(display_unit, offset, expected):
+    config = _config(CLOUDINESS_INDEX_OFFSET=offset)
+    config['TEMP_DISPLAY'] = display_unit
+    scale, shift = {'c': (1.0, 0.0), 'f': (1.8, 32.0), 'k': (1.0, 273.15)}[display_unit]
+
+    cloudiness_index = sensors_mapping.calculate_cloudiness_index(
+        config, _values({10: 10.0 * scale + shift, 11: -5.0 * scale + shift}))
 
     assert cloudiness_index == pytest.approx(expected)
 
@@ -810,6 +827,19 @@ def test_uninitialized_expired_or_invalid_read_times_are_unavailable(read_time):
 @pytest.mark.parametrize('index', [1, -2, None, '0', 0.5])
 def test_fresh_sensor_value_rejects_invalid_indices(index):
     assert sensors_mapping.get_fresh_sensor_value([0.0], [100.0], index, now=101.0) is None
+
+
+@pytest.mark.parametrize('index', [-1, -110])
+@pytest.mark.parametrize('shared', [False, True])
+def test_fresh_sensor_value_rejects_negative_indices_in_full_array(index, shared):
+    values = [1.0] * 110
+    read_times = [100.0] * 110
+    if shared:
+        values = Array('f', values)
+        read_times = Array('d', read_times)
+
+    assert sensors_mapping.get_fresh_sensor_value(values, read_times, index, now=101.0) is None
+    assert sensors_mapping.get_fresh_sensor_value(values, read_times, 109, now=101.0) == 1.0
 
 
 @pytest.mark.parametrize('values,read_times', [

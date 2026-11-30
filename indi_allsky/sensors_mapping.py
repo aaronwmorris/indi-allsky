@@ -93,6 +93,7 @@ def get_cloudiness_ground_sensor_offsets(classname):
 
 
 def get_fresh_sensor_value(values, read_times, index, now=None, max_age=60.0):
+    """Return a fresh reading for a non-negative, in-range sensor index."""
     if read_times is None:
         return None
 
@@ -100,6 +101,8 @@ def get_fresh_sensor_value(values, read_times, index, now=None, max_age=60.0):
         now = time.monotonic()
 
     try:
+        if not isinstance(index, int) or index < 0 or index >= len(values):
+            return None
         read_time = read_times[index]
         value = values[index]
         if not math.isfinite(read_time) or read_time <= 0.0 or not 0.0 <= now - read_time <= max_age:
@@ -124,11 +127,10 @@ def _display_temperature_to_celsius(value: float, temp_display: str) -> float:
 
 def _normalize_cloudiness_calibration(clear_sky_temp, cloudy_sky_temp,
                                      clear_ground_temp, cloudy_ground_temp, temp_unit='c',
-                                     coefficient=1.0, offset=0.0):
+                                     coefficient=1.0):
     """Return the validated clear delta and span in Celsius, or None."""
     try:
         coefficient = float(coefficient)
-        offset = float(offset)
         references = tuple(_display_temperature_to_celsius(float(value), temp_unit)
                            for value in (clear_sky_temp, cloudy_sky_temp,
                                          clear_ground_temp, cloudy_ground_temp))
@@ -136,13 +138,12 @@ def _normalize_cloudiness_calibration(clear_sky_temp, cloudy_sky_temp,
         return None
 
     if (not all(math.isfinite(value) for value in references)
-            or not math.isfinite(coefficient) or not 0.0 < coefficient <= 10.0
-            or not math.isfinite(offset) or abs(offset) > 100.0):
+            or not math.isfinite(coefficient) or not 0.0 < coefficient <= 10.0):
         return None
 
     clear_sky_c, cloudy_sky_c, clear_ground_c, cloudy_ground_c = references
-    clear_sky_c = clear_sky_c * coefficient + offset
-    cloudy_sky_c = cloudy_sky_c * coefficient + offset
+    clear_sky_c = clear_sky_c * coefficient
+    cloudy_sky_c = cloudy_sky_c * coefficient
     clear_delta = clear_ground_c - clear_sky_c
     span = clear_delta - (cloudy_ground_c - cloudy_sky_c)
     if not math.isfinite(span) or span <= 2.0 or math.isclose(span, 2.0, rel_tol=0.0, abs_tol=1e-12):
@@ -153,11 +154,11 @@ def _normalize_cloudiness_calibration(clear_sky_temp, cloudy_sky_temp,
 
 def validate_cloudiness_calibration(clear_sky_temp, cloudy_sky_temp,
                                    clear_ground_temp, cloudy_ground_temp, temp_unit='c',
-                                   coefficient=1.0, offset=0.0):
+                                   coefficient=1.0):
     """Require a finite calibration separation greater than 2 C in any reference unit."""
     return _normalize_cloudiness_calibration(
         clear_sky_temp, cloudy_sky_temp, clear_ground_temp, cloudy_ground_temp,
-        temp_unit=temp_unit, coefficient=coefficient, offset=offset) is not None
+        temp_unit=temp_unit, coefficient=coefficient) is not None
 
 
 def calculate_cloudiness_index(config: Dict[str, Any], get_sensor_value) -> Any:
@@ -185,17 +186,19 @@ def calculate_cloudiness_index(config: Dict[str, Any], get_sensor_value) -> Any:
         index = clamp(0, 100,
                       (D_clear - D_live) / (D_clear - D_cloudy) * 100)
 
-        T_sky_corrected = T_sky_raw * coefficient + offset
-        D = T_ground - T_sky_corrected
+        D_clear  = T_ground_clear  - T_sky_clear  * coefficient
+        D_cloudy = T_ground_cloudy - T_sky_cloudy * coefficient
+        D_live   = T_ground_live   - (T_sky_live * coefficient + offset)
 
     The two references contain paired sky and ground readings from this
     installation under known clear and overcast conditions. When no ground
     sensor is selected, the paired ambient output of an MLX90614/90615 is used.
     Their unit is declared explicitly via CLOUDINESS_INDEX_TEMP_UNIT rather
-    than assumed to match TEMP_DISPLAY. Sky readings in both references and
-    live data are corrected in Celsius; ambient readings are unchanged.
-    The offset is in Celsius and cancels from the relative index when applied
-    consistently to raw reference and live sky readings.
+    than assumed to match TEMP_DISPLAY. The coefficient scales sky readings in
+    both references and live data in Celsius; ambient readings are unchanged.
+    The offset is in Celsius and corrects the live sky reading only, so the
+    calibration references stay as entered. A positive offset narrows the live
+    ground-to-sky difference and raises the index; a negative offset lowers it.
 
     ``get_sensor_value`` is a callable accepting a sensor_user index and
     returning its current float value, so this works against either the
@@ -308,9 +311,15 @@ def calculate_cloudiness_index(config: Dict[str, Any], get_sensor_value) -> Any:
             temp_sensor_cfg['CLOUDINESS_INDEX_CLOUDY_TEMP'],
             temp_sensor_cfg['CLOUDINESS_INDEX_CLEAR_GROUND_TEMP'],
             temp_sensor_cfg['CLOUDINESS_INDEX_CLOUDY_GROUND_TEMP'],
-            temp_unit=ref_unit, coefficient=coefficient, offset=offset)
-        sky_temp_c = _display_temperature_to_celsius(float(sky_temp), temp_display) * coefficient + offset
-        ground_temp_c = _display_temperature_to_celsius(float(ground_temp), temp_display)
+            temp_unit=ref_unit, coefficient=coefficient)
+        sky_temp_c = (
+            _display_temperature_to_celsius(float(sky_temp), temp_display)
+            * coefficient
+            + offset
+        )
+        ground_temp_c = _display_temperature_to_celsius(
+            float(ground_temp), temp_display
+        )
     except (KeyError, TypeError, ValueError, OverflowError):
         logger.error('Cloud calibration or live sensor readings are invalid')
         return None
