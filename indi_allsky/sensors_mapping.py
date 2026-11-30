@@ -75,11 +75,8 @@ TYPE_DEVICE_CLASS_MAP = {
 CLOUD_SKY_TEMP_LABEL = 'Sky Temperature'
 
 
-def get_cloudiness_ground_sensor_offsets(classname):
+def _get_cloudiness_temperature_offsets(classname, temperature_label):
     from .devices import sensors as indi_allsky_sensors
-
-    if not isinstance(classname, str) or not classname.startswith(('blinka_', 'cpads_', 'kernel_')):
-        return ()
 
     try:
         metadata = getattr(indi_allsky_sensors, classname).METADATA
@@ -89,8 +86,15 @@ def get_cloudiness_ground_sensor_offsets(classname):
     return tuple(
         offset for offset, (sensor_type, label) in enumerate(zip(
             metadata.get('types', ()), metadata.get('labels', ())))
-        if sensor_type == constants.SENSOR_TEMPERATURE and label == constants.CLOUD_AMBIENT_TEMP_LABEL
+        if sensor_type == constants.SENSOR_TEMPERATURE and label == temperature_label
     )
+
+
+def get_cloudiness_ground_sensor_offsets(classname):
+    if not isinstance(classname, str) or not classname.startswith(('blinka_', 'cpads_', 'kernel_')):
+        return ()
+
+    return _get_cloudiness_temperature_offsets(classname, constants.CLOUD_AMBIENT_TEMP_LABEL)
 
 
 def get_fresh_sensor_value(values, read_times, index, now=None, max_age=60.0):
@@ -139,7 +143,7 @@ def _normalize_cloudiness_calibration(clear_sky_temp, cloudy_sky_temp,
         return None
 
     if (not all(math.isfinite(value) for value in references)
-            or not math.isfinite(coefficient) or not 0.0 < coefficient <= 10.0):
+            or not 0.0 < coefficient <= 10.0):
         return None
 
     clear_sky_c, cloudy_sky_c, clear_ground_c, cloudy_ground_c = references
@@ -183,8 +187,6 @@ def resolve_cloudiness_sensor_indices(config):
 @lru_cache(maxsize=32)
 def _resolve_cloudiness_sensor_indices(configured_sensors, selected_slot,
                                       use_ground_sensor, selected_ground_slot):
-    from .devices import sensors as indi_allsky_sensors
-
     candidates = []
     for classname, user_var_slot in configured_sensors:
         if classname not in constants.CLOUD_SENSOR_CLASSNAMES:
@@ -192,18 +194,13 @@ def _resolve_cloudiness_sensor_indices(configured_sensors, selected_slot,
         base_index = constants.SENSOR_INDEX_MAP.get(user_var_slot)
         if base_index is None:
             continue
-        try:
-            labels = getattr(indi_allsky_sensors, classname).METADATA.get('labels', ())
-            sky_offset = labels.index(CLOUD_SKY_TEMP_LABEL)
-        except (AttributeError, ValueError):
+        sky_offsets = _get_cloudiness_temperature_offsets(classname, CLOUD_SKY_TEMP_LABEL)
+        if not sky_offsets:
             continue
-        try:
-            ambient_offset = labels.index(constants.CLOUD_AMBIENT_TEMP_LABEL)
-        except ValueError:
-            ambient_offset = None
+        ambient_offsets = get_cloudiness_ground_sensor_offsets(classname)
         candidates.append((
-            user_var_slot, base_index + sky_offset,
-            base_index + ambient_offset if ambient_offset is not None else None,
+            user_var_slot, base_index + sky_offsets[0],
+            base_index + ambient_offsets[0] if ambient_offsets else None,
         ))
 
     if selected_slot:
@@ -368,10 +365,16 @@ def apply_cloudiness_smoothing(cloudiness_index, history):
     Weight the current raw index by 80% and the mean of up to three preceding
     valid raw indices by 20%. History contains raw values, never smoothed results,
     so the result is not recursively filtered. Leave None or no-history values unchanged.
+    Ignore non-finite values in the three-entry history window.
     """
     if cloudiness_index is None or not history:
         return cloudiness_index
-    previous = history[-3:]
+    recent = history[-3:]
+    previous = [value for value in recent if math.isfinite(value)]
+    if len(previous) != len(recent):
+        logger.warning('Ignoring non-finite cloudiness history values')
+    if not previous:
+        return cloudiness_index
     return 0.8 * cloudiness_index + 0.2 * (sum(previous) / len(previous))
 
 

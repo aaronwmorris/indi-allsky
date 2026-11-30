@@ -62,6 +62,14 @@ def test_cloudiness_smoothing_weights_only_the_previous_three_values(current, hi
     assert history == original
 
 
+@pytest.mark.parametrize('invalid', [float('nan'), float('inf'), -float('inf')])
+def test_cloudiness_smoothing_ignores_nonfinite_recent_history(invalid):
+    history = [90.0, 10.0, invalid, 30.0]
+    assert sensors_mapping.apply_cloudiness_smoothing(100.0, history) == 84.0
+    assert sensors_mapping.apply_cloudiness_smoothing(100.0, [invalid]) == 100.0
+    assert history[2] is invalid
+
+
 def test_cloudiness_smoothing_configuration_and_form_default_to_off():
     from wtforms import BooleanField, Form
 
@@ -267,12 +275,18 @@ def test_image_cloudiness_calculation_uses_snapshot_after_releasing_lock(monkeyp
     sensor_lock = Lock()
 
     class SensorArray(list):
+        def __init__(self, values):
+            super().__init__(values)
+            self.read_indices = []
+
         def get_lock(self):
             assert enabled
             return sensor_lock
 
         def __getitem__(self, index):
             assert sensor_lock.locked()
+            assert index in (10, 11), 'Only the selected cloudiness channels should be copied'
+            self.read_indices.append(index)
             return super().__getitem__(index)
 
     values = SensorArray([0.0] * 110)
@@ -309,12 +323,33 @@ def test_image_cloudiness_calculation_uses_snapshot_after_releasing_lock(monkeyp
     _exec_source('image.py', method.body[start:start + 2], namespace)
     result = 0.8 * expected + 0.2 * 20.0 if enabled and smoothing and expected is not None else expected
     assert image_ref.cloudiness_index == (result if enabled else None)
+    assert sorted(values.read_indices) == ([10, 11] if enabled else [])
+    assert sorted(read_times.read_indices) == ([10, 11] if enabled and read_time is not None else [])
     assert worker.cloudiness_index_history[18] == [90.0, 90.0, 90.0]
     if enabled and smoothing:
         # An unavailable reading resets history so recovery is not smoothed against stale values.
         assert worker.cloudiness_index_history[17] == ([20.0, 30.0, expected] if expected is not None else [])
     elif enabled:
         assert 17 not in worker.cloudiness_index_history
+
+
+@pytest.mark.parametrize('value_count, time_count', [(11, 110), (110, 11), (0, 0)])
+def test_image_cloudiness_snapshot_preserves_unavailable_out_of_range_channels(value_count, time_count):
+    method = _source_member('image.py', 'ImageWorker', 'processImage')
+    start = method.body.index(_source_assignment(method.body, 'i_ref.cloudiness_index'))
+    worker = SimpleNamespace(
+        config=_config(), sensors_user_av=Array('f', [10.0] * value_count),
+        sensors_user_read_time_av=Array('d', [100.0] * time_count),
+        cloudiness_index_history={},
+    )
+    image_ref = SimpleNamespace(cloudiness_index=99.0)
+
+    _exec_source('image.py', method.body[start:start + 2], {
+        'self': worker, 'i_ref': image_ref, 'sensors_mapping': sensors_mapping,
+        'time': SimpleNamespace(monotonic=lambda: 101.0), 'camera': SimpleNamespace(id=17),
+    })
+
+    assert image_ref.cloudiness_index is None
 
 
 def test_smoothing_restarts_after_cloudiness_becomes_unavailable(monkeypatch):
@@ -660,6 +695,24 @@ def test_cloudiness_ambient_outputs_are_hardware_temperature_channels(classname,
     assert sensors_mapping.get_cloudiness_ground_sensor_offsets(classname) == expected
 
 
+@pytest.mark.parametrize('types, expected', [
+    ((constants.SENSOR_TEMPERATURE, constants.SENSOR_RELATIVE_HUMIDITY), None),
+    ((constants.SENSOR_TEMPERATURE,), None),
+    ((constants.SENSOR_RELATIVE_HUMIDITY, constants.SENSOR_TEMPERATURE), None),
+    ((constants.SENSOR_TEMPERATURE, constants.SENSOR_TEMPERATURE), (11, 10)),
+])
+def test_cloudiness_requires_temperature_types_for_sky_and_paired_ambient(monkeypatch, types, expected):
+    from indi_allsky.devices import sensors
+
+    sensor_cls = sensors.blinka_temp_sensor_mlx90614_i2c
+    monkeypatch.setattr(sensor_cls, 'METADATA', {**sensor_cls.METADATA, 'types': types})
+    sensors_mapping._resolve_cloudiness_sensor_indices.cache_clear()
+    try:
+        assert sensors_mapping.resolve_cloudiness_sensor_indices(_config()) == expected
+    finally:
+        sensors_mapping._resolve_cloudiness_sensor_indices.cache_clear()
+
+
 @pytest.mark.parametrize('enabled', [True, False])
 @pytest.mark.parametrize('ground_slot,supported', [
     ('', True), ('sensor_user_10', True), ('sensor_user_11', False),
@@ -938,6 +991,25 @@ def test_sensor_failure_invalidates_previous_readings_and_recovers(data_factory)
     assert worker.sensors_user_read_time_av[10] > 0.0
 
 
+@pytest.mark.parametrize('readings', [(), (7.0,), (7.0, -9.0)])
+def test_partial_sensor_read_invalidates_only_missing_channels(monkeypatch, readings):
+    import indi_allsky.sensor as sensor_module
+
+    sensor = SimpleNamespace(slot=10, METADATA={'count': 2},
+                             update=lambda: {'data': readings})
+    values = Array('f', [1.0] * 110)
+    read_times = Array('d', [50.0] * 110)
+    monkeypatch.setattr(sensor_module, 'time', SimpleNamespace(monotonic=lambda: 100.0))
+    worker = SimpleNamespace(sensors=[sensor], sensors_user_av=values,
+                             sensors_user_read_time_av=read_times)
+
+    SensorWorker.update_sensors(worker)
+
+    assert read_times[10:12] == [100.0] * len(readings) + [0.0] * (2 - len(readings))
+    assert read_times[9] == read_times[12] == 50.0
+    assert values[10:12] == list(readings) + [1.0] * (2 - len(readings))
+
+
 @pytest.mark.parametrize('error_type', [TypeError, ValueError, OverflowError])
 @pytest.mark.parametrize('during_conversion', [False, True])
 @pytest.mark.parametrize('with_timestamps', [False, True])
@@ -1095,9 +1167,9 @@ def test_cloudiness_channel_resolution_is_reused_without_rescanning_metadata(mon
     class CountingLabels(list):
         calls = 0
 
-        def index(self, label):
+        def __iter__(self):
             self.calls += 1
-            return super().index(label)
+            return super().__iter__()
 
     sensor_cls = sensors.blinka_temp_sensor_mlx90614_i2c
     labels = CountingLabels(sensor_cls.METADATA['labels'])
