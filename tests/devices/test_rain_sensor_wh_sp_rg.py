@@ -1,5 +1,6 @@
 import ast
 import re
+import sqlite3
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -135,6 +136,34 @@ def test_clean_shutdown_flushes_pending_tips(gauge_factory):
     assert device.closed
     first.deinit()
     assert create().update()['data'] == pytest.approx((0.3, 0.3))
+
+
+@pytest.mark.parametrize('history_fails', [False, True])
+def test_gpio_close_failure_still_flushes_and_closes_history(gauge_factory, monkeypatch, caplog, history_fails):
+    create, _, _ = gauge_factory
+    gauge = create()
+    device = gauge.input_device
+    connection = gauge._history
+    device.when_pressed()
+    if history_fails:
+        connection.execute('PRAGMA query_only = ON')
+
+    def fail_close():
+        raise RuntimeError('GPIO cleanup failed')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(device, 'close', fail_close)
+        with pytest.raises(RuntimeError, match='GPIO cleanup failed'):
+            gauge.deinit()
+
+    assert gauge._history is None
+    with pytest.raises(sqlite3.ProgrammingError, match='closed database'):
+        connection.execute('SELECT COUNT(*) FROM tips')
+    if history_fails:
+        assert 'Unable to save WH-SP-RG rainfall history on shutdown' in caplog.text
+        assert len(gauge._pending_tips) == 1
+    else:
+        assert create().update()['data'] == pytest.approx((0.3, 0.3))
 
 
 def test_history_is_per_gpio_not_label_or_user_slot(gauge_factory):

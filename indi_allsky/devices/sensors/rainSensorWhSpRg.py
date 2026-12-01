@@ -116,14 +116,16 @@ class RainSensorWhSpRg(SensorBase):
 
 
     def deinit(self):
-        if self.input_device is not None:
-            self.input_device.close()
-            self.input_device = None
-        if self._history is not None:
-            try:
-                self._read_history()
-            except SensorReadException:
-                logger.exception('[%s] Unable to save WH-SP-RG rainfall history on shutdown', self.name)
-            finally:
-                self._history.close()
-                self._history = None
+        try:
+            if self.input_device is not None:
+                self.input_device.close()
+                self.input_device = None
+        finally:
+            if self._history is not None:
+                try:
+                    self._read_history()
+                except SensorReadException:
+                    logger.exception('[%s] Unable to save WH-SP-RG rainfall history on shutdown', self.name)
+                finally:
+                    self._history.close()
+                    self._history = None
