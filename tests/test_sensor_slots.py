@@ -120,6 +120,15 @@ def test_overlap_and_capacity_checks_include_new_letters(sensor_form, slot, erro
     assert any(error in message for message in form.TEMP_SENSOR__Z_USER_VAR_SLOT.errors)
 
 
+def test_zero_reading_driver_reserves_no_slots_at_capacity_boundary(sensor_form, monkeypatch):
+    monkeypatch.setattr(sensors.sensor_data_generator, 'METADATA', sensors.sensor_simulator.METADATA)
+    form = sensor_form(data=form_data(
+        G_CLASSNAME='kernel_temp_sensor_ds18x20_w1', G_USER_VAR_SLOT='sensor_user_59',
+        Z_CLASSNAME='sensor_data_generator', Z_USER_VAR_SLOT='sensor_user_59',
+    ))
+    assert form.validate_sensors(), form.errors
+
+
 @pytest.mark.parametrize('field, value', [('CLASSNAME', 'unknown'), ('USER_VAR_SLOT', 'sensor_user_60'),
                                         ('TITLE_TEMPLATE', '{unknown}'), ('LABEL', '')])
 def test_invalid_new_fields_report_errors_instead_of_crashing(sensor_form, field, value):
@@ -291,6 +300,39 @@ def test_invalid_driver_metadata_falls_back_and_other_sensors_initialize(monkeyp
     assert isinstance(devices[-1], WorkingDriver)
     assert devices[-1].slot == 40
     assert 'Error initializing sensor G:' in caplog.text
+
+
+def test_configured_zero_reading_simulator_does_not_overwrite_other_sensor(monkeypatch, caplog):
+    from multiprocessing import Array
+    from indi_allsky.sensor import SensorWorker
+
+    class Probe:
+        METADATA = {'name': 'Probe', 'count': 1}
+
+        def __init__(self, config, label, night, astro, **kwargs):
+            pass
+
+        def update(self):
+            return {'data': (12.5,)}
+
+    monkeypatch.setattr(sensors, 'kernel_temp_sensor_ds18x20_w1', Probe)
+    devices = sensor_slots.initialize_sensors({'TEMP_SENSOR': {
+        'G_CLASSNAME': 'kernel_temp_sensor_ds18x20_w1', 'G_USER_VAR_SLOT': 'sensor_user_59',
+        'Z_CLASSNAME': 'sensor_simulator', 'Z_USER_VAR_SLOT': 'sensor_user_59',
+        'Z_LABEL': 'Configured zero reader',
+    }}, [], [])
+    assert devices[-1].name == 'Configured zero reader'
+    assert devices[-1].slot == 59
+    assert isinstance(devices[-1], sensors.sensor_simulator)
+    values = Array('d', [7.0] * 110)
+    worker = SimpleNamespace(sensors=devices, sensors_user_av=values)
+
+    SensorWorker.update_sensors(worker)
+
+    expected = [7.0] * 110
+    expected[59] = 12.5
+    assert values[:] == expected
+    assert not [record for record in caplog.records if record.levelno >= logging.ERROR]
 
 
 def test_capture_and_named_labels_include_z(monkeypatch):

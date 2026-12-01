@@ -20,6 +20,7 @@ SENSOR_DEFAULTS = {
 
 
 def sensor_reading_count(sensor_class):
+    """Validate the reading count, allowing zero for drivers such as simulators."""
     metadata = getattr(sensor_class, 'METADATA', None)
     if not isinstance(metadata, dict) or not isinstance(metadata.get('name'), str):
         raise ValueError('Driver metadata must include a text name')
