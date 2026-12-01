@@ -1,9 +1,11 @@
-"""Run the bilateral visibility JavaScript regressions through pytest."""
+"""Run the bilateral visibility JavaScript regressions when Node.js is available."""
 
 import shutil
 import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
+
+import pytest
 
 
 class BilateralRows(HTMLParser):
@@ -48,7 +50,8 @@ def test_bilateral_rows_include_fields_and_start_hidden():
 
 def test_bilateral_visibility():
     node = shutil.which("node")
-    assert node is not None, "Node.js is required to run the bilateral visibility tests"
+    if node is None:
+        pytest.skip("Node.js is required to run the bilateral visibility tests")
 
     result = subprocess.run(
         [node, "--test", str(Path(__file__).with_name("bilateral_visibility.test.cjs"))],
