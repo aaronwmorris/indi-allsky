@@ -214,7 +214,7 @@ def test_sensor_gpio_hardware_failures_are_field_errors(sensor_form, monkeypatch
 
 def test_worker_initializes_reads_and_falls_back_for_new_devices(monkeypatch):
     class Probe:
-        METADATA = {'count': 1}
+        METADATA = {'name': 'Probe', 'count': 1}
 
         def __init__(self, config, label, night, astro, **kwargs):
             self.label, self.kwargs = label, kwargs
@@ -256,6 +256,41 @@ def test_worker_initializes_reads_and_falls_back_for_new_devices(monkeypatch):
     monkeypatch.setattr(sensors, 'kernel_temp_sensor_ds18x20_w1', Failed)
     namespace['init_sensors'](worker)
     assert isinstance(worker.sensors[-1], sensors.sensor_simulator)
+
+
+@pytest.mark.parametrize('metadata', [
+    None, [], {}, {'name': 123, 'count': 1}, {'name': 'Probe'},
+    *({'name': 'Probe', 'count': count} for count in (True, '1', -1, 51)),
+])
+def test_invalid_driver_metadata_falls_back_and_other_sensors_initialize(monkeypatch, caplog, metadata):
+    class InvalidDriver:
+        METADATA = metadata
+
+        def __init__(self, *args, **kwargs):
+            pytest.fail('Invalid driver metadata must be rejected before construction')
+
+    class WorkingDriver:
+        METADATA = {'name': 'Working probe', 'count': 1}
+
+        def __init__(self, config, label, night, astro, **kwargs):
+            self.name = label
+
+    monkeypatch.setattr(sensors, 'kernel_temp_sensor_ds18x20_w1', InvalidDriver)
+    monkeypatch.setattr(sensors, 'sensor_data_generator', WorkingDriver)
+    config = {'TEMP_SENSOR': {
+        'G_CLASSNAME': 'kernel_temp_sensor_ds18x20_w1', 'G_USER_VAR_SLOT': 'sensor_user_59',
+        'Z_CLASSNAME': 'sensor_data_generator', 'Z_USER_VAR_SLOT': 'sensor_user_40',
+    }}
+
+    with caplog.at_level(logging.ERROR, logger='indi_allsky'):
+        devices = sensor_slots.initialize_sensors(config, [], [])
+
+    assert isinstance(devices[-2], sensors.sensor_simulator)
+    assert devices[-2].slot == 59
+    assert devices[-2].name == 'Sensor G'
+    assert isinstance(devices[-1], WorkingDriver)
+    assert devices[-1].slot == 40
+    assert 'Error initializing sensor G:' in caplog.text
 
 
 def test_capture_and_named_labels_include_z(monkeypatch):

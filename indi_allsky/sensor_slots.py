@@ -54,13 +54,14 @@ def initialize_sensors(config, night_av, astro_av):
         else:
             try:
                 sensor_class = getattr(sensors, classname)
+                sensor_reading_count(sensor_class)
                 sensor = sensor_class(
                     config, settings.get(letter + '_LABEL', defaults['LABEL']), night_av, astro_av,
                     pin_1_name=settings.get(letter + '_PIN_1', 'notdefined'),
                     pin_2_name=settings.get(letter + '_PIN_2', 'notdefined'),
                     i2c_address=settings.get(letter + '_I2C_ADDRESS', defaults['I2C_ADDRESS']),
                 )
-            except (AttributeError, DeviceControlException, SensorException) as e:
+            except (AttributeError, ValueError, DeviceControlException, SensorException) as e:
                 logging.getLogger('indi_allsky').error('Error initializing sensor %s: %s', letter, str(e))
                 sensor = sensors.sensor_simulator(config, defaults['LABEL'], night_av, astro_av)
         sensor.slot = constants.SENSOR_INDEX_MAP[settings.get(letter + '_USER_VAR_SLOT', defaults['USER_VAR_SLOT'])]

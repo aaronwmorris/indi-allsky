@@ -369,6 +369,7 @@ def test_initialization_failure_keeps_configured_slot_and_reports_error(monkeypa
     def fail(*args, **kwargs):
         raise exception('disconnected')
 
+    fail.METADATA = sensors.kernel_temp_sensor_ds18x20_w1.METADATA
     monkeypatch.setattr(sensors, 'kernel_temp_sensor_ds18x20_w1', fail)
     with caplog.at_level(logging.ERROR, logger='indi_allsky'):
         devices = sensor_slots.initialize_sensors({'TEMP_SENSOR': {
@@ -382,8 +383,8 @@ def test_initialization_failure_keeps_configured_slot_and_reports_error(monkeypa
 
 @pytest.mark.parametrize('letter', ['A', 'G', 'Z'])
 def test_worker_falls_back_for_missing_driver_without_stopping_other_devices(monkeypatch, caplog, letter):
-    monkeypatch.setattr(sensors, 'kernel_temp_sensor_ds18x20_w1',
-                        lambda config, label, night, astro, **kwargs: SimpleNamespace(name=label))
+    monkeypatch.setattr(sensors.kernel_temp_sensor_ds18x20_w1, '__init__',
+                        lambda self, config, label, night, astro, **kwargs: setattr(self, 'name', label))
     namespace = {'__package__': 'indi_allsky'}
     execute([method('indi_allsky/sensor.py', 'init_sensors', 'SensorWorker')], namespace)
     worker = SimpleNamespace(config={'TEMP_SENSOR': {
@@ -415,8 +416,8 @@ def test_inactive_legacy_simulators_keep_original_constructor_arguments(monkeypa
 
 
 def test_sensor_test_utility_keeps_legacy_warnings_and_initializes_z(monkeypatch, caplog):
-    monkeypatch.setattr(sensors, 'kernel_temp_sensor_ds18x20_w1',
-                        lambda config, label, night, astro, **kwargs: SimpleNamespace(name=label))
+    monkeypatch.setattr(sensors.kernel_temp_sensor_ds18x20_w1, '__init__',
+                        lambda self, config, label, night, astro, **kwargs: setattr(self, 'name', label))
     namespace = {'logger': logging.getLogger('sensor-utility-tests')}
     execute([method('misc/sensor_test.py', 'init_sensors', 'TestSensors')], namespace)
     worker = SimpleNamespace(config={'TEMP_SENSOR': {
