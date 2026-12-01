@@ -37,7 +37,7 @@ def gpio_backend(monkeypatch):
 @pytest.mark.parametrize('pin_name, gpio_number', [('D24', 24), ('D25', 25)])
 def test_pulse_count_and_units(gpio_backend, monkeypatch, units, expected, expected_unit, pin_name, gpio_number):
     device, factory = gpio_backend
-    clock = iter([100.0, 102.0, 104.0, 106.0])
+    clock = iter([100.0, 100.0, 102.0, 104.0, 106.0])
     monkeypatch.setattr(wind_sensor.time, 'monotonic', lambda: next(clock))
     config = {'TEMP_SENSOR': {
         'A_CLASSNAME': 'blinka_wind_speed_sensor_wh_sp_ws01',
@@ -75,7 +75,7 @@ def test_pulse_count_and_units(gpio_backend, monkeypatch, units, expected, expec
     device.close.assert_called_once()
 
 
-def test_first_update_establishes_baseline_and_discards_startup_pulses(gpio_backend, monkeypatch):
+def test_first_update_counts_pulses_since_gpio_initialization(gpio_backend, monkeypatch):
     device, factory = gpio_backend
     clock = [100.0]
     monkeypatch.setattr(wind_sensor.time, 'monotonic', lambda: clock[0])
@@ -87,7 +87,9 @@ def test_first_update_establishes_baseline_and_discards_startup_pulses(gpio_back
         device.when_pressed()
     clock[0] = 130.0
 
-    assert sensor.update()['wind_speed'] == 0.0
+    result = sensor.update()
+    assert result['wind_speed'] == pytest.approx((5.0 / 30.0) * (2.4 / 3.6))
+    assert result['data'] == (result['wind_speed'],)
     assert sensor.last_update == 130.0
     assert sensor._pulse_count == 0
 

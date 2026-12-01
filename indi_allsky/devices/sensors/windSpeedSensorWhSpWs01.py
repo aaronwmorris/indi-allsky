@@ -43,7 +43,6 @@ class WindSpeedSensorWhSpWs01(SensorBase):
 
         self._pulse_lock = Lock()
         self._pulse_count = 0
-        self.last_update = None
         self.input_device = None
 
         try:
@@ -52,6 +51,7 @@ class WindSpeedSensorWhSpWs01(SensorBase):
                 pull_up=True,
                 bounce_time=0.02,
             )
+            self.last_update = time.monotonic()
             self.input_device.when_pressed = self._count_pulse
         except (OSError, ValueError, TypeError, AttributeError, RuntimeError, GPIOZeroError) as e:
             self.deinit()
@@ -68,12 +68,8 @@ class WindSpeedSensorWhSpWs01(SensorBase):
     def update(self):
         with self._pulse_lock:
             now = time.monotonic()
-            if self.last_update is None:
-                elapsed = 0.0
-                pulse_count = 0
-            else:
-                elapsed = now - self.last_update
-                pulse_count = self._pulse_count
+            elapsed = now - self.last_update
+            pulse_count = self._pulse_count
             self.last_update = now
             self._pulse_count = 0
 
