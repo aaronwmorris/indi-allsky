@@ -365,14 +365,19 @@ def apply_cloudiness_smoothing(cloudiness_index, history):
     Weight the current raw index by 80% and the mean of up to three preceding
     valid raw indices by 20%. History contains raw values, never smoothed results,
     so the result is not recursively filtered. Leave None or no-history values unchanged.
-    Ignore non-finite values in the three-entry history window.
+    Ignore non-numeric, boolean and non-finite values in the three-entry history window.
     """
     if cloudiness_index is None or not history:
         return cloudiness_index
     recent = history[-3:]
-    previous = [value for value in recent if math.isfinite(value)]
+    previous = [
+        value for value in recent
+        if isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    ]
     if len(previous) != len(recent):
-        logger.warning('Ignoring non-finite cloudiness history values')
+        logger.warning('Ignoring invalid cloudiness history values')
     if not previous:
         return cloudiness_index
     return 0.8 * cloudiness_index + 0.2 * (sum(previous) / len(previous))

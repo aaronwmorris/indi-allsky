@@ -62,9 +62,9 @@ def test_cloudiness_smoothing_weights_only_the_previous_three_values(current, hi
     assert history == original
 
 
-@pytest.mark.parametrize('invalid', [float('nan'), float('inf'), -float('inf')])
-def test_cloudiness_smoothing_ignores_nonfinite_recent_history(invalid):
-    history = [90.0, 10.0, invalid, 30.0]
+@pytest.mark.parametrize('invalid', [None, '20', True, False, float('nan'), float('inf'), -float('inf')])
+def test_cloudiness_smoothing_ignores_invalid_recent_history(invalid):
+    history = [90.0, 10, invalid, 30.0]
     assert sensors_mapping.apply_cloudiness_smoothing(100.0, history) == 84.0
     assert sensors_mapping.apply_cloudiness_smoothing(100.0, [invalid]) == 100.0
     assert history[2] is invalid
