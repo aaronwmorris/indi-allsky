@@ -33,6 +33,8 @@
             close.append(icon);
             close.addEventListener('click', () => {
                 this.dismissed = true; root.hidden = true; clearTimeout(this.timer); this.controller?.abort(); ++this.generation;
+                this.resizeObservers?.forEach(observer => observer.disconnect());
+                this.mutationObserver?.disconnect();
                 this.panels.forEach(panel => { panel.chart.destroy(); panel.element.remove(); });
                 this.panels.clear(); root.setAttribute('aria-busy', 'false');
             });
@@ -113,9 +115,15 @@
                 remember();
             });
             stage.addEventListener('chart-image-loaded', event => { image = event.detail; position(); });
-            new ResizeObserver(position).observe(stage);
-            if (media) new ResizeObserver(position).observe(media);
-            if (message) new MutationObserver(position).observe(message, {attributes: true, childList: true, subtree: true});
+            this.resizeObservers = [stage, media].filter(Boolean).map(target => {
+                const observer = new ResizeObserver(position);
+                observer.observe(target);
+                return observer;
+            });
+            if (message) {
+                this.mutationObserver = new MutationObserver(position);
+                this.mutationObserver.observe(message, {attributes: true, childList: true, subtree: true});
+            }
             position();
         }
         reconcile(definitions) {

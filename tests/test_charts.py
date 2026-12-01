@@ -1431,6 +1431,21 @@ def test_browser_image_charts_show_larger_horizontal_minute_labels(view, viewpor
                 pytest.skip('No Chromium or Edge available for chart overlay browser checks')
         try:
             page = browser.new_page(viewport={'width': viewport[0], 'height': viewport[1]})
+            page.add_init_script('''{
+                window.observerRecords = [];
+                for (const name of ['ResizeObserver', 'MutationObserver']) {
+                    const NativeObserver = window[name];
+                    window[name] = class extends NativeObserver {
+                        constructor(callback) {
+                            super(callback);
+                            this.record = {targets: [], disconnected: false};
+                            window.observerRecords.push(this.record);
+                        }
+                        observe(target, ...options) { this.record.targets.push(target); return super.observe(target, ...options); }
+                        disconnect() { this.record.disconnected = true; return super.disconnect(); }
+                    };
+                }
+            }''')
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
             def serve_preview(route):
@@ -1521,12 +1536,22 @@ def test_browser_image_charts_show_larger_horizontal_minute_labels(view, viewpor
                     return text.right <= button.left || text.left >= button.right || text.bottom <= button.top || text.top >= button.bottom;
                 });
             }''')
+            page.evaluate('''() => {
+                const stage = document.getElementById('latest-image-stage');
+                const media = stage.querySelector('#latest-image, #canvas');
+                const message = document.getElementById('status-overlay');
+                window.overlayObserverRecords = window.observerRecords.filter(record =>
+                    record.targets.some(target => target === stage || target === media || target === message));
+            }''')
+            assert page.evaluate('window.overlayObserverRecords.length') == 3
+            assert page.evaluate('window.overlayObserverRecords.every(record => !record.disconnected)')
             if view == 'latest':
                 close.click()
             else:
                 close.press('Enter')
             assert not root.is_visible()
             assert root.locator('.chart-panel').count() == 0
+            assert page.evaluate('window.overlayObserverRecords.every(record => record.disconnected)')
             assert page.evaluate('(identifiers) => identifiers.every(identifier => !Chart.instances[identifier])', chart_ids)
             assert not root.evaluate("root => root.classList.contains('is-dragging')")
             assert page.evaluate("localStorage.getItem('chart-overlay-position:1')") is None
