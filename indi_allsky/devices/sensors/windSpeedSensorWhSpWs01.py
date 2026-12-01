@@ -34,7 +34,8 @@ class WindSpeedSensorWhSpWs01(SensorBase):
         try:
             import board
             from gpiozero import Button
-        except Exception as e:
+            from gpiozero.exc import GPIOZeroError
+        except ImportError as e:
             raise SensorException('WH-SP-WS01 sensor requires board/gpiozero support: %s' % str(e)) from e
 
         if not hasattr(board, pin_1_name):
@@ -52,7 +53,7 @@ class WindSpeedSensorWhSpWs01(SensorBase):
                 bounce_time=0.02,
             )
             self.input_device.when_pressed = self._count_pulse
-        except Exception as e:
+        except (OSError, ValueError, TypeError, AttributeError, RuntimeError, GPIOZeroError) as e:
             self.deinit()
             raise SensorException('Unable to initialize WH-SP-WS01 sensor on pin %s: %s' % (pin_1_name, str(e))) from e
 
@@ -102,8 +103,6 @@ class WindSpeedSensorWhSpWs01(SensorBase):
 
 
     def deinit(self):
-        try:
-            if self.input_device is not None:
-                self.input_device.close()
-        except Exception:
-            pass
+        if self.input_device is not None:
+            self.input_device.close()
+            self.input_device = None

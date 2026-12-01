@@ -10,6 +10,10 @@ from indi_allsky.devices.exceptions import SensorException
 from indi_allsky.sensors_mapping import format_named_sensors
 
 
+class GPIOBackendError(Exception):
+    pass
+
+
 @pytest.fixture
 def gpio_backend(monkeypatch):
     device = Mock()
@@ -18,6 +22,7 @@ def gpio_backend(monkeypatch):
         D24=SimpleNamespace(id=24), D25=SimpleNamespace(id=25),
     ))
     monkeypatch.setitem(sys.modules, 'gpiozero', SimpleNamespace(Button=factory))
+    monkeypatch.setitem(sys.modules, 'gpiozero.exc', SimpleNamespace(GPIOZeroError=GPIOBackendError))
     return device, factory
 
 
@@ -186,11 +191,61 @@ def test_invalid_pin(gpio_backend):
     factory.assert_not_called()
 
 
-def test_initialization_failure(gpio_backend):
+@pytest.mark.parametrize('error_type', [RuntimeError, OSError, ValueError, TypeError, AttributeError, GPIOBackendError])
+def test_initialization_failure(gpio_backend, error_type):
     device, factory = gpio_backend
-    factory.side_effect = RuntimeError('GPIO unavailable')
+    factory.side_effect = error_type('GPIO unavailable')
     with pytest.raises(SensorException, match='GPIO unavailable'):
         wind_sensor.WindSpeedSensorWhSpWs01({}, 'Wind', None, None, pin_1_name='D25')
+
+
+def test_unexpected_initialization_errors_propagate(gpio_backend):
+    _, factory = gpio_backend
+    factory.side_effect = KeyError('Unexpected driver bug')
+    with pytest.raises(KeyError, match='Unexpected driver bug'):
+        wind_sensor.WindSpeedSensorWhSpWs01({}, 'Wind', None, None, pin_1_name='D25')
+
+
+@pytest.mark.parametrize('error_type', [ImportError, RuntimeError])
+def test_import_errors_are_wrapped_only_for_missing_dependencies(monkeypatch, error_type):
+    import builtins
+
+    original_import = builtins.__import__
+
+    def failing_import(name, *args, **kwargs):
+        if name == 'board':
+            raise error_type('board import failed')
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, '__import__', failing_import)
+    expected_error = SensorException if error_type is ImportError else error_type
+    with pytest.raises(expected_error, match='board import failed'):
+        wind_sensor.WindSpeedSensorWhSpWs01({}, 'Wind', None, None, pin_1_name='D25')
+
+
+def test_repeated_cleanup_closes_device_only_once(gpio_backend):
+    device, _ = gpio_backend
+    sensor = wind_sensor.WindSpeedSensorWhSpWs01({}, 'Wind', None, None, pin_1_name='D25')
+
+    sensor.deinit()
+    sensor.deinit()
+
+    device.close.assert_called_once()
+    assert sensor.input_device is None
+
+
+def test_cleanup_failure_propagates_and_can_be_retried(gpio_backend):
+    device, _ = gpio_backend
+    sensor = wind_sensor.WindSpeedSensorWhSpWs01({}, 'Wind', None, None, pin_1_name='D25')
+    device.close.side_effect = GPIOBackendError('GPIO cleanup failed')
+
+    with pytest.raises(GPIOBackendError, match='GPIO cleanup failed'):
+        sensor.deinit()
+    assert sensor.input_device is device
+
+    device.close.side_effect = None
+    sensor.deinit()
+    assert sensor.input_device is None
 
 
 def test_callback_setup_failure_closes_device(gpio_backend):
