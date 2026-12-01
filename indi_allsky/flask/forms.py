@@ -3367,6 +3367,14 @@ def TEMP_SENSOR__ECOWITT_APPLICATIONKEY_validator(form, field):
     pass
 
 
+def TEMP_SENSOR__ECOWITT_LOCAL_HOST_validator(form, field):
+    if not field.data:
+        return
+
+    if re.search(r'\s', field.data):
+        raise ValidationError('Invalid host or IP address')
+
+
 def TEMP_SENSOR__MACADDRESS_validator(form, field):
     if not field.data:
         return
@@ -4171,6 +4179,7 @@ class IndiAllskyConfigForm(FlaskForm):
             ('temp_api_astrospheric', 'Astrospheric API (6 slots)'),
             ('temp_api_ambientweather', 'AmbientWeather API (10 slots)'),
             ('temp_api_ecowitt', 'Ecowitt API (10)'),
+            ('temp_api_ecowitt_local', 'Ecowitt Local API (10)'),
         ),
         'Temperature Sensors' : (
             ('kernel_temp_sensor_ds18x20_w1', 'DS18x20 - Temp (1 slot)'),
@@ -5234,6 +5243,7 @@ class IndiAllskyConfigForm(FlaskForm):
     TEMP_SENSOR__ECOWITT_APIKEY         = PasswordField('Ecowitt API Key', widget=PasswordInput(hide_value=False), validators=[TEMP_SENSOR__ECOWITT_APIKEY_validator], render_kw={'autocomplete' : 'new-password'})
     TEMP_SENSOR__ECOWITT_APPLICATIONKEY = PasswordField('Ecowitt Application Key', widget=PasswordInput(hide_value=False), validators=[TEMP_SENSOR__ECOWITT_APPLICATIONKEY_validator], render_kw={'autocomplete' : 'new-password'})
     TEMP_SENSOR__ECOWITT_MACADDRESS     = StringField('Ecowitt Device MAC Address', validators=[TEMP_SENSOR__MACADDRESS_validator])
+    TEMP_SENSOR__ECOWITT_LOCAL_HOST     = StringField('Ecowitt Local Gateway Host/IP', validators=[TEMP_SENSOR__ECOWITT_LOCAL_HOST_validator])
     TEMP_SENSOR__MQTT_TRANSPORT      = SelectField('MQTT Transport', choices=MQTTPUBLISH__TRANSPORT_choices, validators=[DataRequired(), MQTTPUBLISH__TRANSPORT_validator])
     TEMP_SENSOR__MQTT_PROTOCOL       = SelectField('MQTT Protocol', choices=MQTTPUBLISH__PROTOCOL_choices, validators=[DataRequired(), MQTTPUBLISH__PROTOCOL_validator])
     TEMP_SENSOR__MQTT_HOST           = StringField('MQTT Host', validators=[MQTTPUBLISH__HOST_validator])
