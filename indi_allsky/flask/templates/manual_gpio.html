@@ -8,6 +8,9 @@
 var camera_id = {{ camera_id }};
 var gpio_class = "{{ gpio_class}}";
 var pin_states = {{ pin_states | tojson }};
+var shutter_class = "{{ shutter_class }}";
+var shutter_mode = "{{ shutter_mode }}";
+var shutter_state = "{{ shutter_state }}";
 </script>
 {% endblock %}
 
@@ -55,6 +58,55 @@ var pin_states = {{ pin_states | tojson }};
                 </label>
                 
                 <span id="pin-loader" class="tw:loading tw:loading-spinner tw:loading-sm tw:text-info" style="display: none;"></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="tw:card tw:bg-base-200 tw:border tw:border-base-300 tw:rounded-[var(--radius-box)] tw:shadow-sm">
+        <div class="tw:card-body tw:p-6">
+            <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-b tw:border-base-content/10 tw:pb-3 tw:mb-6">
+                <h4 class="tw:text-xs tw:font-bold tw:tracking-widest tw:uppercase tw:text-base-content/50">
+                    Shutter / Cover Control
+                </h4>
+                <div class="tw:flex tw:items-center tw:gap-2 tw:text-xs">
+                    <span class="tw:text-base-content/60">State:</span>
+                    <span id="shutter-state-badge" class="tw:badge tw:badge-sm tw:badge-neutral tw:uppercase">{{ shutter_state }}</span>
+                    <span id="shutter-loader" class="tw:loading tw:loading-spinner tw:loading-sm tw:text-info" style="display: none;"></span>
+                </div>
+            </div>
+
+            <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-4">
+                <div class="tw:flex tw:items-center tw:gap-3">
+                    <div class="tw:flex tw:items-center tw:justify-center tw:w-8 tw:h-8 tw:rounded-full tw:bg-neutral tw:text-neutral-content tw:shrink-0">
+                        <i class="tw:icon-[lucide--panel-top] tw:w-4 tw:h-4 tw:block"></i>
+                    </div>
+                    <div class="tw:flex tw:flex-col">
+                        <span class="tw:font-mono tw:text-sm tw:font-bold tw:text-base-content/90">
+                            {% if shutter_class %}{{ shutter_class }}{% else %}Not Configured{% endif %}
+                        </span>
+                        <span class="tw:text-[0.6875rem] tw:text-base-content/55">
+                            Auto follows sun altitude and rain rules; Open/Closed override until set back to Auto.
+                        </span>
+                    </div>
+                </div>
+
+                <div class="tw:join">
+                    <button type="button" id="shutter-mode-auto"
+                            class="tw:btn tw:btn-sm tw:join-item shutter-mode-btn {% if not shutter_class %}tw:btn-disabled{% endif %}"
+                            data-mode="auto" {% if not shutter_class %}disabled{% endif %}>
+                        Auto
+                    </button>
+                    <button type="button" id="shutter-mode-open"
+                            class="tw:btn tw:btn-sm tw:join-item shutter-mode-btn {% if not shutter_class %}tw:btn-disabled{% endif %}"
+                            data-mode="open" {% if not shutter_class %}disabled{% endif %}>
+                        Open
+                    </button>
+                    <button type="button" id="shutter-mode-closed"
+                            class="tw:btn tw:btn-sm tw:join-item shutter-mode-btn {% if not shutter_class %}tw:btn-disabled{% endif %}"
+                            data-mode="closed" {% if not shutter_class %}disabled{% endif %}>
+                        Closed
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -141,8 +193,55 @@ function togglePin(pin_id, new_pin_state, pin_button) {
 }
 
 
+function updateShutterModeButtons(activeMode) {
+    $('.shutter-mode-btn').removeClass('tw:btn-primary tw:btn-success tw:btn-error').addClass('tw:btn-neutral');
+    if (activeMode === 'auto') {
+        $('#shutter-mode-auto').removeClass('tw:btn-neutral').addClass('tw:btn-primary');
+    } else if (activeMode === 'open') {
+        $('#shutter-mode-open').removeClass('tw:btn-neutral').addClass('tw:btn-success');
+    } else if (activeMode === 'closed') {
+        $('#shutter-mode-closed').removeClass('tw:btn-neutral').addClass('tw:btn-error');
+    }
+}
+
+$('.shutter-mode-btn').on('click', function() {
+    var targetMode = $(this).data('mode');
+    $('#success-message').hide();
+    $('#failure-message').hide();
+    $('#shutter-loader').show();
+    $('.shutter-mode-btn').prop('disabled', true);
+
+    $.ajax({
+        type: "POST",
+        url: "{{ url_for('indi_allsky.ajax_shutter_control_view') }}",
+        contentType: "application/json",
+        data: JSON.stringify({ 'SHUTTER_MODE': targetMode }),
+        success: function(rdata) {
+            $('#shutter-loader').hide();
+            $('.shutter-mode-btn').prop('disabled', false);
+            shutter_mode = rdata['shutter_mode'];
+            shutter_state = rdata['shutter_state'];
+            updateShutterModeButtons(shutter_mode);
+            $('#shutter-state-badge').text(shutter_state);
+            $('#success-message').html(rdata['success-message']).show();
+            setTimeout(function() { $('#success-message').fadeOut(); }, 15000);
+        },
+        error: function(rdata) {
+            $('#shutter-loader').hide();
+            $('.shutter-mode-btn').prop('disabled', false);
+            var errors = JSON.parse(rdata.responseText);
+            $('#failure-message').html(errors['failure-message']).show();
+        },
+    });
+});
+
+
 function init() {
     $("#PIN_CONFIRM1").prop('checked', false);
+
+    if (shutter_class) {
+        updateShutterModeButtons(shutter_mode);
+    }
 
     if (gpio_class) {
         if (pin_states[0] != -1) {

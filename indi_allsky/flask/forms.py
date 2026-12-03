@@ -3328,6 +3328,11 @@ def GENERIC_GPIO__CLASSNAME_validator(form, field):
         raise ValidationError('Invalid selection')
 
 
+def SHUTTER__CLASSNAME_validator(form, field):
+    if field.data not in list(zip(*form.SHUTTER__CLASSNAME_choices))[0]:
+        raise ValidationError('Invalid selection')
+
+
 def MANUAL_GPIO__CLASSNAME_validator(form, field):
     if field.data not in list(zip(*form.MANUAL_GPIO__CLASSNAME_choices))[0]:
         raise ValidationError('Invalid selection')
@@ -4190,6 +4195,16 @@ class IndiAllskyConfigForm(FlaskForm):
         ('', 'None'),
         ('blinka_gpio_standard', 'GPIO - Standard'),
         ('gpio_dockerpi_4channel_relay', 'GPIO - DockerPi 4 Channel Relay (BETA)'),
+    )
+
+    SHUTTER__CLASSNAME_choices = (
+        ('', 'None'),
+        ('blinka_shutter_dual_relay', 'Shutter - Dual Relay / H-Bridge Timed - GPIO (2-4 pins)'),
+        ('blinka_shutter_single_pin', 'Shutter - Single Pin Latch/Pulse - GPIO (1 pin)'),
+        ('blinka_shutter_servo', 'Shutter - PWM Servo - GPIO (1 pin)'),
+        ('mqtt_shutter', 'Shutter - MQTT Cover'),
+        ('script_shutter', 'Shutter - External Script'),
+        ('shutter_simulator', 'Shutter Simulator'),
     )
 
     MANUAL_GPIO__CLASSNAME_choices = (
@@ -5205,6 +5220,25 @@ class IndiAllskyConfigForm(FlaskForm):
     GENERIC_GPIO__A_I2C_ADDRESS      = StringField('I2C Address', validators=[DataRequired(), I2C_ADDRESS_validator])
     GENERIC_GPIO__A_PIN_1            = StringField('Pin/Port', validators=[DEVICE_PIN_NAME_validator])
     GENERIC_GPIO__A_INVERT_OUTPUT    = BooleanField('Invert Output')
+    SHUTTER__CLASSNAME               = SelectField('Shutter Driver', choices=SHUTTER__CLASSNAME_choices, validators=[SHUTTER__CLASSNAME_validator])
+    SHUTTER__INVERT_OUTPUT           = BooleanField('Invert Output')
+    SHUTTER__PIN_OPEN                = StringField('Open Pin', validators=[DEVICE_PIN_NAME_validator])
+    SHUTTER__PIN_CLOSE               = StringField('Close Pin', validators=[DEVICE_PIN_NAME_validator])
+    SHUTTER__PIN_LIMIT_OPEN          = StringField('Open Limit Switch Pin', validators=[DEVICE_PIN_NAME_validator])
+    SHUTTER__PIN_LIMIT_CLOSE         = StringField('Close Limit Switch Pin', validators=[DEVICE_PIN_NAME_validator])
+    SHUTTER__OPEN_SECONDS            = FloatField('Open Duration (seconds)', validators=[NumberRange(min=0.0, max=300.0)])
+    SHUTTER__CLOSE_SECONDS           = FloatField('Close Duration (seconds)', validators=[NumberRange(min=0.0, max=300.0)])
+    SHUTTER__DEADTIME_SECONDS        = FloatField('Reversal Dead-Time (seconds)', validators=[NumberRange(min=0.0, max=10.0)])
+    SHUTTER__OPEN_DUTY               = FloatField('Servo Open Duty (%)', validators=[NumberRange(min=0.0, max=100.0)])
+    SHUTTER__CLOSE_DUTY              = FloatField('Servo Close Duty (%)', validators=[NumberRange(min=0.0, max=100.0)])
+    SHUTTER__SUN_ALT_THRESHOLD       = FloatField('Sun Altitude Open Threshold (deg)', validators=[NumberRange(min=-90.0, max=90.0)])
+    SHUTTER__CLOSE_ON_RAIN           = BooleanField('Close on Rain')
+    SHUTTER__RAIN_DRY_HOLD_SECONDS   = IntegerField('Rain Dry Hold (seconds)', validators=[NumberRange(min=0, max=86400)])
+    SHUTTER__PAUSE_CAPTURE_WHEN_CLOSED = BooleanField('Pause Capture While Closed')
+    SHUTTER__MQTT_TOPIC              = StringField('MQTT Topic')
+    SHUTTER__MQTT_OPEN_PAYLOAD       = StringField('MQTT Open Payload')
+    SHUTTER__MQTT_CLOSE_PAYLOAD      = StringField('MQTT Close Payload')
+    SHUTTER__SCRIPT_PATH             = StringField('Script Path')
     MANUAL_GPIO__A_CLASSNAME         = SelectField('Manual GPIO Class', choices=MANUAL_GPIO__CLASSNAME_choices, validators=[MANUAL_GPIO__CLASSNAME_validator])
     MANUAL_GPIO__A_PIN_1             = StringField('Manual Pin 1', validators=[DEVICE_PIN_NAME_validator])
     MANUAL_GPIO__A_PIN_2             = StringField('Manual Pin 2', validators=[DEVICE_PIN_NAME_validator])

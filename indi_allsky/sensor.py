@@ -14,6 +14,7 @@ from . import constants
 from .devices import generic as indi_allsky_gpios
 from .devices import dew_heaters
 from .devices import fans
+from .devices import shutters as indi_allsky_shutters
 from .devices import sensors as indi_allsky_sensors
 from .devices.exceptions import SensorException
 from .devices.exceptions import SensorReadException
@@ -53,6 +54,9 @@ class SensorWorker(Process):
         self.gpio = None
         self.dew_heater = None
         self.fan = None
+        self.shutter = None
+        self._shutter_enabled = False
+        self._shutter_rain_last_ts = 0
         self.sensors = [None, None, None, None, None, None]
 
         self.next_run = time.time()  # run immediately
@@ -148,6 +152,7 @@ class SensorWorker(Process):
         self.init_gpio()
         self.init_dew_heater()
         self.init_fan()
+        self.init_shutter()
 
 
         while True:
@@ -172,6 +177,8 @@ class SensorWorker(Process):
                 self.gpio.deinit()
                 self.fan.deinit()
                 self.dew_heater.deinit()
+                if self.shutter is not None:
+                    self.shutter.deinit()
 
                 for sensor in self.sensors:
                     sensor.deinit()
@@ -215,6 +222,7 @@ class SensorWorker(Process):
 
             self.check_dew_heater_thresholds()
             self.check_fan_thresholds()
+            self.check_shutter_policy()
 
 
     def night_day_change(self):
@@ -289,6 +297,97 @@ class SensorWorker(Process):
 
         # set initial state
         self.gpio.state = 0
+
+
+    def init_shutter(self):
+        shutter_cfg = self.config.get('SHUTTER', {})
+        shutter_classname = shutter_cfg.get('CLASSNAME')
+        if shutter_classname:
+            shutter_class = getattr(indi_allsky_shutters, shutter_classname)
+            try:
+                self.shutter = shutter_class(
+                    self.config,
+                    pin_open=shutter_cfg.get('PIN_OPEN', 'D5'),
+                    pin_close=shutter_cfg.get('PIN_CLOSE', 'D6'),
+                    pin_limit_open=shutter_cfg.get('PIN_LIMIT_OPEN', ''),
+                    pin_limit_close=shutter_cfg.get('PIN_LIMIT_CLOSE', ''),
+                    open_seconds=shutter_cfg.get('OPEN_SECONDS', 5.0),
+                    close_seconds=shutter_cfg.get('CLOSE_SECONDS', 5.0),
+                    deadtime_seconds=shutter_cfg.get('DEADTIME_SECONDS', 0.25),
+                    open_duty=shutter_cfg.get('OPEN_DUTY', 2.5),
+                    close_duty=shutter_cfg.get('CLOSE_DUTY', 12.5),
+                    invert_output=shutter_cfg.get('INVERT_OUTPUT', False),
+                    mqtt_topic=shutter_cfg.get('MQTT_TOPIC', 'indi-allsky/shutter/set'),
+                    mqtt_open_payload=shutter_cfg.get('MQTT_OPEN_PAYLOAD', 'OPEN'),
+                    mqtt_close_payload=shutter_cfg.get('MQTT_CLOSE_PAYLOAD', 'CLOSE'),
+                    script_path=shutter_cfg.get('SCRIPT_PATH', ''),
+                )
+                self._shutter_enabled = True
+            except (OSError, ValueError, DeviceControlException) as e:
+                logger.error('Error initializing shutter controller: %s', str(e))
+                self.shutter = indi_allsky_shutters.shutter_simulator(self.config)
+                self._shutter_enabled = False
+        else:
+            self.shutter = indi_allsky_shutters.shutter_simulator(self.config)
+            self._shutter_enabled = False
+
+
+    def _evaluate_shutter_target(self, mode='auto', now=None):
+        shutter_cfg = self.config.get('SHUTTER', {})
+        if mode == 'open':
+            return 'open'
+        if mode == 'closed':
+            return 'closed'
+
+        now_ts = time.time() if now is None else now
+        if shutter_cfg.get('CLOSE_ON_RAIN', False):
+            rain_val = float(self.sensors_user_av[constants.SENSOR_USER_RAIN])
+            if rain_val > 0:
+                self._shutter_rain_last_ts = now_ts
+                return 'closed'
+            hold_secs = float(shutter_cfg.get('RAIN_DRY_HOLD_SECONDS', 600))
+            if self._shutter_rain_last_ts and (now_ts - self._shutter_rain_last_ts) < hold_secs:
+                return 'closed'
+
+        sun_alt = float(self.astro_av[constants.ASTRO_SUN_ALT])
+        sun_threshold = float(shutter_cfg.get('SUN_ALT_THRESHOLD', -1.0))
+        return 'open' if sun_alt <= sun_threshold else 'closed'
+
+
+    def check_shutter_policy(self):
+        if not self._shutter_enabled or self.shutter is None:
+            return
+
+        if self.shutter.state == self.shutter.STATE_MOVING:
+            return
+
+        mode = 'auto'
+        try:
+            from .flask import create_app
+            from .flask.miscDb import miscDb
+            app = create_app()
+            with app.app_context():
+                m_db = miscDb(self.config)
+                mode = str(m_db.getState('SHUTTER_MODE', default='auto')).lower()
+        except Exception:
+            mode = 'auto'
+
+        target = self._evaluate_shutter_target(mode=mode)
+        if self.shutter.state != target:
+            if target == 'open':
+                self.shutter.open()
+            else:
+                self.shutter.close()
+
+            try:
+                from .flask import create_app
+                from .flask.miscDb import miscDb
+                app = create_app()
+                with app.app_context():
+                    m_db = miscDb(self.config)
+                    m_db.setState('SHUTTER_STATE', str(self.shutter.state))
+            except Exception:
+                pass
 
 
     def set_gpio(self, new_state):
