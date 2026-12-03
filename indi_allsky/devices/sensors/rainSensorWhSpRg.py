@@ -57,12 +57,7 @@ class RainSensorWhSpRg(SensorBase):
         try:
             pin_id = getattr(board, pin_1_name).id
             self.input_device = Button(pin_id, pull_up=True, bounce_time=0.02)
-            state_dir = Path(self.config.get('VARLIB_FOLDER', '/var/lib/indi-allsky')).joinpath('rain-gauges')
-            state_dir.mkdir(parents=True, exist_ok=True)
-            self._history = sqlite3.connect(str(state_dir.joinpath('wh-sp-rg-{0:d}.sqlite3'.format(pin_id))))
-            self._history.execute('CREATE TABLE IF NOT EXISTS tips (timestamp REAL NOT NULL)')
-            self._history.execute('CREATE INDEX IF NOT EXISTS tips_timestamp ON tips (timestamp)')
-            self._history.commit()
+            self._initialize_history(pin_id)
             self.input_device.when_pressed = self._count_tip
         except (OSError, sqlite3.Error, ValueError, TypeError, AttributeError, RuntimeError, GPIOZeroError) as e:
             if self.input_device is not None:
@@ -74,9 +69,34 @@ class RainSensorWhSpRg(SensorBase):
         logger.warning('[%s] Initialized WH-SP-RG rain gauge on pin %s (0.3 mm/tip)', self.name, pin_1_name)
 
 
+    def _initialize_history(self, pin_id):
+        state_dir = Path(self.config.get('VARLIB_FOLDER', '/var/lib/indi-allsky')).joinpath('rain-gauges')
+        state_dir.mkdir(parents=True, exist_ok=True)
+        self._history = sqlite3.connect(str(state_dir.joinpath('wh-sp-rg-{0:d}.sqlite3'.format(pin_id))))
+        self._history.execute('CREATE TABLE IF NOT EXISTS tips (timestamp REAL NOT NULL)')
+        self._history.execute('CREATE INDEX IF NOT EXISTS tips_timestamp ON tips (timestamp)')
+        self._history.commit()
+
+
     def _count_tip(self):
         with self._pulse_lock:
             self._pending_tips.append(time.time())
+
+
+    def _persist_tips_and_expire_history(self, pending, now):
+        self._history.executemany('INSERT INTO tips (timestamp) VALUES (?)', ((tip,) for tip in pending))
+        self._history.execute('DELETE FROM tips WHERE timestamp <= ?', (now - self.DAY_SECONDS,))
+
+
+    def _count_tips_in_windows(self, now):
+        return self._history.execute(
+            'SELECT COALESCE(SUM(timestamp > ?), 0), COUNT(*) FROM tips WHERE timestamp <= ?',
+            (now - self.HOUR_SECONDS, now),
+        ).fetchone()
+
+
+    def _calculate_rainfall(self, hour_tips, day_tips):
+        return hour_tips * self.MM_PER_TIP, day_tips * self.MM_PER_TIP
 
 
     def _read_history(self):
@@ -88,18 +108,14 @@ class RainSensorWhSpRg(SensorBase):
 
         try:
             with self._history:
-                self._history.executemany('INSERT INTO tips (timestamp) VALUES (?)', ((tip,) for tip in pending))
-                self._history.execute('DELETE FROM tips WHERE timestamp <= ?', (now - self.DAY_SECONDS,))
-                hour_tips, day_tips = self._history.execute(
-                    'SELECT COALESCE(SUM(timestamp > ?), 0), COUNT(*) FROM tips WHERE timestamp <= ?',
-                    (now - self.HOUR_SECONDS, now),
-                ).fetchone()
+                self._persist_tips_and_expire_history(pending, now)
+                hour_tips, day_tips = self._count_tips_in_windows(now)
         except sqlite3.Error as e:
             with self._pulse_lock:
                 self._pending_tips = pending + self._pending_tips
             raise SensorReadException('WH-SP-RG rainfall history failure: %s' % str(e)) from e
 
-        return hour_tips * self.MM_PER_TIP, day_tips * self.MM_PER_TIP
+        return self._calculate_rainfall(hour_tips, day_tips)
 
 
     def update(self):
