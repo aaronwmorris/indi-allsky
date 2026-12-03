@@ -1135,9 +1135,10 @@ class ImageWorker(Process):
                 mqtt_data[sensor_topic] = round(self.sensors_user_av[i], 3)
 
 
-            mqtt_data['cloudiness_index'] = (
-                round(i_ref.cloudiness_index, 1) if i_ref.cloudiness_index is not None else ''
-            )
+            if self.config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_ENABLE', False):
+                mqtt_data['cloudiness_index'] = (
+                    round(i_ref.cloudiness_index, 1) if i_ref.cloudiness_index is not None else ''
+                )
 
 
             if new_filename:

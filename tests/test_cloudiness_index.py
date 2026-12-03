@@ -1418,12 +1418,23 @@ def test_legacy_sensor_worker_call_does_not_require_timestamps():
     assert worker.sensors_user_read_time_av is None
 
 
-@pytest.mark.parametrize('value,expected', [(50.04, 50.0), (0.0, 0.0), (None, '')])
-def test_mqtt_sends_empty_payload_to_clear_unavailable_retained_index(value, expected):
+@pytest.mark.parametrize('config,value,expected', [
+    ({}, None, None),
+    ({'TEMP_SENSOR': {}}, None, None),
+    ({'TEMP_SENSOR': {'CLOUDINESS_INDEX_ENABLE': False}}, 50.04, None),
+    ({'TEMP_SENSOR': {'CLOUDINESS_INDEX_ENABLE': True}}, 50.04, 50.0),
+    ({'TEMP_SENSOR': {'CLOUDINESS_INDEX_ENABLE': True}}, 0.0, 0.0),
+    ({'TEMP_SENSOR': {'CLOUDINESS_INDEX_ENABLE': True}}, None, ''),
+])
+def test_mqtt_cloudiness_topic_follows_feature_setting(config, value, expected):
     assignment = _source_assignment(ast.walk(_source_tree('image.py')), "mqtt_data['cloudiness_index']")
-    namespace = {'mqtt_data': {}, 'i_ref': SimpleNamespace(cloudiness_index=value)}
-    _exec_source('image.py', [assignment], namespace)
-    assert namespace['mqtt_data']['cloudiness_index'] == expected
+    process = _source_member('image.py', 'ImageWorker', 'processImage')
+    latest = next(node for node in process.body if isinstance(node, ast.If)
+                  and isinstance(node.test, ast.Name) and node.test.id == 'latest_file')
+    statement = next(node for node in latest.body if any(child is assignment for child in ast.walk(node)))
+    namespace = {'mqtt_data': {'other': 12}, 'i_ref': SimpleNamespace(cloudiness_index=value),
+                 'self': SimpleNamespace(config=config)}
+    _exec_source('image.py', [statement], namespace)
 
     message_loop = next(
         node for node in _source_member('filetransfer/paho_mqtt.py', 'paho_mqtt', 'put').body
@@ -1431,9 +1442,12 @@ def test_mqtt_sends_empty_payload_to_clear_unavailable_retained_index(value, exp
     )
     messages = {'mq_data': namespace['mqtt_data'], 'message_list': [], 'base_topic': 'test', 'qos': 0}
     _exec_source('filetransfer/paho_mqtt.py', [message_loop], messages)
-    assert messages['message_list'] == [{
-        'topic': 'test/cloudiness_index', 'payload': expected, 'qos': 0, 'retain': True,
-    }]
+    expected_messages = [{'topic': 'test/other', 'payload': 12, 'qos': 0, 'retain': True}]
+    if expected is not None:
+        expected_messages.append({
+            'topic': 'test/cloudiness_index', 'payload': expected, 'qos': 0, 'retain': True,
+        })
+    assert messages['message_list'] == expected_messages
 
 
 @pytest.mark.parametrize('value', [50.0, 0.0, None])
