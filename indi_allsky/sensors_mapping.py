@@ -6,7 +6,7 @@ import logging
 from typing import Dict, Any, List
 from datetime import datetime
 from . import constants
-from .sensor_slots import SENSOR_DEFAULTS, sensor_slot_index
+from .sensor_slots import SENSOR_DEFAULTS, sensor_reading_count, sensor_slot_index
 
 logger = logging.getLogger('indi_allsky')
 
@@ -132,8 +132,8 @@ def build_slot_label_map(config: Dict[str, Any]) -> Dict[int, Dict[str, Any]]:
                              user_var_slot, letter, defaults['USER_VAR_SLOT'])
                 base_index = sensor_slot_index(defaults['USER_VAR_SLOT'])
             sensor_cls = getattr(indi_allsky_sensors, classname)
+            count = sensor_reading_count(sensor_cls)
             labels = sensor_cls.get_labels(pin_1_name)
-            count = sensor_cls.METADATA.get('count', 1)
             types = sensor_cls.METADATA.get('types', [constants.SENSOR_TEMPERATURE] * count)
 
             for x in range(count):

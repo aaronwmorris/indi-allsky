@@ -511,8 +511,36 @@ def test_capture_zero_reading_simulator_keeps_labels_unchanged(capture_labels):
     assert labels[80][1] == 'cpu/CPU'
 
 
-@pytest.mark.parametrize('count', [1, 50])
+@pytest.mark.parametrize('metadata', [
+    {'name': 'Probe'}, {'count': 1},
+    *({'name': 'Probe', 'count': count} for count in (True, -1, 51)),
+])
+def test_named_mapping_logs_invalid_reading_metadata_and_continues(monkeypatch, caplog, metadata):
+    from indi_allsky.sensors_mapping import build_slot_label_map
+
+    class Driver:
+        METADATA = metadata
+
+        @classmethod
+        def get_labels(cls, pin):
+            return ('Temperature',)
+
+    monkeypatch.setattr(sensors, 'sensor_data_generator', Driver)
+    with caplog.at_level(logging.ERROR, logger='indi_allsky'):
+        mapping = build_slot_label_map({'TEMP_SENSOR': {
+            'G_CLASSNAME': 'sensor_data_generator', 'G_USER_VAR_SLOT': 'sensor_user_10',
+            'Z_CLASSNAME': 'kernel_temp_sensor_ds18x20_w1', 'Z_USER_VAR_SLOT': 'sensor_user_59',
+        }})
+    assert set(mapping) == set(range(10)) | {59}
+    assert mapping[59]['key'].startswith('sensor_z_')
+    assert 'Error building slot label for sensor G' in caplog.text
+    assert 'Driver ' in caplog.text
+
+
+@pytest.mark.parametrize('count', [0, 1, 50])
 def test_capture_accepts_valid_reading_count_limits(capture_labels, monkeypatch, count):
+    from indi_allsky.sensors_mapping import build_slot_label_map
+
     class Driver:
         METADATA = {'name': 'Probe', 'count': count}
 
@@ -526,6 +554,12 @@ def test_capture_accepts_valid_reading_count_limits(capture_labels, monkeypatch,
     assert [label for _, label in labels[10:10 + count]] == list(Driver.get_labels(''))
     assert labels[:10] == original[:10]
     assert labels[10 + count:80] == original[10 + count:80]
+    mapping = build_slot_label_map({'TEMP_SENSOR': {
+        'G_CLASSNAME': 'kernel_temp_sensor_ds18x20_w1',
+        'G_USER_VAR_SLOT': 'sensor_user_10', 'G_TITLE_TEMPLATE': '{probe:s}',
+    }})
+    assert set(mapping) == set(range(10 + count))
+    assert [mapping[index]['name'] for index in range(10, 10 + count)] == list(Driver.get_labels(''))
 
 
 def test_ajax_save_uses_validated_values_and_preserves_omitted_slots(sensor_form):

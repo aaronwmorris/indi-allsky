@@ -63,6 +63,8 @@ Named sensor mapping also logs invalid slot keys and uses the same letter's
 default slot rather than assigning its labels to slot 10.
 Malformed driver metadata is logged and reported as a configuration field
 error rather than preventing the editor from loading.
+Named sensor mapping uses the same reading-count validation, logging and
+skipping malformed drivers while continuing to map other sensors.
 Capture also logs invalid metadata, slot keys, or label templates and continues
 labeling other devices and system temperatures. Zero-reading no-op simulators
 remain supported.
