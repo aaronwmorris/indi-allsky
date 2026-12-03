@@ -55,6 +55,8 @@ default reading slots and titles as capture (including C-F slots 30, 40, 50,
 and 55); explicitly configured values are unchanged.
 Missing drivers and supported initialization failures are logged and fall back
 to a simulator at the configured slot, allowing other devices to initialize.
+Unknown or malformed persisted slot keys are logged and use a no-op simulator
+at that letter's default slot, without initializing the configured hardware.
 Malformed driver metadata is logged and reported as a configuration field
 error rather than preventing the editor from loading.
 Capture also logs invalid metadata, slot keys, or label templates and continues

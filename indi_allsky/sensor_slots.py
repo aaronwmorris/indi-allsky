@@ -50,6 +50,16 @@ def initialize_sensors(config, night_av, astro_av):
         classname = settings.get(letter + '_CLASSNAME')
         if not classname and letter > 'F':
             continue
+        slot_key = settings.get(letter + '_USER_VAR_SLOT', defaults['USER_VAR_SLOT'])
+        try:
+            slot = constants.SENSOR_INDEX_MAP[slot_key]
+        except (KeyError, TypeError):
+            logging.getLogger('indi_allsky').error(
+                'Invalid slot %r for sensor %s; using simulator at %s',
+                slot_key, letter, defaults['USER_VAR_SLOT'],
+            )
+            slot = constants.SENSOR_INDEX_MAP[defaults['USER_VAR_SLOT']]
+            classname = None
         if not classname:
             sensor = sensors.sensor_simulator(config, defaults['LABEL'], night_av, astro_av)
         else:
@@ -65,6 +75,6 @@ def initialize_sensors(config, night_av, astro_av):
             except (AttributeError, ValueError, DeviceControlException, SensorException) as e:
                 logging.getLogger('indi_allsky').error('Error initializing sensor %s: %s', letter, str(e))
                 sensor = sensors.sensor_simulator(config, defaults['LABEL'], night_av, astro_av)
-        sensor.slot = constants.SENSOR_INDEX_MAP[settings.get(letter + '_USER_VAR_SLOT', defaults['USER_VAR_SLOT'])]
+        sensor.slot = slot
         devices.append(sensor)
     return devices

@@ -244,8 +244,11 @@ def test_malformed_driver_metadata_is_a_form_error_not_a_crash(config_endpoint, 
     assert Config().config_id == previous_id
 
 
-@pytest.mark.parametrize('count', [0, 1, 50])
-def test_valid_metadata_counts_preserve_existing_reading_capacity(config_endpoint, monkeypatch, count):
+@pytest.mark.parametrize('count, slot, valid', [
+    (0, 59, True), (1, 59, True), (7, 53, True),
+    (7, 54, False), (50, 10, True), (50, 11, False),
+])
+def test_valid_metadata_counts_preserve_existing_reading_capacity(config_endpoint, monkeypatch, count, slot, valid):
     client, Config, _, _ = config_endpoint
     payload = client.get('/config').get_json()
 
@@ -258,10 +261,13 @@ def test_valid_metadata_counts_preserve_existing_reading_capacity(config_endpoin
 
     monkeypatch.setattr(sensors, 'kernel_temp_sensor_ds18x20_w1', Driver)
     payload.update(TEMP_SENSOR__Z_CLASSNAME='kernel_temp_sensor_ds18x20_w1',
-                   TEMP_SENSOR__Z_USER_VAR_SLOT='sensor_user_10')
+                   TEMP_SENSOR__Z_USER_VAR_SLOT='sensor_user_' + str(slot))
     response = client.post('/config', json=payload)
-    assert response.status_code == 200, response.get_json()
-    assert Config().config['TEMP_SENSOR']['Z_CLASSNAME'] == 'kernel_temp_sensor_ds18x20_w1'
+    assert response.status_code == (200 if valid else 400), response.get_json()
+    if valid:
+        assert Config().config['TEMP_SENSOR']['Z_CLASSNAME'] == 'kernel_temp_sensor_ds18x20_w1'
+    else:
+        assert any('Not enough' in error for error in response.get_json()['TEMP_SENSOR__Z_USER_VAR_SLOT'])
 
 
 def test_invalid_slot_is_rejected_before_malformed_metadata(config_endpoint, monkeypatch):

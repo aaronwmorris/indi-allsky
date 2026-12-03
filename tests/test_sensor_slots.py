@@ -322,6 +322,36 @@ def test_invalid_driver_metadata_falls_back_and_other_sensors_initialize(monkeyp
     assert 'Error initializing sensor G:' in caplog.text
 
 
+@pytest.mark.parametrize('letter, configured', [('A', False), ('A', True), ('G', True), ('Z', True)])
+@pytest.mark.parametrize('slot_key', ['unknown', 'sensor_user_60', None, [], {}])
+def test_invalid_persisted_slot_uses_simulator_and_other_sensors_initialize(monkeypatch, caplog, letter, configured, slot_key):
+    initialized = []
+
+    class Probe:
+        METADATA = {'name': 'Probe', 'count': 1}
+
+        def __init__(self, config, label, night, astro, **kwargs):
+            initialized.append(label)
+            self.name = label
+
+    monkeypatch.setattr(sensors, 'kernel_temp_sensor_ds18x20_w1', Probe)
+    config = {'TEMP_SENSOR': {
+        letter + '_CLASSNAME': 'kernel_temp_sensor_ds18x20_w1' if configured else '',
+        letter + '_USER_VAR_SLOT': slot_key,
+        'B_CLASSNAME': 'kernel_temp_sensor_ds18x20_w1', 'B_LABEL': 'Healthy',
+        'B_USER_VAR_SLOT': 'sensor_user_59',
+    }}
+    with caplog.at_level(logging.ERROR, logger='indi_allsky'):
+        devices = sensor_slots.initialize_sensors(config, [], [])
+
+    fallback = next(device for device in devices if device.name == 'Sensor ' + letter)
+    assert isinstance(fallback, sensors.sensor_simulator)
+    assert fallback.slot == constants.SENSOR_INDEX_MAP[sensor_slots.SENSOR_DEFAULTS[letter]['USER_VAR_SLOT']]
+    assert initialized == ['Healthy']
+    assert next(device for device in devices if isinstance(device, Probe)).slot == 59
+    assert 'Invalid slot {0!r} for sensor {1}'.format(slot_key, letter) in caplog.text
+
+
 def test_configured_zero_reading_simulator_does_not_overwrite_other_sensor(monkeypatch, caplog):
     from multiprocessing import Array
     from indi_allsky.sensor import SensorWorker
