@@ -1,7 +1,11 @@
 """Alphabetical device slots using the existing TEMP_SENSOR configuration keys."""
 
+import logging
+
 from . import constants
 
+
+logger = logging.getLogger('indi_allsky')
 
 SENSOR_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 SENSOR_FIELDS = ('CLASSNAME', 'LABEL', 'PIN_1', 'PIN_2', 'USER_VAR_SLOT', 'I2C_ADDRESS', 'TITLE_TEMPLATE')
@@ -48,42 +52,48 @@ def sensor_form_data(config):
     }
 
 
-def initialize_sensors(config, night_av, astro_av):
-    import logging
+def _resolve_sensor_assignment(letter, defaults, settings, classname):
+    slot_key = settings.get(letter + '_USER_VAR_SLOT', defaults['USER_VAR_SLOT'])
+    try:
+        return sensor_slot_index(slot_key), classname
+    except (KeyError, TypeError):
+        logger.error(
+            'Invalid slot %r for sensor %s; using simulator at %s',
+            slot_key, letter, defaults['USER_VAR_SLOT'],
+        )
+        return sensor_slot_index(defaults['USER_VAR_SLOT']), None
+
+
+def _initialize_sensor_driver(config, letter, defaults, settings, classname, night_av, astro_av):
     from .devices import sensors
     from .devices.exceptions import DeviceControlException, SensorException
 
+    if not classname:
+        return sensors.sensor_simulator(config, defaults['LABEL'], night_av, astro_av)
+
+    try:
+        sensor_class = getattr(sensors, classname)
+        sensor_reading_count(sensor_class)
+        return sensor_class(
+            config, settings.get(letter + '_LABEL', defaults['LABEL']), night_av, astro_av,
+            pin_1_name=settings.get(letter + '_PIN_1', 'notdefined'),
+            pin_2_name=settings.get(letter + '_PIN_2', 'notdefined'),
+            i2c_address=settings.get(letter + '_I2C_ADDRESS', defaults['I2C_ADDRESS']),
+        )
+    except (AttributeError, ValueError, DeviceControlException, SensorException) as e:
+        logger.error('Error initializing sensor %s: %s', letter, str(e))
+        return sensors.sensor_simulator(config, defaults['LABEL'], night_av, astro_av)
+
+
+def initialize_sensors(config, night_av, astro_av):
     devices = []
     settings = config.get('TEMP_SENSOR', {})
     for letter, defaults in SENSOR_DEFAULTS.items():
         classname = settings.get(letter + '_CLASSNAME')
         if not classname and letter > 'F':
             continue
-        slot_key = settings.get(letter + '_USER_VAR_SLOT', defaults['USER_VAR_SLOT'])
-        try:
-            slot = sensor_slot_index(slot_key)
-        except (KeyError, TypeError):
-            logging.getLogger('indi_allsky').error(
-                'Invalid slot %r for sensor %s; using simulator at %s',
-                slot_key, letter, defaults['USER_VAR_SLOT'],
-            )
-            slot = sensor_slot_index(defaults['USER_VAR_SLOT'])
-            classname = None
-        if not classname:
-            sensor = sensors.sensor_simulator(config, defaults['LABEL'], night_av, astro_av)
-        else:
-            try:
-                sensor_class = getattr(sensors, classname)
-                sensor_reading_count(sensor_class)
-                sensor = sensor_class(
-                    config, settings.get(letter + '_LABEL', defaults['LABEL']), night_av, astro_av,
-                    pin_1_name=settings.get(letter + '_PIN_1', 'notdefined'),
-                    pin_2_name=settings.get(letter + '_PIN_2', 'notdefined'),
-                    i2c_address=settings.get(letter + '_I2C_ADDRESS', defaults['I2C_ADDRESS']),
-                )
-            except (AttributeError, ValueError, DeviceControlException, SensorException) as e:
-                logging.getLogger('indi_allsky').error('Error initializing sensor %s: %s', letter, str(e))
-                sensor = sensors.sensor_simulator(config, defaults['LABEL'], night_av, astro_av)
+        slot, classname = _resolve_sensor_assignment(letter, defaults, settings, classname)
+        sensor = _initialize_sensor_driver(config, letter, defaults, settings, classname, night_av, astro_av)
         sensor.slot = slot
         devices.append(sensor)
     return devices

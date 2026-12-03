@@ -69,6 +69,16 @@ Capture also logs invalid metadata, slot keys, or label templates and continues
 labeling other devices and system temperatures. Zero-reading no-op simulators
 remain supported.
 
+For contributors, [sensor_slots.py](../../indi_allsky/sensor_slots.py) resolves
+device assignments and validates driver metadata before initializing each driver;
+[SensorWorker](../../indi_allsky/sensor.py) reads the drivers into shared slots,
+while [sensors_mapping.py](../../indi_allsky/sensors_mapping.py) maps those slots
+to named readings. The progressive editor in
+[sensor-slots.js](../../indi_allsky/flask/static/js/sensor-slots.js) shows or
+hides fixed-letter form cards and suggests reading slots; saved configuration
+changes only on form submission. Removing and re-adding a card does not reorder
+or rename devices.
+
 Data is shared between the indi-allsky processes using a [multiprocessing Array](https://docs.python.org/3/library/multiprocessing.html#multiprocessing.Array).  **Each sensor module supports a different number of sensor probes.**  Some sensors only support a single probe, others support multiple eg temperature, humidity, pressure, etc.  The code will populate multiple slots of data based on each sensor probe.
 
 **All data from probes are floating point values.**

@@ -20,6 +20,30 @@ from .devices.exceptions import DeviceControlException
 logger = logging.getLogger('indi_allsky')
 
 
+def _map_sensor_readings(sensor, sensor_data, values):
+    """Write sensor readings while the caller holds the shared values lock."""
+    if not isinstance(sensor_data.get('dew_point'), type(None)):
+        values[constants.SENSOR_USER_DEW_POINT] = float(sensor_data['dew_point'])
+
+    if not isinstance(sensor_data.get('frost_point'), type(None)):
+        values[constants.SENSOR_USER_FROST_POINT] = float(sensor_data['frost_point'])
+
+    if not isinstance(sensor_data.get('heat_index'), type(None)):
+        values[constants.SENSOR_USER_HEAT_INDEX] = float(sensor_data['heat_index'])
+
+    if not isinstance(sensor_data.get('wind_degrees'), type(None)):
+        values[constants.SENSOR_USER_WIND_DIR] = float(sensor_data['wind_degrees'])
+
+    if not isinstance(sensor_data.get('sqm_mag'), type(None)):
+        values[constants.SENSOR_USER_SENSOR_SQM_MAG] = float(sensor_data['sqm_mag'])
+
+    if not isinstance(sensor_data.get('rain'), type(None)):
+        values[constants.SENSOR_USER_RAIN] = float(sensor_data['rain'])
+
+    for i, v in enumerate(sensor_data['data']):
+        values[sensor.slot + i] = float(v)
+
+
 ### lgpio module appears to not be thread safe when using with multiprocessing
 
 class SensorWorker(Process):
@@ -441,27 +465,7 @@ class SensorWorker(Process):
                 sensor_data = sensor.update()
 
                 with self.sensors_user_av.get_lock():
-                    if not isinstance(sensor_data.get('dew_point'), type(None)):
-                        self.sensors_user_av[constants.SENSOR_USER_DEW_POINT] = float(sensor_data['dew_point'])
-
-                    if not isinstance(sensor_data.get('frost_point'), type(None)):
-                        self.sensors_user_av[constants.SENSOR_USER_FROST_POINT] = float(sensor_data['frost_point'])
-
-                    if not isinstance(sensor_data.get('heat_index'), type(None)):
-                        self.sensors_user_av[constants.SENSOR_USER_HEAT_INDEX] = float(sensor_data['heat_index'])
-
-                    if not isinstance(sensor_data.get('wind_degrees'), type(None)):
-                        self.sensors_user_av[constants.SENSOR_USER_WIND_DIR] = float(sensor_data['wind_degrees'])
-
-                    if not isinstance(sensor_data.get('sqm_mag'), type(None)):
-                        self.sensors_user_av[constants.SENSOR_USER_SENSOR_SQM_MAG] = float(sensor_data['sqm_mag'])
-
-                    if not isinstance(sensor_data.get('rain'), type(None)):
-                        self.sensors_user_av[constants.SENSOR_USER_RAIN] = float(sensor_data['rain'])
-
-
-                    for i, v in enumerate(sensor_data['data']):
-                        self.sensors_user_av[sensor.slot + i] = float(v)
+                    _map_sensor_readings(sensor, sensor_data, self.sensors_user_av)
             except SensorReadException as e:
                 logger.error('SensorReadException: {0:s}'.format(str(e)))
             except OSError as e:

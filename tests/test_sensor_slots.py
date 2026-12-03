@@ -242,6 +242,8 @@ def test_sensor_gpio_hardware_failures_are_field_errors(sensor_form, monkeypatch
 
 
 def test_worker_initializes_reads_and_falls_back_for_new_devices(monkeypatch):
+    from indi_allsky.sensor import SensorWorker
+
     class Probe:
         METADATA = {'name': 'Probe', 'count': 1}
 
@@ -252,21 +254,17 @@ def test_worker_initializes_reads_and_falls_back_for_new_devices(monkeypatch):
             return {'data': (12.5,)}
 
     monkeypatch.setattr(sensors, 'kernel_temp_sensor_ds18x20_w1', Probe)
-    namespace = {'__package__': 'indi_allsky', 'constants': constants,
-                 'logger': logging.getLogger('sensor-test')}
-    execute([method('indi_allsky/sensor.py', 'init_sensors', 'SensorWorker'),
-             method('indi_allsky/sensor.py', 'update_sensors', 'SensorWorker')], namespace)
     from multiprocessing import Array
     worker = SimpleNamespace(config={'TEMP_SENSOR': {'G_CLASSNAME': 'kernel_temp_sensor_ds18x20_w1',
         'G_LABEL': 'G probe', 'G_PIN_1': 'D12', 'G_I2C_ADDRESS': '0x60', 'G_USER_VAR_SLOT': 'sensor_user_35',
         'Z_CLASSNAME': 'kernel_temp_sensor_ds18x20_w1', 'Z_USER_VAR_SLOT': 'sensor_user_59'}},
         night_av=[], astro_av=[], sensors_user_av=Array('d', [0] * 150))
-    namespace['init_sensors'](worker)
+    SensorWorker.init_sensors(worker)
     assert len(worker.sensors) == 8
     assert [sensor.slot for sensor in worker.sensors] == [10, 20, 30, 40, 50, 55, 35, 59]
     assert worker.sensors[6].label == 'G probe'
     assert worker.sensors[6].kwargs['i2c_address'] == '0x60'
-    namespace['update_sensors'](worker)
+    SensorWorker.update_sensors(worker)
     assert worker.sensors_user_av[35] == worker.sensors_user_av[59] == 12.5
     worker.config = {'TEMP_SENSOR': {
         letter + '_' + field: value
@@ -274,16 +272,16 @@ def test_worker_initializes_reads_and_falls_back_for_new_devices(monkeypatch):
         for field, value in {'CLASSNAME': 'kernel_temp_sensor_ds18x20_w1',
                              'USER_VAR_SLOT': 'sensor_user_' + str(index + 10)}.items()
     }}
-    namespace['init_sensors'](worker)
+    SensorWorker.init_sensors(worker)
     assert len(worker.sensors) == 26
     assert [sensor.label for sensor in worker.sensors] == ['Sensor ' + letter for letter in sensor_slots.SENSOR_LETTERS]
-    namespace['update_sensors'](worker)
+    SensorWorker.update_sensors(worker)
     assert list(worker.sensors_user_av[10:36]) == [12.5] * 26
     class Failed(Probe):
         def __init__(self, *args, **kwargs):
             raise SensorException('unavailable')
     monkeypatch.setattr(sensors, 'kernel_temp_sensor_ds18x20_w1', Failed)
-    namespace['init_sensors'](worker)
+    SensorWorker.init_sensors(worker)
     assert isinstance(worker.sensors[-1], sensors.sensor_simulator)
 
 
@@ -596,6 +594,45 @@ def test_editor_renders_only_configured_cards_and_preserves_keys(sensor_form):
     assert html.count('hidden>') == 25
     assert 'TEMP_SENSOR__Z_CLASSNAME' in html
     assert 'value="Sensor Z"' in html
+
+
+def test_editor_add_remove_and_readd_preserve_sensor_identity(sensor_form):
+    playwright = pytest.importorskip('playwright.sync_api')
+    with playwright.sync_playwright() as driver:
+        try:
+            browser = driver.chromium.launch(channel='msedge', headless=True)
+        except playwright.Error:
+            pytest.skip('No Microsoft Edge available for sensor editor checks')
+        try:
+            page = browser.new_page()
+            page.set_content(render_sensor_editor(sensor_form, {'C_CLASSNAME': 'kernel_temp_sensor_ds18x20_w1'}))
+            card_a = page.locator('[data-sensor-slot="A"]')
+            card_b = page.locator('[data-sensor-slot="B"]')
+            card_c = page.locator('[data-sensor-slot="C"]')
+
+            page.locator('#add-sensor-slot').click()
+            assert card_a.is_visible() and card_c.is_visible()
+            card_a.locator('#TEMP_SENSOR__A_LABEL').fill('Roof')
+            card_a.locator('#TEMP_SENSOR__A_CLASSNAME').select_option('sensor_data_generator')
+            assert card_a.locator('#TEMP_SENSOR__A_USER_VAR_SLOT').input_value() == 'sensor_user_10'
+
+            page.locator('#add-sensor-slot').click()
+            card_b.locator('#TEMP_SENSOR__B_USER_VAR_SLOT').select_option('sensor_user_10')
+            card_b.locator('#TEMP_SENSOR__B_CLASSNAME').select_option('kernel_temp_sensor_ds18x20_w1')
+            assert card_b.locator('#TEMP_SENSOR__B_USER_VAR_SLOT').input_value() == 'sensor_user_17'
+
+            card_a.locator('[data-remove-sensor]').click()
+            assert not card_a.is_visible()
+            assert card_a.locator('#TEMP_SENSOR__A_CLASSNAME').input_value() == ''
+            assert card_b.is_visible() and card_c.is_visible()
+
+            page.locator('#add-sensor-slot').click()
+            assert card_a.is_visible()
+            assert card_a.locator('#TEMP_SENSOR__A_CLASSNAME').input_value() == ''
+            assert card_a.locator('#TEMP_SENSOR__A_LABEL').input_value() == 'Roof'
+            assert card_a.locator('#TEMP_SENSOR__A_USER_VAR_SLOT').input_value() == 'sensor_user_10'
+        finally:
+            browser.close()
 
 
 def test_remove_buttons_use_destructive_styling(sensor_form):
