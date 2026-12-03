@@ -14,6 +14,8 @@ from unittest.mock import Mock
 import pytest
 
 from indi_allsky import constants, sensors_mapping
+from indi_allsky import cloudiness
+from indi_allsky.cloudiness import CloudinessTracker
 from indi_allsky.sensor import SensorWorker
 from indi_allsky.devices.exceptions import SensorReadException
 
@@ -266,11 +268,7 @@ def test_cloudiness_settings_initial_visibility_follows_enable_toggle(enabled, u
 @pytest.mark.parametrize('enabled', [True, False, None])
 @pytest.mark.parametrize('smoothing', [False, True, None])
 def test_image_cloudiness_calculation_uses_snapshot_after_releasing_lock(monkeypatch, read_time, expected, enabled, smoothing):
-    import time
     from threading import Lock
-
-    method = _source_member('image.py', 'ImageWorker', 'processImage')
-    start = method.body.index(_source_assignment(method.body, 'i_ref.cloudiness_index'))
 
     sensor_lock = Lock()
 
@@ -293,85 +291,64 @@ def test_image_cloudiness_calculation_uses_snapshot_after_releasing_lock(monkeyp
     values[10:12] = [10.0, -5.0]
     read_times = SensorArray([read_time] * 110)
 
-    worker = SimpleNamespace(
-        config=_config(CLOUDINESS_INDEX_ENABLE=enabled, CLOUDINESS_INDEX_SMOOTHING=smoothing), sensors_user_av=values,
-        sensors_user_read_time_av=read_times if read_time is not None else None,
-        cloudiness_index_history={17: [10.0, 20.0, 30.0], 18: [90.0, 90.0, 90.0]},
+    tracker = CloudinessTracker(
+        _config(CLOUDINESS_INDEX_ENABLE=enabled, CLOUDINESS_INDEX_SMOOTHING=smoothing),
+        values, read_times if read_time is not None else None,
     )
+    tracker.history = {17: [10.0, 20.0, 30.0], 18: [90.0, 90.0, 90.0]}
     if enabled is None:
-        del worker.config['TEMP_SENSOR']['CLOUDINESS_INDEX_ENABLE']
+        del tracker.config['TEMP_SENSOR']['CLOUDINESS_INDEX_ENABLE']
     if smoothing is None:
-        del worker.config['TEMP_SENSOR']['CLOUDINESS_INDEX_SMOOTHING']
-    image_ref = SimpleNamespace(cloudiness_index=99.0)
-    calculate = sensors_mapping.calculate_cloudiness_index
+        del tracker.config['TEMP_SENSOR']['CLOUDINESS_INDEX_SMOOTHING']
+    calculate = sensors_mapping.calculate_cloudiness_from_temperatures
 
-    def calculate_from_snapshot(config, get_sensor_value):
+    def calculate_from_snapshot(config, sky_temp, ground_temp):
         assert enabled
         assert not sensor_lock.locked()
         values[10:12] = [40.0, -20.0]
         read_times[:] = [0.0] * 110
-        return calculate(config, get_sensor_value)
+        return calculate(config, sky_temp, ground_temp)
 
     def snapshot_time():
         assert enabled
         return 101.0
 
-    monkeypatch.setattr(sensors_mapping, 'calculate_cloudiness_index', calculate_from_snapshot)
-    monkeypatch.setattr(time, 'monotonic', snapshot_time)
-    namespace = {'self': worker, 'i_ref': image_ref, 'sensors_mapping': sensors_mapping, 'time': time,
-                 'camera': SimpleNamespace(id=17)}
-    _exec_source('image.py', method.body[start:start + 2], namespace)
+    monkeypatch.setattr(sensors_mapping, 'calculate_cloudiness_from_temperatures', calculate_from_snapshot)
+    monkeypatch.setattr(cloudiness, 'time', SimpleNamespace(monotonic=snapshot_time))
+    actual = tracker.calculate(17)
     result = 0.8 * expected + 0.2 * 20.0 if enabled and smoothing and expected is not None else expected
-    assert image_ref.cloudiness_index == (result if enabled else None)
+    assert actual == (result if enabled else None)
     assert sorted(values.read_indices) == ([10, 11] if enabled else [])
     assert sorted(read_times.read_indices) == ([10, 11] if enabled and read_time is not None else [])
-    assert worker.cloudiness_index_history[18] == [90.0, 90.0, 90.0]
+    assert tracker.history[18] == [90.0, 90.0, 90.0]
     if enabled and smoothing:
         # An unavailable reading resets history so recovery is not smoothed against stale values.
-        assert worker.cloudiness_index_history[17] == ([20.0, 30.0, expected] if expected is not None else [])
+        assert tracker.history[17] == ([20.0, 30.0, expected] if expected is not None else [])
     elif enabled:
-        assert 17 not in worker.cloudiness_index_history
+        assert 17 not in tracker.history
 
 
 @pytest.mark.parametrize('value_count, time_count', [(11, 110), (110, 11), (0, 0)])
-def test_image_cloudiness_snapshot_preserves_unavailable_out_of_range_channels(value_count, time_count):
-    method = _source_member('image.py', 'ImageWorker', 'processImage')
-    start = method.body.index(_source_assignment(method.body, 'i_ref.cloudiness_index'))
-    worker = SimpleNamespace(
-        config=_config(), sensors_user_av=Array('f', [10.0] * value_count),
-        sensors_user_read_time_av=Array('d', [100.0] * time_count),
-        cloudiness_index_history={},
-    )
-    image_ref = SimpleNamespace(cloudiness_index=99.0)
-
-    _exec_source('image.py', method.body[start:start + 2], {
-        'self': worker, 'i_ref': image_ref, 'sensors_mapping': sensors_mapping,
-        'time': SimpleNamespace(monotonic=lambda: 101.0), 'camera': SimpleNamespace(id=17),
-    })
-
-    assert image_ref.cloudiness_index is None
+def test_image_cloudiness_snapshot_preserves_unavailable_out_of_range_channels(monkeypatch, value_count, time_count):
+    tracker = CloudinessTracker(_config(), Array('f', [10.0] * value_count), Array('d', [100.0] * time_count))
+    monkeypatch.setattr(cloudiness, 'time', SimpleNamespace(monotonic=lambda: 101.0))
+    assert tracker.calculate(17) is None
 
 
 def test_smoothing_restarts_after_cloudiness_becomes_unavailable(monkeypatch):
-    method = _source_member('image.py', 'ImageWorker', 'processImage')
-    start = method.body.index(_source_assignment(method.body, 'i_ref.cloudiness_index'))
-    raw_indices = iter([80.0, 80.0, None, 20.0])
-    monkeypatch.setattr(sensors_mapping, 'calculate_cloudiness_index', lambda config, getter: next(raw_indices))
-
     values = Array('f', [0.0] * 110)
-    worker = SimpleNamespace(config=_config(CLOUDINESS_INDEX_SMOOTHING=True), sensors_user_av=values,
-                             sensors_user_read_time_av=None, cloudiness_index_history={})
+    read_times = Array('d', [100.0] * 110)
+    tracker = CloudinessTracker(_config(CLOUDINESS_INDEX_SMOOTHING=True), values, read_times)
+    monkeypatch.setattr(cloudiness, 'time', SimpleNamespace(monotonic=lambda: 101.0))
     results = []
-    for _ in range(4):
-        image_ref = SimpleNamespace(cloudiness_index=None)
-        _exec_source('image.py', method.body[start:start + 2],
-                     {'self': worker, 'i_ref': image_ref, 'sensors_mapping': sensors_mapping,
-                      'time': __import__('time'), 'camera': SimpleNamespace(id=17)})
-        results.append(image_ref.cloudiness_index)
+    for sky, timestamp in [(4.0, 100.0), (4.0, 100.0), (4.0, 0.0), (-14.0, 100.0)]:
+        values[10:12] = [10.0, sky]
+        read_times[11] = timestamp
+        results.append(tracker.calculate(17))
 
     # The post-outage reading is reported raw, not pulled towards the pre-outage 80%.
     assert results == [80.0, 80.0, None, 20.0]
-    assert worker.cloudiness_index_history[17] == [20.0]
+    assert tracker.history[17] == [20.0]
 
 
 @pytest.mark.parametrize('config', [{}, {'TEMP_SENSOR': {}}, _config(CLOUDINESS_INDEX_ENABLE=False)])
@@ -400,6 +377,15 @@ def test_paired_ambient_calibration_interpolates_live_temperature_difference():
     )
 
     assert cloudiness_index == 50.0
+
+
+def test_index_calculation_accepts_temperatures_without_resolving_sensors(monkeypatch):
+    def unexpected_resolution(config):
+        pytest.fail('The temperature calculation must not resolve sensor channels')
+
+    monkeypatch.setattr(sensors_mapping, 'resolve_cloudiness_sensor_indices', unexpected_resolution)
+    assert sensors_mapping.calculate_cloudiness_from_temperatures(_config(), -5.0, 10.0) == 50.0
+    assert sensors_mapping.calculate_cloudiness_from_temperatures(_config(), None, 10.0) is None
 
 
 def test_clamps_values_outside_calibrated_range():

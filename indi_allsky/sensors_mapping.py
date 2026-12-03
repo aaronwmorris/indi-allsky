@@ -239,10 +239,25 @@ def _resolve_cloudiness_sensor_indices(configured_sensors, selected_slot,
 
 
 def calculate_cloudiness_index(config: Dict[str, Any], get_sensor_value) -> Any:
+    """Resolve and read configured channels before calculating the index."""
+    if not config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_ENABLE', False):
+        return None
+
+    indices = resolve_cloudiness_sensor_indices(config)
+    if indices is None:
+        return None
+
+    sky_index, ground_index = indices
+    sky_temp = get_sensor_value(sky_index)
+    if sky_temp is None:
+        return None
+
+    return calculate_cloudiness_from_temperatures(config, sky_temp, get_sensor_value(ground_index))
+
+
+def calculate_cloudiness_from_temperatures(config: Dict[str, Any], sky_temp, ground_temp) -> Any:
     """
-    Resolves configured TEMP_SENSOR slots (A-F) for an MLX90614/90615/90640
-    family sensor and derives a 0-100 local cloudiness index from the
-    difference between the ground and sky temperatures.
+    Derive a 0-100 local cloudiness index from sky and ground temperatures.
 
     Physical basis: under a clear sky the 8-14 micron atmospheric window lets
     a zenith-pointed IR sensor see through to the cold effective sky
@@ -283,33 +298,18 @@ def calculate_cloudiness_index(config: Dict[str, Any], get_sensor_value) -> Any:
     the live ground-to-sky difference and biases the index towards cloudy; a
     negative offset biases it towards clear.
 
-    ``get_sensor_value`` is a callable accepting a sensor_user index and
-    returning its current float value, so this works against either the
-    live shared sensor array or persisted image metadata.
-
-    Returns ``None`` when no matching sensor is configured.
+    Returns ``None`` when disabled or the readings or calibration are invalid.
     """
     temp_sensor_cfg = config.get('TEMP_SENSOR', {})
 
     if not temp_sensor_cfg.get('CLOUDINESS_INDEX_ENABLE', False):
         return None
 
-    indices = resolve_cloudiness_sensor_indices(config)
-    if indices is None:
-        return None
-
-    sky_index, ground_index = indices
-    sky_temp = get_sensor_value(sky_index)
-
-    if sky_temp is None:
+    if sky_temp is None or ground_temp is None:
         return None
 
     temp_display = config.get('TEMP_DISPLAY', 'c')
     ref_unit = temp_sensor_cfg.get('CLOUDINESS_INDEX_TEMP_UNIT', 'c')
-
-    ground_temp = get_sensor_value(ground_index)
-    if ground_temp is None:
-        return None
 
     try:
         coefficient = float(temp_sensor_cfg.get('CLOUDINESS_INDEX_COEFFICIENT', 1.0))

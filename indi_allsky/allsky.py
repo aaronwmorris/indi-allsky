@@ -303,7 +303,12 @@ class IndiAllSky(object):
 
 
     def _configureSensorReadTimes(self):
-        # The reload loop stops image and sensor workers before replacing this array.
+        """Manage freshness shared by the sensor and image workers.
+
+        Initialization and reload configure the array before workers start;
+        reload stops them first. Each sensor worker start clears its timestamps
+        under the sensor-values lock, so old readings cannot appear fresh.
+        """
         if self.config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_ENABLE', False):
             if self.sensors_user_read_time_av is None:
                 self.sensors_user_read_time_av = Array('d', [0.0 for x in range(110)])

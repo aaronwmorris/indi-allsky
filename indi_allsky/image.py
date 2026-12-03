@@ -32,6 +32,7 @@ from fractions import Fraction
 from . import constants
 from . import asi676mc
 from . import sensors_mapping
+from .cloudiness import CloudinessTracker
 
 from .processing import ImageProcessor
 from .panorama import panoramaSourceCircleClipped
@@ -107,7 +108,7 @@ class ImageWorker(Process):
         self.sensors_temp_av = sensors_temp_av  # 0 ccd_temp
         self.sensors_user_av = sensors_user_av
         self.sensors_user_read_time_av = sensors_user_read_time_av
-        self.cloudiness_index_history = {}
+        self.cloudiness_tracker = CloudinessTracker(self.config, self.sensors_user_av, self.sensors_user_read_time_av)
         self.night_av = night_av
         self.astro_av = astro_av
 
@@ -411,44 +412,7 @@ class ImageWorker(Process):
             #task.setFailed('Bad Image: {0:s}'.format(str(filename_p)))
             return
 
-        i_ref.cloudiness_index = None
-        if self.config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_ENABLE', False):
-            cloudiness_sensor_indices = sensors_mapping.resolve_cloudiness_sensor_indices(self.config) or ()
-            with self.sensors_user_av.get_lock():
-                cloudiness_sensor_indices = tuple(
-                    idx for idx in cloudiness_sensor_indices
-                    if 0 <= idx < len(self.sensors_user_av)
-                    and (self.sensors_user_read_time_av is None
-                         or idx < len(self.sensors_user_read_time_av))
-                )
-                cloudiness_sensor_values = tuple(
-                    self.sensors_user_av[idx] for idx in cloudiness_sensor_indices
-                )
-                cloudiness_sensor_read_times = (
-                    tuple(self.sensors_user_read_time_av[idx] for idx in cloudiness_sensor_indices)
-                    if self.sensors_user_read_time_av is not None else None
-                )
-
-            cloudiness_snapshot_time = time.monotonic()
-            i_ref.cloudiness_index = sensors_mapping.calculate_cloudiness_index(
-                self.config,
-                lambda idx: sensors_mapping.get_fresh_sensor_value(
-                    cloudiness_sensor_values, cloudiness_sensor_read_times,
-                    cloudiness_sensor_indices.index(idx),
-                    now=cloudiness_snapshot_time) if idx in cloudiness_sensor_indices else None,
-            )
-            if self.config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_SMOOTHING', False):
-                history = self.cloudiness_index_history.setdefault(camera.id, [])
-                raw_index = i_ref.cloudiness_index
-                if raw_index is None:
-                    # Don't smooth a recovered reading against values from before an outage.
-                    history.clear()
-                else:
-                    i_ref.cloudiness_index = sensors_mapping.apply_cloudiness_smoothing(raw_index, history)
-                    history.append(raw_index)
-                    del history[:-3]
-            else:
-                self.cloudiness_index_history.pop(camera.id, None)
+        i_ref.cloudiness_index = self.cloudiness_tracker.calculate(camera.id)
 
         # Purple-frame handling deliberately precedes both pre-dark and
         # post-dark standard FITS saving. In active repair mode those outputs
