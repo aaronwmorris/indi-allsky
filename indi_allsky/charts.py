@@ -262,9 +262,14 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
             exposure=i_ref.exposure, detections=len(i_ref.lines),
             data=capture_chart_metadata(config, i_ref, image_processor.camera_sqm_raw_mag, sensors_temp, sensors_user),
         ))
-        return render_saved_charts(image_processor.image, config, readings, camera_data, label_bounds=label_bounds)
+        image = render_saved_charts(image_processor.image, config, readings, camera_data, label_bounds=label_bounds)
+        image_processor._chart_render_error_logged = False
+        return image
     except Exception:
-        logger.exception('Unable to render saved-image charts; retaining the capture image')
+        if not getattr(image_processor, '_chart_render_error_logged', False):
+            logger.exception('Unable to render saved-image charts; retaining the capture image '
+                             '(further errors suppressed until rendering recovers)')
+            image_processor._chart_render_error_logged = True
         return image_processor.image
 
 

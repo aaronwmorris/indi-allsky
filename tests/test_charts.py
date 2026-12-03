@@ -678,8 +678,23 @@ def test_capture_keeps_saving_when_optional_raster_renderer_is_unavailable(saved
     worker.config = {'CHARTS': {'CUSTOM': [], 'SAVED_IMAGE_IDS': ['temp']}}
     worker.renderer.side_effect = ImportError('matplotlib is not installed')
     worker.apply_saved_charts()
+    worker.apply_saved_charts()
     worker.logger.exception.assert_called_once()
+    assert worker.renderer.call_count == 2
     assert numpy.all(worker.image_processor.image == 120)
+
+
+def test_capture_logs_a_new_failure_after_rendering_recovers(saved_chart_worker):
+    worker = saved_chart_worker
+    worker.config = {'CHARTS': {'CUSTOM': [], 'SAVED_IMAGE_IDS': ['temp']}}
+    worker.renderer.side_effect = [
+        RuntimeError('render failed'), worker.image_processor.image,
+        RuntimeError('render failed again'), RuntimeError('still failing'),
+    ]
+    for _ in range(4):
+        worker.apply_saved_charts()
+    assert worker.renderer.call_count == 4
+    assert worker.logger.exception.call_count == 2
 
 
 @pytest.mark.parametrize('file_type', ['png', 'jpg'])

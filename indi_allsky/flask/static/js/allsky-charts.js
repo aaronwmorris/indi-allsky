@@ -1,5 +1,6 @@
 (() => {
     const colors = ['#27baa5', '#e2ac52', '#df827b', '#84b96b', '#69addb', '#d283ac'];
+    const pixelsPerPoint = 100 / 72;
     class ChartStream {
         constructor(root, options) {
             this.root = root; this.options = options; this.panels = new Map(); this.generation = 0;
@@ -126,6 +127,183 @@
             }
             position();
         }
+        createPanel(definition, index) {
+            const element = document.createElement('article');
+            element.className = 'chart-panel';
+            element.dataset.chartId = definition.id;
+            const header = document.createElement('div');
+            header.className = 'chart-panel-header';
+            if (this.options.compact) {
+                header.tabIndex = 0;
+                header.title = 'Drag to move charts; double-click to reset';
+            }
+            const title = document.createElement('h2');
+            const value = document.createElement('span');
+            value.className = 'chart-value';
+            value.textContent = '--';
+            header.append(title, value);
+            const plot = document.createElement('div');
+            plot.className = 'chart-plot';
+            const canvas = document.createElement('canvas');
+            canvas.setAttribute('role', 'img');
+            const empty = document.createElement('span');
+            empty.className = 'chart-no-data';
+            empty.textContent = this.options.compact ? 'No data' : 'No readings';
+            plot.append(canvas, empty);
+            element.append(header, plot);
+            this.grid.append(element);
+            const chart = new Chart(canvas, this.chartOptions(definition, index));
+            return {element, title, value, chart, canvas};
+        }
+        chartOptions(definition, index) {
+            const identifier = definition.id;
+            const compact = this.options.compact;
+            const bounds = this.options.axisLimits?.[identifier] || {};
+            const suggestedMin = ['detection', 'histogram'].includes(identifier) ? definition.min ?? 0 : undefined;
+            const color = compact ? '#38bdf8' : colors[index % colors.length];
+            const datasets = identifier === 'histogram'
+                ? ['red', 'green', 'blue', 'gray'].map((label, colorIndex) => ({
+                    label,
+                    data: [],
+                    borderColor: ['#df827b', '#84b96b', '#69addb', '#a6b1b6'][colorIndex],
+                    pointRadius: 0,
+                }))
+                : [{
+                    label: definition.label,
+                    data: [],
+                    borderColor: color,
+                    backgroundColor: color,
+                    fill: false,
+                    pointRadius: compact ? 2.7 * pixelsPerPoint / 2 : 3,
+                    pointBorderWidth: compact ? 1.8 * pixelsPerPoint : undefined,
+                    pointHitRadius: 8,
+                    borderWidth: compact ? 1.8 * pixelsPerPoint : undefined,
+                    tension: compact ? 0 : .1,
+                    spanGaps: false,
+                }];
+            const foreground = compact ? '#b9c4c4' : getComputedStyle(document.body).color;
+            const temporal = compact && identifier !== 'histogram';
+            const axisFont = compact ? {size: 11 * pixelsPerPoint} : undefined;
+            return {
+                type: identifier === 'detection' ? 'bar' : 'line',
+                data: {datasets},
+                plugins: compact ? [{
+                    id: 'imageChartScale',
+                    beforeUpdate: chart => {
+                        const scale = parseFloat(this.root.style.getPropertyValue('--chart-overlay-scale')) || 1;
+                        chart.options.scales.x.ticks.font.size = chart.options.scales.y.ticks.font.size = 11 * pixelsPerPoint * scale;
+                        chart.options.scales.x.border.width = chart.options.scales.y.border.width = .4 * pixelsPerPoint * scale;
+                        chart.options.scales.y.grid.lineWidth = .5 * pixelsPerPoint * scale;
+                        if (identifier !== 'histogram') chart.data.datasets.forEach(dataset => {
+                            dataset.borderWidth = dataset.pointBorderWidth = 1.8 * pixelsPerPoint * scale;
+                            dataset.pointRadius = 2.7 * pixelsPerPoint / 2 * scale;
+                        });
+                    },
+                }] : [],
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: false,
+                    interaction: {mode: 'index', intersect: false},
+                    plugins: {
+                        legend: {
+                            display: identifier === 'histogram',
+                            labels: {color: foreground, boxWidth: 10},
+                        },
+                    },
+                    scales: {
+                        x: {
+                            display: true,
+                            type: temporal ? 'linear' : 'category',
+                            min: temporal ? 0 : undefined,
+                            max: temporal ? (this.options.historySeconds || 900) : undefined,
+                            afterBuildTicks: temporal ? axis => {
+                                const scale = parseFloat(this.root.style.getPropertyValue('--chart-overlay-scale')) || 1;
+                                const count = Math.max(2, Math.floor(axis.width / (80 * scale)) + 1);
+                                axis.ticks = Array.from({length: count}, (_, index) => ({value: index * axis.max / (count - 1)}));
+                            } : undefined,
+                            border: compact ? {color: '#536564', width: .4 * pixelsPerPoint} : undefined,
+                            grid: {
+                                display: !compact,
+                                drawTicks: false,
+                                color: 'rgba(128,128,128,.12)',
+                            },
+                            ticks: {
+                                color: foreground,
+                                autoSkip: !compact,
+                                minRotation: compact ? 0 : undefined,
+                                maxRotation: compact ? 0 : undefined,
+                                callback: temporal ? function(value) {
+                                    return new Date((this.chart.$historyClock || 0) - (this.max - value) * 1000).toISOString().slice(11, 16);
+                                } : function(value) {
+                                    const label = this.getLabelForValue(value);
+                                    return identifier === 'histogram' ? label : String(label).slice(0, 5);
+                                },
+                                font: axisFont,
+                            },
+                        },
+                        y: {
+                            display: true,
+                            beginAtZero: ['detection', 'histogram'].includes(identifier),
+                            suggestedMin,
+                            suggestedMax: identifier === 'detection' ? 1 : undefined,
+                            min: bounds.min ?? undefined,
+                            max: bounds.max ?? undefined,
+                            bounds: identifier !== 'histogram' ? 'data' : undefined,
+                            afterDataLimits: identifier !== 'histogram' ? axis => {
+                                let lower = Infinity, upper = -Infinity;
+                                axis.chart.data.datasets.forEach(dataset => dataset.data.forEach(point => {
+                                    if (Number.isFinite(point?.y)) {
+                                        lower = Math.min(lower, point.y);
+                                        upper = Math.max(upper, point.y);
+                                    }
+                                }));
+                                if (!Number.isFinite(lower)) return;
+                                if (identifier === 'detection') {
+                                    lower = Math.min(lower, 0);
+                                    upper = Math.max(upper, 1);
+                                }
+                                const stickyZero = identifier === 'detection' && lower === 0 && upper > 0;
+                                if (lower === upper) {
+                                    const span = Math.abs(lower) * .05 || .05;
+                                    lower -= span;
+                                    upper += span;
+                                }
+                                const padding = (upper - lower) * .05;
+                                lower -= padding;
+                                upper += padding;
+                                if (stickyZero) lower = 0;
+                                if (Number.isFinite(axis.options.suggestedMin)) lower = Math.min(lower, axis.options.suggestedMin);
+                                if (Number.isFinite(axis.options.min)) {
+                                    lower = axis.options.min;
+                                    if (!Number.isFinite(axis.options.max) && upper <= lower) upper = lower + Math.max(Math.abs(lower) * .05, 1);
+                                }
+                                if (Number.isFinite(axis.options.max)) {
+                                    upper = axis.options.max;
+                                    if (!Number.isFinite(axis.options.min) && lower >= upper) lower = upper - Math.max(Math.abs(upper) * .05, 1);
+                                }
+                                axis.min = lower;
+                                axis.max = upper;
+                            } : undefined,
+                            afterBuildTicks: compact ? axis => {
+                                axis.ticks = Array.from({length: 5}, (_, index) => ({value: axis.min + (axis.max - axis.min) * index / 4}));
+                            } : undefined,
+                            border: compact ? {color: '#536564', width: .4 * pixelsPerPoint} : undefined,
+                            grid: {
+                                color: compact ? 'rgba(203,213,211,.17)' : 'rgba(128,128,128,.12)',
+                                lineWidth: compact ? .5 * pixelsPerPoint : undefined,
+                            },
+                            ticks: {
+                                color: foreground,
+                                autoSkip: !compact,
+                                maxTicksLimit: compact ? 5 : undefined,
+                                font: axisFont,
+                            },
+                        },
+                    },
+                },
+            };
+        }
         reconcile(definitions) {
             this.options.definitions = definitions;
             const wanted = [...definitions.map(definition => definition.id), 'histogram'].filter(identifier => this.options.ids.includes(identifier));
@@ -139,71 +317,8 @@
                 const suggestedMin = ['detection', 'histogram'].includes(identifier) ? definition.min ?? 0 : undefined;
                 let panel = this.panels.get(identifier);
                 if (!panel) {
-                    const element = document.createElement('article'); element.className = 'chart-panel'; element.dataset.chartId = identifier;
-                    const header = document.createElement('div'); header.className = 'chart-panel-header';
-                    if (this.options.compact) { header.tabIndex = 0; header.title = 'Drag to move charts; double-click to reset'; }
-                    const title = document.createElement('h2'); const value = document.createElement('span'); value.className = 'chart-value'; value.textContent = '--';
-                    header.append(title, value);
-                    const plot = document.createElement('div'); plot.className = 'chart-plot';
-                    const canvas = document.createElement('canvas'); canvas.setAttribute('role', 'img');
-                    const empty = document.createElement('span'); empty.className = 'chart-no-data'; empty.textContent = this.options.compact ? 'No data' : 'No readings';
-                    plot.append(canvas, empty); element.append(header, plot); this.grid.append(element);
-                    const color = this.options.compact ? '#38bdf8' : colors[index % colors.length];
-                    const datasets = identifier === 'histogram' ? ['red', 'green', 'blue', 'gray'].map((label, colorIndex) => ({label, data: [], borderColor: ['#df827b', '#84b96b', '#69addb', '#a6b1b6'][colorIndex], pointRadius: 0})) : [{label: definition.label, data: [], borderColor: color, backgroundColor: color, fill: false, pointRadius: this.options.compact ? 2.7 * 100 / 72 / 2 : 3, pointBorderWidth: this.options.compact ? 1.8 * 100 / 72 : undefined, pointHitRadius: 8, borderWidth: this.options.compact ? 1.8 * 100 / 72 : undefined, tension: this.options.compact ? 0 : .1, spanGaps: false}];
-                    const foreground = this.options.compact ? '#b9c4c4' : getComputedStyle(document.body).color;
-                    const temporal = this.options.compact && identifier !== 'histogram';
-                    const axisFont = this.options.compact ? {size: 11 * 100 / 72} : undefined;
-                    const chart = new Chart(canvas, {type: identifier === 'detection' ? 'bar' : 'line', data: {datasets},
-                        plugins: this.options.compact ? [{id: 'imageChartScale', beforeUpdate: chart => {
-                            const scale = parseFloat(this.root.style.getPropertyValue('--chart-overlay-scale')) || 1;
-                            chart.options.scales.x.ticks.font.size = chart.options.scales.y.ticks.font.size = 11 * 100 / 72 * scale;
-                            chart.options.scales.x.border.width = chart.options.scales.y.border.width = .4 * 100 / 72 * scale;
-                            chart.options.scales.y.grid.lineWidth = .5 * 100 / 72 * scale;
-                            if (identifier !== 'histogram') chart.data.datasets.forEach(dataset => {
-                                dataset.borderWidth = dataset.pointBorderWidth = 1.8 * 100 / 72 * scale;
-                                dataset.pointRadius = 2.7 * 100 / 72 / 2 * scale;
-                            });
-                        }}] : [], options: {
-                        responsive: true, maintainAspectRatio: false, animation: false,
-                        interaction: {mode: 'index', intersect: false},
-                        plugins: {legend: {display: identifier === 'histogram', labels: {color: foreground, boxWidth: 10}}},
-                        scales: {
-                            x: {display: true, type: temporal ? 'linear' : 'category', min: temporal ? 0 : undefined, max: temporal ? (this.options.historySeconds || 900) : undefined, afterBuildTicks: temporal ? axis => {
-                                const scale = parseFloat(this.root.style.getPropertyValue('--chart-overlay-scale')) || 1;
-                                const count = Math.max(2, Math.floor(axis.width / (80 * scale)) + 1);
-                                axis.ticks = Array.from({length: count}, (_, index) => ({value: index * axis.max / (count - 1)}));
-                            } : undefined, border: this.options.compact ? {color: '#536564', width: .4 * 100 / 72} : undefined, grid: {display: !this.options.compact, drawTicks: false, color: 'rgba(128,128,128,.12)'}, ticks: {color: foreground, autoSkip: !this.options.compact, minRotation: this.options.compact ? 0 : undefined, maxRotation: this.options.compact ? 0 : undefined, callback: temporal ? function(value) { return new Date((this.chart.$historyClock || 0) - (this.max - value) * 1000).toISOString().slice(11, 16); } : function(value) { const label = this.getLabelForValue(value); return identifier === 'histogram' ? label : String(label).slice(0, 5); }, font: axisFont}},
-                            y: {display: true, beginAtZero: ['detection', 'histogram'].includes(identifier), suggestedMin, suggestedMax: identifier === 'detection' ? 1 : undefined, min: bounds.min ?? undefined, max: bounds.max ?? undefined,
-                                bounds: identifier !== 'histogram' ? 'data' : undefined,
-                                afterDataLimits: identifier !== 'histogram' ? axis => {
-                                    let lower = Infinity, upper = -Infinity;
-                                    axis.chart.data.datasets.forEach(dataset => dataset.data.forEach(point => {
-                                        if (Number.isFinite(point?.y)) { lower = Math.min(lower, point.y); upper = Math.max(upper, point.y); }
-                                    }));
-                                    if (!Number.isFinite(lower)) return;
-                                    if (identifier === 'detection') { lower = Math.min(lower, 0); upper = Math.max(upper, 1); }
-                                    const stickyZero = identifier === 'detection' && lower === 0 && upper > 0;
-                                    if (lower === upper) { const span = Math.abs(lower) * .05 || .05; lower -= span; upper += span; }
-                                    const padding = (upper - lower) * .05;
-                                    lower -= padding; upper += padding;
-                                    if (stickyZero) lower = 0;
-                                    if (Number.isFinite(axis.options.suggestedMin)) lower = Math.min(lower, axis.options.suggestedMin);
-                                    if (Number.isFinite(axis.options.min)) {
-                                        lower = axis.options.min;
-                                        if (!Number.isFinite(axis.options.max) && upper <= lower) upper = lower + Math.max(Math.abs(lower) * .05, 1);
-                                    }
-                                    if (Number.isFinite(axis.options.max)) {
-                                        upper = axis.options.max;
-                                        if (!Number.isFinite(axis.options.min) && lower >= upper) lower = upper - Math.max(Math.abs(upper) * .05, 1);
-                                    }
-                                    axis.min = lower; axis.max = upper;
-                                } : undefined,
-                                afterBuildTicks: this.options.compact ? axis => { axis.ticks = Array.from({length: 5}, (_, index) => ({value: axis.min + (axis.max - axis.min) * index / 4})); } : undefined,
-                                border: this.options.compact ? {color: '#536564', width: .4 * 100 / 72} : undefined,
-                                grid: {color: this.options.compact ? 'rgba(203,213,211,.17)' : 'rgba(128,128,128,.12)', lineWidth: this.options.compact ? .5 * 100 / 72 : undefined}, ticks: {color: foreground, autoSkip: !this.options.compact, maxTicksLimit: this.options.compact ? 5 : undefined, font: axisFont}}
-                        }
-                    }});
-                    panel = {element, title, value, chart, canvas}; this.panels.set(identifier, panel);
+                    panel = this.createPanel(definition, index);
+                    this.panels.set(identifier, panel);
                 }
                 panel.title.textContent = definition.label; panel.title.title = definition.label; panel.canvas.setAttribute('aria-label', definition.label + ' history');
                 panel.chart.options.scales.y.suggestedMin = suggestedMin;

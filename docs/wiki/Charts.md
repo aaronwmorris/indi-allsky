@@ -111,7 +111,9 @@ The chart subsystem owns the capture adapter and its camera-history query.
 
 Existing capture installations must install `matplotlib>=3.5.3` in their capture
 virtual environment, or rerun the normal dependency setup. A missing renderer is
-logged without stopping capture. Web-only installations do not need Matplotlib.
+logged without stopping capture. Render failures log one traceback per consecutive
+failure sequence while capture keeps retrying; a successful render allows the next
+failure to be logged again. Web-only installations do not need Matplotlib.
 
 ## Future Sources
 
