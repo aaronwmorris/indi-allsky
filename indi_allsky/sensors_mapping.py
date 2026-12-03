@@ -125,8 +125,13 @@ def build_slot_label_map(config: Dict[str, Any]) -> Dict[int, Dict[str, Any]]:
         pin_1_name = temp_sensor_cfg.get(f'{letter}_PIN_1', '')
 
         try:
+            try:
+                base_index = constants.SENSOR_INDEX_MAP[user_var_slot]
+            except (KeyError, TypeError):
+                logger.error('Invalid slot %r for sensor %s; using default %s',
+                             user_var_slot, letter, defaults['USER_VAR_SLOT'])
+                base_index = constants.SENSOR_INDEX_MAP[defaults['USER_VAR_SLOT']]
             sensor_cls = getattr(indi_allsky_sensors, classname)
-            base_index = constants.SENSOR_INDEX_MAP.get(str(user_var_slot), 10)
             labels = sensor_cls.get_labels(pin_1_name)
             count = sensor_cls.METADATA.get('count', 1)
             types = sensor_cls.METADATA.get('types', [constants.SENSOR_TEMPERATURE] * count)

@@ -370,6 +370,36 @@ def test_incomplete_sensor_defaults_match_runtime_capture_and_named_data(letter,
     assert named[index]['name'] == worker.SENSOR_SLOTS[index][1]
 
 
+@pytest.mark.parametrize('letter, slot_key, invalid', [
+    ('G', 'unknown', True), ('Z', None, True), ('C', [], True), ('F', {}, True),
+    ('G', 'sensor_user_35', False), ('G', 25, False),
+])
+def test_named_sensor_slot_matches_runtime_resolution(monkeypatch, caplog, letter, slot_key, invalid):
+    class Probe(sensors.kernel_temp_sensor_ds18x20_w1):
+        def __init__(self, config, label, night, astro, **kwargs):
+            self.name = label
+
+    monkeypatch.setattr(sensors, 'kernel_temp_sensor_ds18x20_w1', Probe)
+    config = {'TEMP_SENSOR': {
+        'A_CLASSNAME': 'kernel_temp_sensor_ds18x20_w1',
+        letter + '_CLASSNAME': 'kernel_temp_sensor_ds18x20_w1',
+        letter + '_USER_VAR_SLOT': slot_key,
+    }}
+    devices = sensor_slots.initialize_sensors(config, [], [])
+    device = next(device for device in devices if device.name == 'Sensor ' + letter)
+    caplog.clear()
+    with caplog.at_level(logging.ERROR, logger='indi_allsky'):
+        named = build_slot_label_map(config)
+
+    assert named[device.slot]['key'].startswith('sensor_' + letter.lower() + '_')
+    assert named[10]['key'].startswith('sensor_a_')
+    if invalid:
+        assert isinstance(device, sensors.sensor_simulator)
+        assert 'Invalid slot {0!r} for sensor {1}'.format(slot_key, letter) in caplog.text
+    else:
+        assert not caplog.records
+
+
 @pytest.mark.parametrize('exception', [AttributeError, DeviceControlException, SensorException])
 def test_initialization_failure_keeps_configured_slot_and_reports_error(monkeypatch, caplog, exception):
     def fail(*args, **kwargs):

@@ -57,6 +57,8 @@ Missing drivers and supported initialization failures are logged and fall back
 to a simulator at the configured slot, allowing other devices to initialize.
 Unknown or malformed persisted slot keys are logged and use a no-op simulator
 at that letter's default slot, without initializing the configured hardware.
+Named sensor mapping also logs invalid slot keys and uses the same letter's
+default slot rather than assigning its labels to slot 10.
 Malformed driver metadata is logged and reported as a configuration field
 error rather than preventing the editor from loading.
 Capture also logs invalid metadata, slot keys, or label templates and continues
