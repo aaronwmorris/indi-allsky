@@ -128,6 +128,17 @@ editing and submits settings to `AjaxChartConfigView`; it does not fetch chart
 history or render the charts. Saved-image charts use the capture adapter and
 renderer in the shared model.
 
+`CUSTOM` stores ordered definitions with a stable `id`, a sensor `source`, an
+optional `label`, and a legacy `min`. Blank labels resolve from camera metadata
+for display without changing the saved definition. The legacy minimum is retained
+for compatibility, not applied as a custom axis bound. Optional explicit bounds
+live separately in `AXIS_LIMITS`, keyed by ID; the three destination ID lists
+select which charts appear. The server migrates legacy slots and normalizes and
+validates settings before the editor receives them, and validates them again
+when saving. Browser and saved-image renderers use the same normalized model.
+For remote cameras, selections are mapped to remote IDs by ID or source; the
+editor still changes the local configuration.
+
 ## Future Sources
 
 [The shared model](../../indi_allsky/charts.py) defines stable chart IDs, numeric

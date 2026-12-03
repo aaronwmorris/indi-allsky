@@ -332,6 +332,7 @@
                     this.panels.set(identifier, panel);
                 }
                 panel.title.textContent = definition.label; panel.title.title = definition.label; panel.canvas.setAttribute('aria-label', definition.label + ' history');
+                if (identifier !== 'histogram') panel.chart.data.datasets[0].label = definition.label;
                 panel.chart.options.scales.y.suggestedMin = suggestedMin;
                 panel.chart.options.scales.y.min = bounds.min ?? undefined; panel.chart.options.scales.y.max = bounds.max ?? undefined;
                 this.grid.append(panel.element);

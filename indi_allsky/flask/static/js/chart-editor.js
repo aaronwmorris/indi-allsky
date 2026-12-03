@@ -1,15 +1,13 @@
 (() => {
     function initEditor(root) {
         const field = document.getElementById('CHARTS__CONFIG');
-        const settings = JSON.parse(field.value);
+        const settings = JSON.parse(field.value); // Server-normalized configuration; this object owns editor state.
         const options = JSON.parse(document.getElementById('chart-editor-options').textContent);
         const list = root.querySelector('[data-chart-list]');
         const error = document.getElementById('CHARTS__CONFIG-error');
         const inputClasses = 'tw:input tw:input-bordered tw:input-sm tw:bg-base-100';
         const selectClasses = 'tw:select tw:select-bordered tw:select-sm tw:bg-base-100';
         const checkboxClasses = 'tw:checkbox tw:checkbox-sm tw:checkbox-primary';
-        settings.AXIS_LIMITS ||= {};
-        settings.SAVED_IMAGE_IDS ||= [];
         function syncConfigurationField() {
             field.value = JSON.stringify(settings);
             root.querySelector('[data-chart-count]').textContent = settings.CUSTOM.length + ' custom charts';
@@ -17,8 +15,8 @@
             field.dispatchEvent(new Event('change', {bubbles: true}));
         }
         function selection(key, identifier, checked) {
-            if (checked && key !== 'VISIBLE_IDS' && !settings[key].includes(identifier) && settings[key].length >= 4) {
-                error.textContent = 'Only 4 charts are allowed for ' + (key === 'OVERLAY_IDS' ? 'Browser' : 'Saved image') + '.';
+            if (checked && key !== 'VISIBLE_IDS' && !settings[key].includes(identifier) && settings[key].length >= options.imageMaximum) {
+                error.textContent = 'Only ' + options.imageMaximum + ' charts are allowed for ' + (key === 'OVERLAY_IDS' ? 'Browser' : 'Saved image') + '.';
                 error.dataset.selectionLimit = 'true'; error.style.display = 'block';
                 error.scrollIntoView({block: 'nearest'});
                 return false;

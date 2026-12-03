@@ -1131,7 +1131,7 @@ def create_chart_preview(login_disabled=True, save_error=None, csrf_enabled=Fals
     from flask import Blueprint, Flask, jsonify, render_template, render_template_string, request, send_file
     from jinja2 import ChoiceLoader, DictLoader
     from wtforms import Form, SelectField
-    from indi_allsky.charts import BUILTIN_CHARTS, MAX_CUSTOM_CHARTS
+    from indi_allsky.charts import BUILTIN_CHARTS, MAX_CUSTOM_CHARTS, MAX_IMAGE_CHARTS
 
     templates = ROOT / 'indi_allsky/flask/templates'
     static = ROOT / 'indi_allsky/flask/static'
@@ -1172,7 +1172,8 @@ def create_chart_preview(login_disabled=True, save_error=None, csrf_enabled=Fals
                 'chart_overlays': dict(settings, definitions=definitions), 'form_history': HistoryForm(),
                 'form_config': EditorForm(data={'CHARTS__CONFIG': json.dumps(settings)}),
                 'can_manage_charts': True, 'chart_source_choices': choices,
-                'chart_builtin_definitions': BUILTIN_CHARTS, 'chart_maximum': MAX_CUSTOM_CHARTS}
+                'chart_builtin_definitions': BUILTIN_CHARTS, 'chart_maximum': MAX_CUSTOM_CHARTS,
+                'chart_image_maximum': MAX_IMAGE_CHARTS}
 
     @blueprint.route('/settings', endpoint='config_view', methods=['GET', 'POST'])
     def settings_page():
@@ -1345,6 +1346,94 @@ def test_editor_preserves_manual_reload_choice_for_chart_edits(saved_enabled, vi
             reload.check()
             saved.click()
             assert reload.is_checked()
+        finally:
+            browser.close()
+
+
+def test_refreshed_chart_uses_updated_definition_for_title_and_tooltip():
+    from urllib.parse import urlsplit
+
+    playwright = pytest.importorskip('playwright.sync_api')
+    application = create_chart_preview()
+    client = application.test_client()
+    with playwright.sync_playwright() as driver:
+        try:
+            browser = driver.chromium.launch(headless=True)
+        except playwright.Error:
+            try:
+                browser = driver.chromium.launch(channel='msedge', headless=True)
+            except playwright.Error:
+                pytest.skip('No Chromium or Edge available for chart refresh checks')
+        try:
+            page = browser.new_page()
+            def serve_preview(route):
+                url = urlsplit(route.request.url)
+                response = client.get(url.path + ('?' + url.query if url.query else ''))
+                route.fulfill(status=response.status_code, headers=dict(response.headers), body=response.data)
+            page.route('**/*', serve_preview)
+            page.goto('http://chart.test/charts', wait_until='networkidle')
+            panel = page.locator('[data-chart-id="custom_0"]')
+            page.wait_for_function("Chart.getChart(document.querySelector('[data-chart-id=custom_0] canvas'))?.data.datasets[0].data.length > 0")
+
+            application.extensions['chart_preview_config']['CHARTS']['CUSTOM'][0]['label'] = 'Updated sky'
+            page.locator('#HISTORY_SELECT').select_option('1800')
+            panel.locator('h2').get_by_text('Updated sky', exact=True).wait_for()
+            tooltip = panel.locator('canvas').evaluate('''canvas => {
+                const chart = Chart.getChart(canvas);
+                const point = chart.getDatasetMeta(0).data[0];
+                chart.tooltip.setActiveElements([{datasetIndex: 0, index: 0}], {x: point.x, y: point.y});
+                chart.update('none');
+                return chart.tooltip.body.flatMap(item => item.lines);
+            }''')
+            assert any(line.startswith('Updated sky:') for line in tooltip)
+        finally:
+            browser.close()
+
+
+def test_editor_and_server_enforce_the_same_image_chart_limit():
+    from urllib.parse import urlsplit
+
+    playwright = pytest.importorskip('playwright.sync_api')
+    application = create_chart_preview()
+    client = application.test_client()
+    with playwright.sync_playwright() as driver:
+        try:
+            browser = driver.chromium.launch(headless=True)
+        except playwright.Error:
+            try:
+                browser = driver.chromium.launch(channel='msedge', headless=True)
+            except playwright.Error:
+                pytest.skip('No Chromium or Edge available for chart editor checks')
+        try:
+            page = browser.new_page()
+            def serve_preview(route):
+                request = route.request
+                url = urlsplit(request.url)
+                response = client.open(url.path + ('?' + url.query if url.query else ''),
+                                       method=request.method, data=request.post_data, headers=dict(request.headers))
+                route.fulfill(status=response.status_code, headers=dict(response.headers), body=response.data)
+            page.route('**/*', serve_preview)
+            page.goto('http://chart.test/charts', wait_until='networkidle')
+            page.get_by_role('button', name='Manage charts', exact=True).click()
+            for index in range(5):
+                row = page.locator('[data-chart-id="custom_{0}"]'.format(index))
+                checkbox = row.locator('label').filter(has_text='Saved image').locator('input')
+                checkbox.click()
+            assert not checkbox.is_checked()
+            error = page.locator('#CHARTS__CONFIG-error').inner_text()
+            assert error == 'Only 4 charts are allowed for Saved image.'
+
+            settings = json.loads(page.locator('#CHARTS__CONFIG').input_value())
+            assert settings['SAVED_IMAGE_IDS'] == ['custom_0', 'custom_1', 'custom_2', 'custom_3']
+            settings['SAVED_IMAGE_IDS'].append('custom_4')
+            rejected = client.post('/ajax/charts', json={'CHARTS__CONFIG': json.dumps(settings)})
+            assert rejected.status_code == 400
+            assert error in rejected.json['CHARTS__CONFIG']
+
+            with page.expect_navigation(wait_until='networkidle'):
+                page.get_by_role('button', name='Save Configuration', exact=True).click()
+            assert application.extensions['chart_preview_config']['CHARTS']['SAVED_IMAGE_IDS'] == [
+                'custom_0', 'custom_1', 'custom_2', 'custom_3']
         finally:
             browser.close()
 
@@ -1591,7 +1680,7 @@ def test_browser_image_charts_show_larger_horizontal_minute_labels(view, viewpor
 def test_production_chart_page_exposes_editor_only_to_configuration_administrators(authenticated, admin, disabled, expected):
     import math
     from flask import request
-    from indi_allsky.charts import BUILTIN_CHARTS, MAX_CUSTOM_CHARTS
+    from indi_allsky.charts import BUILTIN_CHARTS, MAX_CUSTOM_CHARTS, MAX_IMAGE_CHARTS
 
     application = create_chart_preview(login_disabled=disabled)
     save_view = application.view_functions['indi_allsky.ajax_chart_config_view'].view_class
@@ -1601,7 +1690,7 @@ def test_production_chart_page_exposes_editor_only_to_configuration_administrato
     namespace = {'TemplateView': template_view, 'request': request, 'math': math, 'json': json, 'app': application,
                  'current_user': SimpleNamespace(is_authenticated=authenticated, is_admin=admin),
                  'chart_configuration': chart_configuration, 'chart_definitions': chart_definitions,
-                 'BUILTIN_CHARTS': BUILTIN_CHARTS, 'MAX_CUSTOM_CHARTS': MAX_CUSTOM_CHARTS,
+                 'BUILTIN_CHARTS': BUILTIN_CHARTS, 'MAX_CUSTOM_CHARTS': MAX_CUSTOM_CHARTS, 'MAX_IMAGE_CHARTS': MAX_IMAGE_CHARTS,
                  'IndiAllskyChartHistoryForm': lambda: None, 'IndiAllskyChartConfigForm': form_type,
                  'IndiAllskyConfigForm': SimpleNamespace(CUSTOM_CHART_choices={}, SENSOR_SLOT_choices=choices)}
     tree = ast.parse((ROOT / 'indi_allsky/flask/views.py').read_text(encoding='utf-8'))

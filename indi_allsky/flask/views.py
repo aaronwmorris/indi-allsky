@@ -28,7 +28,7 @@ from .. import constants
 from .. import asi676mc
 from .. import asi676mc_calibration
 from ..processing import ImageProcessor
-from ..charts import BUILTIN_CHARTS, MAX_CUSTOM_CHARTS, build_chart_data, chart_configuration, chart_definitions, validate_chart_configuration
+from ..charts import BUILTIN_CHARTS, MAX_CUSTOM_CHARTS, MAX_IMAGE_CHARTS, build_chart_data, chart_configuration, chart_definitions, validate_chart_configuration
 from ..lens_solver import IndiAllSkyLensSolver
 from ..lens_solver import parseSolverRequestValues
 from ..lens_solver import applySolvedValuesToConfig
@@ -1759,6 +1759,7 @@ class ChartView(TemplateView):
                 for group, sources in choices.items()}
             context['chart_builtin_definitions'] = BUILTIN_CHARTS
             context['chart_maximum'] = MAX_CUSTOM_CHARTS
+            context['chart_image_maximum'] = MAX_IMAGE_CHARTS
 
         return context
 

@@ -9,6 +9,7 @@ logger = logging.getLogger('indi_allsky')
 
 
 MAX_CUSTOM_CHARTS = 64
+MAX_IMAGE_CHARTS = 4
 BUILTIN_CHARTS = (
     {'id': 'jsqm', 'source': 'jsqm', 'label': 'jSQM', 'min': None},
     {'id': 'stars', 'source': 'stars', 'label': 'Stars', 'min': 0.0},
@@ -150,9 +151,9 @@ def validate_chart_configuration(settings):
             raise ValueError('Invalid chart selection')
         if len(selected) != len(set(selected)):
             raise ValueError('Select each chart only once')
-        if key != 'VISIBLE_IDS' and len(selected) > 4:
+        if key != 'VISIBLE_IDS' and len(selected) > MAX_IMAGE_CHARTS:
             destination = 'Browser' if key == 'OVERLAY_IDS' else 'Saved image'
-            raise ValueError('Only 4 charts are allowed for {0}.'.format(destination))
+            raise ValueError('Only {0} charts are allowed for {1}.'.format(MAX_IMAGE_CHARTS, destination))
         result[key] = selected
     for key, default, minimum, maximum in (
         ('OVERLAY_HISTORY_SECONDS', 900, 60, 86400),
