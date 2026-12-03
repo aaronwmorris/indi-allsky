@@ -2363,7 +2363,7 @@ class CaptureWorker(Process):
         import psutil
         from .devices import sensors as indi_allsky_sensors
 
-        from .sensor_slots import SENSOR_DEFAULTS, sensor_reading_count
+        from .sensor_slots import SENSOR_DEFAULTS, sensor_reading_count, sensor_slot_index
 
         settings = self.config.get('TEMP_SENSOR', {})
         for letter, defaults in SENSOR_DEFAULTS.items():
@@ -2373,7 +2373,7 @@ class CaptureWorker(Process):
             try:
                 sensor_class = getattr(indi_allsky_sensors, classname)
                 count = sensor_reading_count(sensor_class)
-                sensor_index = constants.SENSOR_INDEX_MAP[str(settings.get(letter + '_USER_VAR_SLOT', defaults['USER_VAR_SLOT']))]
+                sensor_index = sensor_slot_index(settings.get(letter + '_USER_VAR_SLOT', defaults['USER_VAR_SLOT']))
                 labels = sensor_class.get_labels(settings.get(letter + '_PIN_1', ''))
                 if not isinstance(labels, (tuple, list)) or len(labels) < count:
                     raise ValueError('Driver labels must cover each reading')

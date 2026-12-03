@@ -53,6 +53,8 @@ Omitted sensor fields retain their saved values and remain part of overlap
 validation. In incomplete configurations, named sensor data uses the same
 default reading slots and titles as capture (including C-F slots 30, 40, 50,
 and 55); explicitly configured values are unchanged.
+Runtime initialization, capture labels, and named sensor mapping resolve
+supported legacy integer and string keys through the same lookup.
 Missing drivers and supported initialization failures are logged and fall back
 to a simulator at the configured slot, allowing other devices to initialize.
 Unknown or malformed persisted slot keys are logged and use a no-op simulator

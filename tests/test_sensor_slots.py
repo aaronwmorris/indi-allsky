@@ -427,11 +427,17 @@ def capture_labels(monkeypatch):
     return update
 
 
-@pytest.mark.parametrize('slot', [10, '10', 'sensor_user_10'])
-def test_capture_preserves_legacy_slot_key_types(capture_labels, slot):
-    labels, _ = capture_labels({'G_CLASSNAME': 'sensor_data_generator', 'G_USER_VAR_SLOT': slot,
-                               'G_LABEL': 'Legacy', 'G_TITLE_TEMPLATE': '{label:s}: {probe:s}'})
-    assert labels[10][1] == 'Legacy: Add'
+@pytest.mark.parametrize('slot', [25, '25', 'sensor_user_25', 125])
+def test_sensor_paths_agree_on_legacy_slot_keys(capture_labels, slot):
+    from indi_allsky.sensors_mapping import build_slot_label_map
+
+    settings = {'G_CLASSNAME': 'sensor_data_generator', 'G_USER_VAR_SLOT': slot,
+                'G_LABEL': 'Legacy', 'G_TITLE_TEMPLATE': '{label:s}: {probe:s}'}
+    config = {'TEMP_SENSOR': settings}
+    labels, _ = capture_labels(settings)
+    assert labels[25][1] == 'Legacy: Add'
+    assert sensor_slots.initialize_sensors(config, [], [])[-1].slot == 25
+    assert build_slot_label_map(config)[25]['name'] == labels[25][1]
 
 
 @pytest.mark.parametrize('metadata', [

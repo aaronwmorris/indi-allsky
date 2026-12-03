@@ -372,6 +372,7 @@ def test_incomplete_sensor_defaults_match_runtime_capture_and_named_data(letter,
 
 @pytest.mark.parametrize('letter, slot_key, invalid', [
     ('G', 'unknown', True), ('Z', None, True), ('C', [], True), ('F', {}, True),
+    ('G', 25.0, True), ('G', True, True),
     ('G', 'sensor_user_35', False), ('G', 25, False),
 ])
 def test_named_sensor_slot_matches_runtime_resolution(monkeypatch, caplog, letter, slot_key, invalid):

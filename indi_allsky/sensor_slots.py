@@ -1,5 +1,8 @@
 """Alphabetical device slots using the existing TEMP_SENSOR configuration keys."""
 
+from . import constants
+
+
 SENSOR_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 SENSOR_FIELDS = ('CLASSNAME', 'LABEL', 'PIN_1', 'PIN_2', 'USER_VAR_SLOT', 'I2C_ADDRESS', 'TITLE_TEMPLATE')
 SENSOR_DEFAULTS = {
@@ -17,6 +20,13 @@ SENSOR_DEFAULTS = {
         ('D26', 40, '0x50'), ('D25', 50, '0x51'), ('D27', 55, '0x52'),
     ) + tuple(('', slot, '0x40') for slot in range(11, 33) if slot not in (20, 30)))
 }
+
+
+def sensor_slot_index(slot_key: object) -> int:
+    """Resolve named slots and existing legacy keys without coercing their type."""
+    if isinstance(slot_key, bool) or not isinstance(slot_key, (str, int)):
+        raise TypeError('Sensor slot key must be a string or integer')
+    return constants.SENSOR_INDEX_MAP[slot_key]
 
 
 def sensor_reading_count(sensor_class):
@@ -40,7 +50,6 @@ def sensor_form_data(config):
 
 def initialize_sensors(config, night_av, astro_av):
     import logging
-    from . import constants
     from .devices import sensors
     from .devices.exceptions import DeviceControlException, SensorException
 
@@ -52,13 +61,13 @@ def initialize_sensors(config, night_av, astro_av):
             continue
         slot_key = settings.get(letter + '_USER_VAR_SLOT', defaults['USER_VAR_SLOT'])
         try:
-            slot = constants.SENSOR_INDEX_MAP[slot_key]
+            slot = sensor_slot_index(slot_key)
         except (KeyError, TypeError):
             logging.getLogger('indi_allsky').error(
                 'Invalid slot %r for sensor %s; using simulator at %s',
                 slot_key, letter, defaults['USER_VAR_SLOT'],
             )
-            slot = constants.SENSOR_INDEX_MAP[defaults['USER_VAR_SLOT']]
+            slot = sensor_slot_index(defaults['USER_VAR_SLOT'])
             classname = None
         if not classname:
             sensor = sensors.sensor_simulator(config, defaults['LABEL'], night_av, astro_av)

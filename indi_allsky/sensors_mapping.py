@@ -6,7 +6,7 @@ import logging
 from typing import Dict, Any, List
 from datetime import datetime
 from . import constants
-from .sensor_slots import SENSOR_DEFAULTS
+from .sensor_slots import SENSOR_DEFAULTS, sensor_slot_index
 
 logger = logging.getLogger('indi_allsky')
 
@@ -126,11 +126,11 @@ def build_slot_label_map(config: Dict[str, Any]) -> Dict[int, Dict[str, Any]]:
 
         try:
             try:
-                base_index = constants.SENSOR_INDEX_MAP[user_var_slot]
+                base_index = sensor_slot_index(user_var_slot)
             except (KeyError, TypeError):
                 logger.error('Invalid slot %r for sensor %s; using default %s',
                              user_var_slot, letter, defaults['USER_VAR_SLOT'])
-                base_index = constants.SENSOR_INDEX_MAP[defaults['USER_VAR_SLOT']]
+                base_index = sensor_slot_index(defaults['USER_VAR_SLOT'])
             sensor_cls = getattr(indi_allsky_sensors, classname)
             labels = sensor_cls.get_labels(pin_1_name)
             count = sensor_cls.METADATA.get('count', 1)
