@@ -83,6 +83,8 @@ its previous value if MQTT publishing was enabled before or remains enabled.
 The clear uses the MQTT broker and base topic in the newly loaded configuration;
 if either is changed at the same time, clear the old topic on the old broker
 separately. MQTT delivery failures are reported as upload failures.
+If the clear fails or the service restarts before it is sent, manually clear
+the retained `cloudiness_index` topic; the clear is not retried.
 
 ## Local broker
 Included in the repository is a script that can quickly deploy a Mosquitto MQTT broker to your system.
