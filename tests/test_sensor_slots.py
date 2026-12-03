@@ -104,12 +104,32 @@ def test_each_letter_has_real_fields_and_identical_validation(sensor_form, lette
     assert not sensor_form(data=data).validate_sensors()
 
 
-def test_all_26_devices_fit_existing_reading_slots(sensor_form):
+def test_all_26_devices_fit_existing_reading_slots_by_default(sensor_form):
     settings = {letter + '_CLASSNAME': 'kernel_temp_sensor_ds18x20_w1' for letter in sensor_slots.SENSOR_LETTERS}
-    settings.update({letter + '_USER_VAR_SLOT': 'sensor_user_' + str(10 + index)
-                     for index, letter in enumerate(sensor_slots.SENSOR_LETTERS)})
     form = sensor_form(data=form_data(**settings))
     assert form.validate_sensors(), form.errors
+
+
+@pytest.mark.parametrize('override', [None, 'sensor_user_59'])
+def test_initialization_without_slots_assigns_distinct_defaults(monkeypatch, override):
+    class Probe:
+        METADATA = {'name': 'Probe', 'count': 1}
+
+        def __init__(self, config, label, night, astro, **kwargs):
+            pass
+
+    monkeypatch.setattr(sensors, 'kernel_temp_sensor_ds18x20_w1', Probe)
+    settings = {letter + '_CLASSNAME': 'kernel_temp_sensor_ds18x20_w1'
+                for letter in sensor_slots.SENSOR_LETTERS}
+    if override is not None:
+        settings['Z_USER_VAR_SLOT'] = override
+    devices = sensor_slots.initialize_sensors({'TEMP_SENSOR': settings}, [], [])
+    slots = [device.slot for device in devices]
+    assert len(slots) == len(set(slots)) == 26
+    assert all(10 <= slot <= 59 for slot in slots)
+    assert slots[:6] == [10, 20, 30, 40, 50, 55]
+    if override is not None:
+        assert slots[-1] == 59
 
 
 @pytest.mark.parametrize('slot, error', [('sensor_user_10', 'Overlapping'), ('sensor_user_55', 'Not enough')])

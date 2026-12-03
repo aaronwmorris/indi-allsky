@@ -34,6 +34,9 @@ the configuration is saved; it does not rename other devices.
 Existing A-F configuration keys, pin/address defaults, and reading assignments
 are preserved. Added devices use the same `TEMP_SENSOR` keys, for example
 `G_CLASSNAME`, `G_LABEL`, and `G_USER_VAR_SLOT`. There is no database migration.
+When no reading slot is specified, G-Z use distinct defaults from slots 11-32,
+skipping 20 and 30 to preserve the A-F starting slots. Explicit assignments
+remain unchanged; multi-probe devices may still require slot adjustments.
 The editor suggests a free initial reading slot when a driver is selected.
 Device slots A-Z are distinct from the shared reading slots: readings still use
 slots 10-59, and multi-probe devices consume consecutive slots. Overlap and

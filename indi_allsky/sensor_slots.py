@@ -15,7 +15,7 @@ SENSOR_DEFAULTS = {
     for letter, (pin, slot, address) in zip(SENSOR_LETTERS, (
         ('D5', 10, '0x77'), ('D6', 20, '0x76'), ('D16', 30, '0x40'),
         ('D26', 40, '0x50'), ('D25', 50, '0x51'), ('D27', 55, '0x52'),
-    ) + (('', 10, '0x40'),) * 20)
+    ) + tuple(('', slot, '0x40') for slot in range(11, 33) if slot not in (20, 30)))
 }
 
 
