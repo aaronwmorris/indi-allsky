@@ -26,6 +26,7 @@ from .version import __version__
 from .version import __config_level__
 
 from .config import IndiAllSkyConfig
+from .miscUpload import miscUpload
 
 from . import constants
 
@@ -106,6 +107,20 @@ class IndiAllSky(object):
 
 
         with app.app_context():
+            self._previous_config = None
+            previous_config_id = None
+            try:
+                previous_config_id = self._miscDb.getState('CONFIG_ID')
+            except NoResultFound:
+                pass
+            else:
+                if str(previous_config_id) == str(self._config_obj.config_id):
+                    previous_config_id = None
+            if previous_config_id:
+                try:
+                    self._previous_config = self._config_obj._getConfigEntry(previous_config_id).data
+                except NoResultFound:
+                    logger.warning('Previous configuration %s is unavailable', previous_config_id)
             self._miscDb.setState('CONFIG_ID', self._config_obj.config_id)
 
         now_time = time.time()
@@ -780,6 +795,9 @@ class IndiAllSky(object):
             self.write_pid()
 
             self._expireOrphanedTasks()
+            if self._previous_config is not None:
+                miscUpload(self.config, self.upload_q, self.night_av).mqtt_clear_cloudiness(self._previous_config)
+                self._previous_config = None
             self._deleteScratchFolder()
 
             self._startup()
@@ -847,6 +865,7 @@ class IndiAllSky(object):
         """Load config after the reload loop has stopped workers; it then restarts them."""
         logger.warning('Reconfiguring...')
 
+        previous_config = self.config
         self._config_obj = IndiAllSkyConfig()
 
         # overwrite config
@@ -868,6 +887,7 @@ class IndiAllSky(object):
 
 
         # indicate newer config is loaded
+        miscUpload(self.config, self.upload_q, self.night_av).mqtt_clear_cloudiness(previous_config)
         self._miscDb.setState('CONFIG_ID', self._config_obj.config_id)
 
 

@@ -1302,15 +1302,20 @@ def test_reload_updates_shared_timestamp_array_before_workers_start(
         monkeypatch, initial_enabled, reloaded_enabled):
     controller, namespace, allocations = _allsky_sensor_controller(
         _config(CLOUDINESS_INDEX_ENABLE=initial_enabled))
+    old_config = controller.config
     previous = controller.sensors_user_read_time_av
     if previous is not None:
         previous[10] = 100.0
     config = _config(CLOUDINESS_INDEX_ENABLE=reloaded_enabled)
     namespace['IndiAllSkyConfig'] = lambda: SimpleNamespace(
         config=config, config_level=1, config_id=42)
+    clear_cloudiness = Mock()
+    namespace['miscUpload'] = lambda *args: SimpleNamespace(mqtt_clear_cloudiness=clear_cloudiness)
+    controller.upload_q = controller.night_av = None
     states = []
     controller._miscDb = SimpleNamespace(setState=lambda *args: states.append(args))
     controller.reload_handler()
+    clear_cloudiness.assert_called_once_with(old_config)
 
     timestamps = controller.sensors_user_read_time_av
     assert (timestamps is not None) is reloaded_enabled

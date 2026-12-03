@@ -46,6 +46,7 @@ The default base topic is `indi-allsky/`. This can be overridden in the config s
 | indi-allsky/ovation_max   | int    | Max Aurora Ovation score for location |
 | indi-allsky/smoke_rating  | str    | Smoke Rating |
 | indi-allsky/aircraft      | int    | Count of visible Aircraft (ADS-B) |
+| indi-allsky/cloudiness_index | float | Cloudiness index, when enabled |
 | indi-allsky/cpu/user      | float  | User CPU Usage (percent) |
 | indi-allsky/cpu/system    | float  | System CPU Usage |
 | indi-allsky/cpu/nice      | float  | Nice CPU Usage |
@@ -76,6 +77,12 @@ The default base topic is `indi-allsky/`. This can be overridden in the config s
 | indi-allsky/sensor_user_7 | float  | SQM Magnitude |
 | indi-allsky/sensor_user_8<br>indi-allsky/sensor_user_9<br> | float  | Reserved |
 | indi-allsky/sensor_user_10<br>indi-allsky/sensor_user_11<br>...<br>indi-allsky/sensor_user_29 | float  | User sensor data |
+
+Disabling the cloudiness index queues one empty retained MQTT message to clear
+its previous value if MQTT publishing was enabled before or remains enabled.
+The clear uses the MQTT broker and base topic in the newly loaded configuration;
+if either is changed at the same time, clear the old topic on the old broker
+separately. MQTT delivery failures are reported as upload failures.
 
 ## Local broker
 Included in the repository is a script that can quickly deploy a Mosquitto MQTT broker to your system.
