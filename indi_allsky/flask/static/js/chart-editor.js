@@ -10,7 +10,7 @@
         const checkboxClasses = 'tw:checkbox tw:checkbox-sm tw:checkbox-primary';
         settings.AXIS_LIMITS ||= {};
         settings.SAVED_IMAGE_IDS ||= [];
-        function save() {
+        function syncConfigurationField() {
             field.value = JSON.stringify(settings);
             root.querySelector('[data-chart-count]').textContent = settings.CUSTOM.length + ' custom charts';
             root.querySelector('[data-chart-add]').disabled = settings.CUSTOM.length >= options.maximum;
@@ -28,7 +28,7 @@
             }
             settings[key] = settings[key].filter(value => value !== identifier);
             if (checked) settings[key].push(identifier);
-            save();
+            syncConfigurationField();
             return true;
         }
         function label(text, input, className = '') {
@@ -70,7 +70,7 @@
                     bounds[key] = input.value === '' ? null : input.valueAsNumber;
                     if (bounds.min === null && bounds.max === null) delete settings.AXIS_LIMITS[identifier];
                     else settings.AXIS_LIMITS[identifier] = bounds;
-                    summary.dataset.custom = String(Boolean(settings.AXIS_LIMITS[identifier])); save();
+                    summary.dataset.custom = String(Boolean(settings.AXIS_LIMITS[identifier])); syncConfigurationField();
                 });
                 inputs.append(label(key === 'min' ? 'Minimum' : 'Maximum', input));
             });
@@ -115,7 +115,7 @@
             });
             window.addEventListener('pagehide', closeSettings);
             window.addEventListener('pageshow', event => { if (event.persisted) closeSettings(); });
-            form.addEventListener('submit', async event => {
+            async function saveConfiguration(event) {
                 event.preventDefault();
                 const submit = form.querySelector('[type="submit"]');
                 submit.disabled = true; error.style.display = 'none';
@@ -133,15 +133,16 @@
                 } catch (failure) {
                     error.textContent = failure.message || 'Unable to save chart settings.'; error.style.display = 'block';
                 } finally { submit.disabled = false; }
-            });
+            }
+            form.addEventListener('submit', saveConfiguration);
         }
-        function render() {
+        function renderCustomCharts() {
             list.replaceChildren();
             settings.CUSTOM.forEach((definition, index) => {
                 const row = document.createElement('div'); row.className = 'chart-editor-row'; row.dataset.chartId = definition.id;
                 const name = document.createElement('input');
                 name.type = 'text'; name.className = inputClasses; name.maxLength = 80; name.value = definition.label; name.placeholder = 'Sensor name';
-                name.addEventListener('input', () => { definition.label = name.value; save(); });
+                name.addEventListener('input', () => { definition.label = name.value; syncConfigurationField(); });
                 const source = document.createElement('select'); source.className = selectClasses;
                 Object.entries(options.sources).forEach(([group, choices]) => {
                     const optgroup = document.createElement('optgroup'); optgroup.label = group;
@@ -151,12 +152,12 @@
                     source.append(optgroup);
                 });
                 source.value = definition.source;
-                source.addEventListener('change', () => { definition.source = source.value; save(); });
+                source.addEventListener('change', () => { definition.source = source.value; syncConfigurationField(); });
                 const actions = document.createElement('div'); actions.className = 'chart-row-actions';
                 function move(direction) {
                     const destination = index + direction;
                     [settings.CUSTOM[index], settings.CUSTOM[destination]] = [settings.CUSTOM[destination], settings.CUSTOM[index]];
-                    render(); save(); list.querySelector('[data-chart-id="' + definition.id + '"] input').focus();
+                    renderCustomCharts(); syncConfigurationField(); list.querySelector('[data-chart-id="' + definition.id + '"] input').focus();
                 }
                 actions.append(button('Move chart up', 'arrow-up-circle', () => move(-1), index === 0),
                     button('Move chart down', 'chevron-down', () => move(1), index === settings.CUSTOM.length - 1),
@@ -166,7 +167,7 @@
                         settings.OVERLAY_IDS = settings.OVERLAY_IDS.filter(value => value !== definition.id);
                         settings.SAVED_IMAGE_IDS = settings.SAVED_IMAGE_IDS.filter(value => value !== definition.id);
                         delete settings.AXIS_LIMITS[definition.id];
-                        render(); save();
+                        renderCustomCharts(); syncConfigurationField();
                     }));
                 row.append(label('Name', name), label('Source', source, 'chart-source'), axisControl(definition.id, definition.label || definition.source),
                     check('History', 'VISIBLE_IDS', definition.id), check('Browser', 'OVERLAY_IDS', definition.id),
@@ -174,38 +175,45 @@
                 list.append(row);
             });
         }
-        const builtinList = root.querySelector('[data-builtin-charts]');
-        [...options.builtins, {id: 'histogram', label: 'Image histogram'}].forEach(definition => {
-            const row = document.createElement('div'); row.className = 'chart-builtin-row';
-            const name = document.createElement('span'); name.textContent = definition.label;
-            row.append(name, check('History', 'VISIBLE_IDS', definition.id));
-            if (definition.id !== 'histogram') row.append(check('Browser', 'OVERLAY_IDS', definition.id),
-                check('Saved image', 'SAVED_IMAGE_IDS', definition.id), axisControl(definition.id, definition.label));
-            builtinList.append(row);
-        });
-        root.querySelector('[data-chart-add]').addEventListener('click', () => {
+        function renderBuiltinCharts() {
+            const builtinList = root.querySelector('[data-builtin-charts]');
+            [...options.builtins, {id: 'histogram', label: 'Image histogram'}].forEach(definition => {
+                const row = document.createElement('div'); row.className = 'chart-builtin-row';
+                const name = document.createElement('span'); name.textContent = definition.label;
+                row.append(name, check('History', 'VISIBLE_IDS', definition.id));
+                if (definition.id !== 'histogram') row.append(check('Browser', 'OVERLAY_IDS', definition.id),
+                    check('Saved image', 'SAVED_IMAGE_IDS', definition.id), axisControl(definition.id, definition.label));
+                builtinList.append(row);
+            });
+        }
+        function addCustomChart() {
             if (settings.CUSTOM.length >= options.maximum) return;
             const identifier = 'custom_' + Array.from(crypto.getRandomValues(new Uint32Array(4)), value => value.toString(16).padStart(8, '0')).join('_');
             settings.CUSTOM.push({id: identifier, source: 'sensor_user_10', label: '', min: null});
-            settings.VISIBLE_IDS.push(identifier); render(); save(); list.lastElementChild.querySelector('input').focus();
-        });
-        root.querySelectorAll('[data-chart-preference]').forEach(input => {
-            const key = input.dataset.chartPreference; input.value = settings[key];
-            if (input.tagName === 'SELECT' && input.value === '') {
-                const choice = new Option(settings[key] + ' seconds', settings[key], true, true); input.append(choice);
-            }
-            const displayValue = () => {
-                if (key !== 'OVERLAY_OPACITY') return;
-                const value = input.value + '%';
-                root.querySelector('[data-chart-opacity-value]').value = value;
-                input.title = value; input.setAttribute('aria-valuetext', value);
-            };
-            const change = () => { settings[key] = Number(input.value); displayValue(); save(); };
-            input.addEventListener('change', change);
-            if (input.type === 'range') input.addEventListener('input', change);
-            displayValue();
-        });
-        render(); save();
+            settings.VISIBLE_IDS.push(identifier); renderCustomCharts(); syncConfigurationField(); list.lastElementChild.querySelector('input').focus();
+        }
+        function setupPreferences() {
+            root.querySelectorAll('[data-chart-preference]').forEach(input => {
+                const key = input.dataset.chartPreference; input.value = settings[key];
+                if (input.tagName === 'SELECT' && input.value === '') {
+                    const choice = new Option(settings[key] + ' seconds', settings[key], true, true); input.append(choice);
+                }
+                const displayValue = () => {
+                    if (key !== 'OVERLAY_OPACITY') return;
+                    const value = input.value + '%';
+                    root.querySelector('[data-chart-opacity-value]').value = value;
+                    input.title = value; input.setAttribute('aria-valuetext', value);
+                };
+                const change = () => { settings[key] = Number(input.value); displayValue(); syncConfigurationField(); };
+                input.addEventListener('change', change);
+                if (input.type === 'range') input.addEventListener('input', change);
+                displayValue();
+            });
+        }
+        renderBuiltinCharts();
+        root.querySelector('[data-chart-add]').addEventListener('click', addCustomChart);
+        setupPreferences();
+        renderCustomCharts(); syncConfigurationField();
     }
     function init() { document.querySelectorAll('[data-chart-editor]').forEach(initEditor); }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

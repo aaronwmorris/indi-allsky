@@ -1,6 +1,17 @@
 (() => {
     const colors = ['#27baa5', '#e2ac52', '#df827b', '#84b96b', '#69addb', '#d283ac'];
     const pixelsPerPoint = 100 / 72;
+    function prepareOverlaySeries(points, historySeconds) {
+        const latest = points.at(-1);
+        const clock = value => value.split(':').map(Number).reduce((seconds, part) => seconds * 60 + part, 0);
+        return {
+            historyClock: latest ? clock(latest.x) * 1000 : 0,
+            points: points.map(point => ({
+                x: historySeconds - (latest.timestamp - point.timestamp),
+                y: point.y,
+            })),
+        };
+    }
     class ChartStream {
         constructor(root, options) {
             this.root = root; this.options = options; this.panels = new Map(); this.generation = 0;
@@ -329,45 +340,58 @@
             if (!wanted.length && !empty) { empty = document.createElement('p'); empty.className = 'chart-stream-empty'; empty.textContent = 'No charts selected'; this.grid.append(empty); }
             if (wanted.length) empty?.remove();
         }
+        requestParameters() {
+            const parameters = new URLSearchParams({
+                camera_id: this.options.cameraId,
+                limit_s: this.history?.value || this.options.historySeconds || 900,
+                timestamp: this.options.timestamp || 0,
+                series: this.options.ids.filter(identifier => identifier !== 'histogram').join(','),
+                histogram: this.options.ids.includes('histogram') ? '1' : '0',
+            });
+            if (this.options.compact) parameters.set('image_chart', '1');
+            return parameters;
+        }
+        async fetchChartData(parameters, signal) {
+            const response = await fetch(this.options.url + '?' + parameters, {signal, headers: {Accept: 'application/json'}});
+            if (!response.ok) throw new Error('Chart request failed');
+            return response.json();
+        }
+        updatePanel(panel, identifier, chartData, historySeconds) {
+            const points = chartData[identifier] || [];
+            if (identifier === 'histogram') {
+                panel.chart.data.datasets.forEach(dataset => { dataset.data = chartData.histogram?.[dataset.label] || []; });
+                panel.element.dataset.empty = String(!panel.chart.data.datasets.some(dataset => dataset.data.length));
+                panel.value.textContent = '';
+            } else {
+                if (this.options.compact) {
+                    const series = prepareOverlaySeries(points, historySeconds);
+                    panel.chart.$historyClock = series.historyClock;
+                    panel.chart.options.scales.x.max = historySeconds;
+                    panel.chart.data.datasets[0].data = series.points;
+                } else {
+                    panel.chart.data.labels = points.map(point => point.x);
+                    panel.chart.data.datasets[0].data = points;
+                }
+                const reading = points.at(-1)?.y;
+                panel.value.textContent = Number.isFinite(reading) ? new Intl.NumberFormat(undefined, this.options.compact ? {maximumSignificantDigits: 4, useGrouping: false} : {maximumFractionDigits: 1}).format(reading) : this.options.compact ? '---' : '--';
+                panel.element.dataset.empty = String(!points.some(point => Number.isFinite(point.y)));
+            }
+            panel.chart.update('none');
+        }
+        renderChartData(data, historySeconds) {
+            this.reconcile(data.chart_definitions || this.options.definitions);
+            this.panels.forEach((panel, identifier) => this.updatePanel(panel, identifier, data.chart_data, historySeconds));
+        }
         async refresh() {
             clearTimeout(this.timer); this.controller?.abort();
             if (document.hidden || this.dismissed || !this.panels.size) return;
             const generation = ++this.generation; this.controller = new AbortController();
             this.status.textContent = this.options.compact ? '' : 'Updating'; this.root.setAttribute('aria-busy', 'true');
-            const parameters = new URLSearchParams({camera_id: this.options.cameraId, limit_s: this.history?.value || this.options.historySeconds || 900, timestamp: this.options.timestamp || 0, series: this.options.ids.filter(identifier => identifier !== 'histogram').join(','), histogram: this.options.ids.includes('histogram') ? '1' : '0'});
-            if (this.options.compact) parameters.set('image_chart', '1');
+            const parameters = this.requestParameters();
             try {
-                const response = await fetch(this.options.url + '?' + parameters, {signal: this.controller.signal, headers: {Accept: 'application/json'}});
-                if (!response.ok) throw new Error('Chart request failed');
-                const data = await response.json(); if (generation !== this.generation) return;
-                this.reconcile(data.chart_definitions || this.options.definitions);
-                this.panels.forEach((panel, identifier) => {
-                    const points = data.chart_data[identifier] || [];
-                    if (identifier === 'histogram') {
-                        panel.chart.data.datasets.forEach(dataset => { dataset.data = data.chart_data.histogram?.[dataset.label] || []; });
-                        panel.element.dataset.empty = String(!panel.chart.data.datasets.some(dataset => dataset.data.length)); panel.value.textContent = '';
-                    } else {
-                        if (this.options.compact) {
-                            const history = Number(parameters.get('limit_s'));
-                            const latest = points.at(-1);
-                            const clock = value => value.split(':').map(Number).reduce((seconds, part) => seconds * 60 + part, 0);
-                            const endClock = latest ? clock(latest.x) : 0;
-                            panel.chart.$historyClock = endClock * 1000;
-                            panel.chart.options.scales.x.max = history;
-                            panel.chart.data.datasets[0].data = points.map(point => ({
-                                x: history - (latest.timestamp - point.timestamp),
-                                y: point.y,
-                            }));
-                        } else {
-                            panel.chart.data.labels = points.map(point => point.x);
-                            panel.chart.data.datasets[0].data = points;
-                        }
-                        const reading = points.at(-1)?.y;
-                        panel.value.textContent = Number.isFinite(reading) ? new Intl.NumberFormat(undefined, this.options.compact ? {maximumSignificantDigits: 4, useGrouping: false} : {maximumFractionDigits: 1}).format(reading) : this.options.compact ? '---' : '--';
-                        panel.element.dataset.empty = String(!points.some(point => Number.isFinite(point.y)));
-                    }
-                    panel.chart.update('none');
-                });
+                const data = await this.fetchChartData(parameters, this.controller.signal);
+                if (generation !== this.generation) return;
+                this.renderChartData(data, Number(parameters.get('limit_s')));
                 this.status.textContent = data.message || (this.options.compact ? '' : 'Updated ' + new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})); this.root.dataset.state = 'ready';
             } catch (error) {
                 if (error.name !== 'AbortError') { this.status.textContent = 'Charts unavailable'; this.root.dataset.state = 'error'; }

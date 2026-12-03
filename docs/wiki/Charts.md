@@ -115,6 +115,19 @@ logged without stopping capture. Render failures log one traceback per consecuti
 failure sequence while capture keeps retrying; a successful render allows the next
 failure to be logged again. Web-only installations do not need Matplotlib.
 
+## Code Flow
+
+The shared model in [charts.py](../../indi_allsky/charts.py) defines and validates
+chart configuration. [ChartView](../../indi_allsky/flask/views.py) supplies those
+definitions and selections to the chart page; `JsonChartView` retrieves history
+and prepares the response using the shared model.
+[allsky-charts.js](../../indi_allsky/flask/static/js/allsky-charts.js) requests
+that data, prepares overlay time-series points, and updates Chart.js panels.
+[chart-editor.js](../../indi_allsky/flask/static/js/chart-editor.js) handles
+editing and submits settings to `AjaxChartConfigView`; it does not fetch chart
+history or render the charts. Saved-image charts use the capture adapter and
+renderer in the shared model.
+
 ## Future Sources
 
 [The shared model](../../indi_allsky/charts.py) defines stable chart IDs, numeric
