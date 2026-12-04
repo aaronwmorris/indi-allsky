@@ -246,21 +246,34 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
 
     try:
         settings = chart_configuration(config)
+        history_start = i_ref.exp_date - timedelta(seconds=settings['SAVED_IMAGE_HISTORY_SECONDS'])
         readings = list(image_model.query.with_entities(
-            image_model.createDate, image_model.sqm.label('jsqm'),
-            func.avg(image_model.stars).over(order_by=image_model.createDate, rows=(-5, 0)).label('stars_rolling'),
-            image_model.stars, image_model.temp, image_model.gain,
-            image_model.exposure, image_model.detections, image_model.data,
+            image_model.createDate,
+            image_model.sqm.label('jsqm'),
+            func.avg(image_model.stars).over(
+                order_by=image_model.createDate, rows=(-5, 0),
+            ).label('stars_rolling'),
+            image_model.stars,
+            image_model.temp,
+            image_model.gain,
+            image_model.exposure,
+            image_model.detections,
+            image_model.data,
         ).filter(
             image_model.camera_id == i_ref.camera_id,
-            image_model.createDate > i_ref.exp_date - timedelta(seconds=settings['SAVED_IMAGE_HISTORY_SECONDS']),
+            image_model.createDate > history_start,
             image_model.createDate < i_ref.exp_date,
         ).order_by(image_model.createDate.asc()))
-        stars = [reading.stars for reading in readings[-5:] if reading.stars is not None] + [len(i_ref.stars)]
+        recent_stars = [reading.stars for reading in readings[-5:] if reading.stars is not None]
+        recent_stars.append(len(i_ref.stars))
         readings.append(SimpleNamespace(
-            createDate=i_ref.exp_date, jsqm=i_ref.sqm_value, stars_rolling=sum(stars) / len(stars),
-            temp=sensors_temp[constants.SENSOR_TEMP_CCD_TEMP], gain=i_ref.gain,
-            exposure=i_ref.exposure, detections=len(i_ref.lines),
+            createDate=i_ref.exp_date,
+            jsqm=i_ref.sqm_value,
+            stars_rolling=sum(recent_stars) / len(recent_stars),
+            temp=sensors_temp[constants.SENSOR_TEMP_CCD_TEMP],
+            gain=i_ref.gain,
+            exposure=i_ref.exposure,
+            detections=len(i_ref.lines),
             data=capture_chart_metadata(config, i_ref, image_processor.camera_sqm_raw_mag, sensors_temp, sensors_user),
         ))
         image = render_saved_charts(image_processor.image, config, readings, camera_data, label_bounds=label_bounds)
@@ -286,8 +299,10 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
     from matplotlib.ticker import LinearLocator
 
     settings = chart_configuration(config)
-    definitions = [definition for definition in chart_definitions(config, camera_data, is_local=True)
-                   if definition['id'] in settings['SAVED_IMAGE_IDS']]
+    definitions = [
+        definition for definition in chart_definitions(config, camera_data, is_local=True)
+        if definition['id'] in settings['SAVED_IMAGE_IDS']
+    ]
     readings = list(readings)
     data = build_chart_data(readings, definitions, config.get('TEMP_DISPLAY'))
     history = settings['SAVED_IMAGE_HISTORY_SECONDS']
@@ -303,46 +318,60 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
     remaining = iter(definitions)
     definition = next(remaining, None)
     columns = 2 if not single_chart and width * 2 <= image_width - 32 else 1
-    labels = sorted((bounds for bounds in label_bounds
-                     if bounds[0] < 16 + columns * width and bounds[2] > 16), key=lambda bounds: bounds[1])
+    chart_right = 16 + columns * width
+    labels = sorted(
+        (bounds for bounds in label_bounds if bounds[0] < chart_right and bounds[2] > 16),
+        key=lambda bounds: bounds[1],
+    )
     top = max(16, settings['OVERLAY_TOP'])
     for bounds in labels:
         if bounds[1] < max(top, image_height // 2):
             top = max(top, bounds[3] + 8)
-    bottom = min([image_height - 16] + [bounds[1] - 8 for bounds in labels if bounds[1] >= top])
+    label_top_limits = [bounds[1] - 8 for bounds in labels if bounds[1] >= top]
+    bottom = min([image_height - 16] + label_top_limits)
     if width >= 160:
         for row in range(2 if columns == 2 else 4):
             if top + height > bottom:
                 break
-            for left in range(16, 16 + columns * width, width):
+            for left in range(16, chart_right, width):
                 if definition is None:
                     break
-                figure = Figure(figsize=(width / 100, height / 100), dpi=100,
-                                facecolor=(12 / 255, 18 / 255, 20 / 255, settings['OVERLAY_OPACITY'] / 100))
+                background = (12 / 255, 18 / 255, 20 / 255, settings['OVERLAY_OPACITY'] / 100)
+                figure = Figure(figsize=(width / 100, height / 100), dpi=100, facecolor=background)
                 canvas = FigureCanvasAgg(figure)
                 try:
                     points = data[definition['id']]
                     values = [point['y'] if point['y'] is not None else numpy.nan for point in points]
                     latest = points[-1]['y'] if points else None
-                    value_text = figure.text(.96, .95, format(latest, '.4g') if latest is not None else '---',
-                                             color='#f4f7f6', fontsize=16, ha='right', va='top')
-                    title_text = figure.text(.04, .95, '', color='#f4f7f6', fontsize=14,
-                                             fontweight='bold', va='top', parse_math=False, linespacing=1.1)
+                    latest_text = format(latest, '.4g') if latest is not None else '---'
+                    value_text = figure.text(
+                        .96, .95, latest_text, color='#f4f7f6', fontsize=16, ha='right', va='top',
+                    )
+                    title_text = figure.text(
+                        .04, .95, '', color='#f4f7f6', fontsize=14,
+                        fontweight='bold', va='top', parse_math=False, linespacing=1.1,
+                    )
                     renderer = canvas.get_renderer()
                     title_right = value_text.get_window_extent(renderer).x0 - 12
                     for caption_width in range(max(1, int(width / 8)), 0, -1):
                         lines = textwrap.wrap(definition['label'], width=caption_width)
                         caption = '\n'.join(lines[:2])
                         if len(lines) > 2:
-                            caption = lines[0] + '\n' + textwrap.shorten(' '.join(lines[1:]),
-                                                                        width=max(3, caption_width), placeholder='...')
+                            remainder = textwrap.shorten(
+                                ' '.join(lines[1:]), width=max(3, caption_width), placeholder='...',
+                            )
+                            caption = lines[0] + '\n' + remainder
                         title_text.set_text(caption)
                         if title_text.get_window_extent(renderer).x1 <= title_right:
                             break
                     plot_left = max(.17, 66 / width)
                     axes = figure.add_axes((plot_left, .17, .96 - plot_left, .55), facecolor='none')
                     if definition['id'] == 'detection':
-                        interval = min((second - first for first, second in zip(positions, positions[1:]) if second > first), default=1)
+                        intervals = (
+                            second - first for first, second in zip(positions, positions[1:])
+                            if second > first
+                        )
+                        interval = min(intervals, default=1)
                         axes.bar(positions, values, color='#38bdf8', width=interval * .8)
                     else:
                         axes.plot(positions, values, color='#38bdf8', linewidth=1.8,
@@ -374,7 +403,10 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
                     tick_count = max(2, int(width * (.96 - plot_left) // 72))
                     ticks = numpy.linspace(0, history, tick_count).tolist()
                     axes.set_xticks(ticks)
-                    axes.set_xticklabels([(start + timedelta(seconds=offset)).strftime('%H:%M') for offset in ticks], rotation=0, ha='center')
+                    tick_labels = [
+                        (start + timedelta(seconds=offset)).strftime('%H:%M') for offset in ticks
+                    ]
+                    axes.set_xticklabels(tick_labels, rotation=0, ha='center')
                     if len(ticks) > 1:
                         axes.get_xticklabels()[0].set_horizontalalignment('left')
                         axes.get_xticklabels()[-1].set_horizontalalignment('right')
@@ -398,7 +430,9 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
                     rgba = numpy.asarray(canvas.buffer_rgba())
                     alpha = rgba[:, :, 3:4].astype(numpy.float32) / 255
                     region = image[top:top + height, left:left + width]
-                    region[:] = numpy.rint(rgba[:, :, :3][:, :, ::-1] * alpha + region * (1 - alpha)).astype(numpy.uint8)
+                    chart_pixels = rgba[:, :, :3][:, :, ::-1]
+                    blended = chart_pixels * alpha + region * (1 - alpha)
+                    region[:] = numpy.rint(blended).astype(numpy.uint8)
                 finally:
                     figure.clear()
                 definition = next(remaining, None)

@@ -1851,7 +1851,9 @@ class JsonChartView(JsonView):
             .add_columns(
                 IndiAllSkyDbImageTable.createDate,
                 IndiAllSkyDbImageTable.sqm.label('jsqm'),
-                func.avg(IndiAllSkyDbImageTable.stars).over(order_by=IndiAllSkyDbImageTable.createDate, rows=(-5, 0)).label('stars_rolling'),
+                func.avg(IndiAllSkyDbImageTable.stars).over(
+                    order_by=IndiAllSkyDbImageTable.createDate, rows=(-5, 0),
+                ).label('stars_rolling'),
                 IndiAllSkyDbImageTable.temp,
                 IndiAllSkyDbImageTable.gain,
                 IndiAllSkyDbImageTable.exposure,
@@ -1875,8 +1877,10 @@ class JsonChartView(JsonView):
         definitions = chart_definitions(self.indi_allsky_config, self.camera.data, is_local=self.camera.local)
         selected = request.args.get('series')
         selected_ids = set(selected.split(',')) if selected is not None else None
-        chart_data = build_chart_data(chart_query, definitions, self.indi_allsky_config.get('TEMP_DISPLAY'), selected_ids,
-                          include_timestamp=request.args.get('image_chart') == '1')
+        chart_data = build_chart_data(
+            chart_query, definitions, self.indi_allsky_config.get('TEMP_DISPLAY'), selected_ids,
+            include_timestamp=request.args.get('image_chart') == '1',
+        )
         if selected is None:
             chart_data['jsqm_d'] = []
         chart_data['histogram'] = {'red': [], 'green': [], 'blue': [], 'gray': []}
