@@ -58,18 +58,26 @@ def custom_charts(config, camera_data=None):
     settings = config.get('CHARTS', {})
     metadata = camera_data or {}
     definitions = metadata.get('chart_definitions', settings.get('CUSTOM'))
-    if 'chart_definitions' not in metadata and any('custom_chart_{0}_key'.format(index) in metadata for index in range(1, 10)):
+    if 'chart_definitions' not in metadata and any(
+        'custom_chart_{0}_key'.format(index) in metadata for index in range(1, 10)
+    ):
         definitions = None
     if definitions is not None:
         return validate_custom_charts(definitions)
-    return [
-        {'id': 'custom_{0}'.format(index),
-         'source': metadata.get('custom_chart_{0}_key'.format(index),
-                                settings.get('CUSTOM_SLOT_{0}'.format(index), 'sensor_user_{0}'.format(index + 9))),
-         'label': '',
-         'min': metadata.get('custom_chart_{0}_min'.format(index), settings.get('CUSTOM_SLOT_{0}_MIN'.format(index), 0.0))}
-        for index in range(1, 10)
-    ]
+
+    definitions = []
+    for index in range(1, 10):
+        source_key = 'custom_chart_{0}_key'.format(index)
+        default_source = settings.get('CUSTOM_SLOT_{0}'.format(index), 'sensor_user_{0}'.format(index + 9))
+        minimum_key = 'custom_chart_{0}_min'.format(index)
+        default_minimum = settings.get('CUSTOM_SLOT_{0}_MIN'.format(index), 0.0)
+        definitions.append({
+            'id': 'custom_{0}'.format(index),
+            'source': metadata.get(source_key, default_source),
+            'label': '',
+            'min': metadata.get(minimum_key, default_minimum),
+        })
+    return definitions
 
 
 def migrate_chart_configuration(config):
@@ -180,14 +188,20 @@ def chart_configuration(config, camera_data=None, is_local=True):
         identifiers = {definition['id']: definition['id'] for definition in BUILTIN_CHARTS}
         identifiers['histogram'] = 'histogram'
         for definition in local_definitions:
-            match = next((remote for remote in settings['CUSTOM'] if remote['source'] == definition['source']), None)
+            match = next(
+                (remote for remote in settings['CUSTOM'] if remote['source'] == definition['source']),
+                None,
+            )
             if definition['id'] in remote_ids:
                 identifiers[definition['id']] = definition['id']
             elif match:
                 identifiers[definition['id']] = match['id']
         for key in ('VISIBLE_IDS', 'OVERLAY_IDS', 'SAVED_IMAGE_IDS'):
             if settings.get(key) is not None:
-                settings[key] = list(dict.fromkeys(identifiers[identifier] for identifier in settings[key] if identifier in identifiers))
+                mapped_ids = (
+                    identifiers[identifier] for identifier in settings[key] if identifier in identifiers
+                )
+                settings[key] = list(dict.fromkeys(mapped_ids))
         settings['AXIS_LIMITS'] = {
             identifiers[identifier]: bounds
             for identifier, bounds in settings.get('AXIS_LIMITS', {}).items()
@@ -236,7 +250,8 @@ def capture_chart_metadata(config, i_ref, camera_sqm_raw_mag, sensors_temp, sens
     return metadata
 
 
-def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_temp, sensors_user, image_model, label_bounds=()):
+def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_temp, sensors_user,
+                          image_model, label_bounds=()):
     if not config.get('CHARTS', {}).get('SAVED_IMAGE_IDS') or config.get('FOCUS_MODE', False):
         return image_processor.image
     from datetime import timedelta
@@ -274,9 +289,13 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
             gain=i_ref.gain,
             exposure=i_ref.exposure,
             detections=len(i_ref.lines),
-            data=capture_chart_metadata(config, i_ref, image_processor.camera_sqm_raw_mag, sensors_temp, sensors_user),
+            data=capture_chart_metadata(
+                config, i_ref, image_processor.camera_sqm_raw_mag, sensors_temp, sensors_user,
+            ),
         ))
-        image = render_saved_charts(image_processor.image, config, readings, camera_data, label_bounds=label_bounds)
+        image = render_saved_charts(
+            image_processor.image, config, readings, camera_data, label_bounds=label_bounds,
+        )
         image_processor._chart_render_error_logged = False
         return image
     except Exception:
@@ -285,6 +304,26 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
                              '(further errors suppressed until rendering recovers)')
             image_processor._chart_render_error_logged = True
         return image_processor.image
+
+
+def _saved_chart_layout(image_shape, settings, chart_count, label_bounds):
+    """Calculate the chart grid and its vertical space around image labels."""
+    image_height, image_width = image_shape[:2]
+    width = min(int(settings['OVERLAY_WIDTH'] * 2.25), image_width - 32)
+    height = 336
+    columns = 2 if chart_count != 1 and width * 2 <= image_width - 32 else 1
+    chart_right = 16 + columns * width
+    labels = sorted(
+        (bounds for bounds in label_bounds if bounds[0] < chart_right and bounds[2] > 16),
+        key=lambda bounds: bounds[1],
+    )
+    top = max(16, settings['OVERLAY_TOP'])
+    for bounds in labels:
+        if bounds[1] < max(top, image_height // 2):
+            top = max(top, bounds[3] + 8)
+    label_top_limits = [bounds[1] - 8 for bounds in labels if bounds[1] >= top]
+    bottom = min([image_height - 16] + label_top_limits)
+    return width, height, columns, top, bottom
 
 
 def render_saved_charts(image, config, readings, camera_data=None, label_bounds=()):
@@ -311,24 +350,12 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
     positions = [(reading.createDate - start).total_seconds() for reading in readings]
     if image.ndim == 2:
         image = numpy.repeat(image[:, :, None], 3, axis=2)
-    image_height, image_width = image.shape[:2]
-    single_chart = len(definitions) == 1
-    width = min(int(settings['OVERLAY_WIDTH'] * 2.25), image_width - 32)
-    height = 336
+    width, height, columns, top, bottom = _saved_chart_layout(
+        image.shape, settings, len(definitions), label_bounds,
+    )
     remaining = iter(definitions)
     definition = next(remaining, None)
-    columns = 2 if not single_chart and width * 2 <= image_width - 32 else 1
     chart_right = 16 + columns * width
-    labels = sorted(
-        (bounds for bounds in label_bounds if bounds[0] < chart_right and bounds[2] > 16),
-        key=lambda bounds: bounds[1],
-    )
-    top = max(16, settings['OVERLAY_TOP'])
-    for bounds in labels:
-        if bounds[1] < max(top, image_height // 2):
-            top = max(top, bounds[3] + 8)
-    label_top_limits = [bounds[1] - 8 for bounds in labels if bounds[1] >= top]
-    bottom = min([image_height - 16] + label_top_limits)
     if width >= 160:
         for row in range(2 if columns == 2 else 4):
             if top + height > bottom:
