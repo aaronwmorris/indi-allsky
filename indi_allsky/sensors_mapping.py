@@ -90,6 +90,7 @@ def resolve_type_unit_map(config: Dict[str, Any] = None) -> Dict[str, str]:
         constants.SENSOR_ATMOSPHERIC_PRESSURE: PRESSURE_DISPLAY_UNIT_MAP.get(pressure_display, "hPa"),
         constants.SENSOR_WIND_SPEED: WINDSPEED_DISPLAY_UNIT_MAP.get(windspeed_display, "m/s"),
         constants.SENSOR_PRECIPITATION: "in" if temp_display == "f" else "mm",
+        constants.SENSOR_PRECIPITATION_RATE: "mm/h",
         constants.SENSOR_LIGHT_LUX: "lx",
         constants.SENSOR_FAN_SPEED: "rpm",
         constants.SENSOR_PERCENTAGE: "%",
@@ -155,6 +156,9 @@ def build_slot_label_map(config: Dict[str, Any]) -> Dict[int, Dict[str, Any]]:
                 }
                 if classname == 'blinka_rain_sensor_wh_sp_rg':
                     slot_map[slot_idx]["include_zero"] = True
+                    if stype == constants.SENSOR_PRECIPITATION:
+                        # The gauge always reports millimeters, even when temperature is in Fahrenheit.
+                        slot_map[slot_idx]["unit"] = "mm"
         except Exception as e:
             logger.error("Error building slot label for sensor %s (%s): %s", letter, classname, e)
 

@@ -249,21 +249,40 @@ def test_failed_gpio_initialization_is_explicit_error(gauge_factory, monkeypatch
         create()
 
 
-def test_named_sensor_units_and_zero_values():
-    config = {'TEMP_SENSOR': {
+@pytest.mark.parametrize('temp_display', ['c', 'f', 'k'])
+@pytest.mark.parametrize('rain_rate,rain_24h', [(0.0, 0.0), (1.2, 4.5)])
+def test_named_sensor_units_and_values(temp_display, rain_rate, rain_24h):
+    config = {'TEMP_DISPLAY': temp_display, 'TEMP_SENSOR': {
         'A_CLASSNAME': 'blinka_rain_sensor_wh_sp_rg',
         'A_USER_VAR_SLOT': 'sensor_user_20',
         'A_LABEL': 'Gauge',
     }}
-    payload = sensors_mapping.format_named_sensors([0.0] * 60, [0.0] * 60, config)
+    values = [0.0] * 60
+    values[20:22] = [rain_rate, rain_24h]
+    payload = sensors_mapping.format_named_sensors([0.0] * 60, values, config)
     assert payload['sensor_a_rain_rate'] == {
-        'name': 'Gauge (Rain Rate)', 'value': 0.0, 'unit': 'mm/h',
+        'name': 'Gauge (Rain Rate)', 'value': rain_rate, 'unit': 'mm/h',
         'device_class': 'precipitation_intensity', 'slot': 20,
     }
     assert payload['sensor_a_rain_24h'] == {
-        'name': 'Gauge (Rain 24h)', 'value': 0.0, 'unit': 'mm',
+        'name': 'Gauge (Rain 24h)', 'value': rain_24h, 'unit': 'mm',
         'device_class': 'precipitation', 'slot': 21,
     }
+
+
+def test_fahrenheit_weather_sensor_retains_inches_alongside_metric_rain_gauge():
+    config = {'TEMP_DISPLAY': 'f', 'TEMP_SENSOR': {
+        'A_CLASSNAME': 'blinka_rain_sensor_wh_sp_rg',
+        'A_USER_VAR_SLOT': 'sensor_user_20',
+        'B_CLASSNAME': 'temp_api_ambientweather',
+        'B_USER_VAR_SLOT': 'sensor_user_30',
+    }}
+    values = [0.0] * 60
+    values[21] = 4.5
+    values[36] = 0.25
+    payload = sensors_mapping.format_named_sensors([0.0] * 60, values, config)
+    assert payload['sensor_a_rain_24h']['unit'] == 'mm'
+    assert payload['sensor_b_1_hour_rain']['unit'] == 'in'
 
 
 def test_worker_populates_both_slots_and_aliases_without_changing_fc37(gauge_factory):
