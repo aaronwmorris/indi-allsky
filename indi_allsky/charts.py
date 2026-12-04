@@ -143,7 +143,11 @@ def validate_chart_configuration(settings):
                 if not math.isfinite(value):
                     raise ValueError('Chart axis limits must be finite numbers or automatic')
             normalized[key] = value
-        if normalized['min'] is not None and normalized['max'] is not None and normalized['min'] >= normalized['max']:
+        if (
+            normalized['min'] is not None
+            and normalized['max'] is not None
+            and normalized['min'] >= normalized['max']
+        ):
             raise ValueError('Chart axis minimum must be below its maximum')
         if any(value is not None for value in normalized.values()):
             result['AXIS_LIMITS'][identifier] = normalized
@@ -155,7 +159,10 @@ def validate_chart_configuration(settings):
         selected = settings.get(key, default)
         if selected is None and key == 'VISIBLE_IDS':
             selected = default
-        if not isinstance(selected, list) or any(not isinstance(identifier, str) or identifier not in available for identifier in selected):
+        if not isinstance(selected, list) or any(
+            not isinstance(identifier, str) or identifier not in available
+            for identifier in selected
+        ):
             raise ValueError('Invalid chart selection')
         if len(selected) != len(set(selected)):
             raise ValueError('Select each chart only once')
@@ -173,7 +180,10 @@ def validate_chart_configuration(settings):
         value = settings.get(key, default)
         if key == 'SAVED_IMAGE_HISTORY_SECONDS' and value is None:
             value = default
-        if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+        if (
+            isinstance(value, bool) or not isinstance(value, int)
+            or not minimum <= value <= maximum
+        ):
             raise ValueError('Invalid {0}'.format(key.lower().replace('_', ' ')))
         result[key] = value
     return result
@@ -211,8 +221,10 @@ def chart_configuration(config, camera_data=None, is_local=True):
 
 
 def build_chart_data(readings, definitions, temperature_display='c', selected_ids=None, include_timestamp=False):
-    definitions = [definition for definition in definitions
-                   if selected_ids is None or definition['id'] in selected_ids]
+    definitions = [
+        definition for definition in definitions
+        if selected_ids is None or definition['id'] in selected_ids
+    ]
     result = {definition['id']: [] for definition in definitions}
     for reading in readings:
         timestamp = reading.createDate.strftime('%H:%M:%S')
@@ -223,9 +235,14 @@ def build_chart_data(readings, definitions, temperature_display='c', selected_id
             elif temperature_display == 'k':
                 temperature += 273.15
         stars = chart_value(reading.stars_rolling)
-        values = {'jsqm': reading.jsqm, 'stars': int(stars) if stars is not None else None,
-                  'temp': temperature, 'exp': reading.exposure, 'gain': reading.gain,
-                  'detection': int(reading.detections > 0) if reading.detections is not None else None}
+        values = {
+            'jsqm': reading.jsqm,
+            'stars': int(stars) if stars is not None else None,
+            'temp': temperature,
+            'exp': reading.exposure,
+            'gain': reading.gain,
+            'detection': int(reading.detections > 0) if reading.detections is not None else None,
+        }
         metadata = reading.data or {}
         for definition in definitions:
             source = definition['source']
@@ -326,16 +343,58 @@ def _saved_chart_layout(image_shape, settings, chart_count, label_bounds):
     return width, height, columns, top, bottom
 
 
+def _fit_saved_chart_title(title_text, value_text, label, renderer, width):
+    """Fit up to two title lines beside the latest value."""
+    import textwrap
+
+    title_right = value_text.get_window_extent(renderer).x0 - 12
+    for caption_width in range(max(1, int(width / 8)), 0, -1):
+        lines = textwrap.wrap(label, width=caption_width)
+        caption = '\n'.join(lines[:2])
+        if len(lines) > 2:
+            remainder = textwrap.shorten(
+                ' '.join(lines[1:]), width=max(3, caption_width), placeholder='...',
+            )
+            caption = lines[0] + '\n' + remainder
+        title_text.set_text(caption)
+        if title_text.get_window_extent(renderer).x1 <= title_right:
+            break
+
+
+def _format_saved_chart_y_axis(axes, chart_id, bounds):
+    """Apply the chart's vertical scale, limits, and tick styling."""
+    from matplotlib.ticker import LinearLocator
+
+    axes.yaxis.set_major_locator(LinearLocator(numticks=5))
+    axes.ticklabel_format(axis='y', style='sci', scilimits=(-3, 4), useOffset=False)
+    axes.yaxis.get_offset_text().set_fontsize(11)
+    axes.yaxis.get_offset_text().set_color('#b9c4c4')
+    axes.yaxis.get_offset_text().set_horizontalalignment('right')
+    axes.yaxis.get_offset_text().set_x(1)
+    lower, upper = axes.get_ylim()
+    if chart_id == 'detection':
+        lower = 0
+        upper = max(upper, 1.05)
+    if bounds.get('min') is not None:
+        lower = bounds['min']
+        if bounds.get('max') is None and upper <= lower:
+            upper = lower + max(abs(lower) * .05, 1)
+    if bounds.get('max') is not None:
+        upper = bounds['max']
+        if bounds.get('min') is None and lower >= upper:
+            lower = upper - max(abs(upper) * .05, 1)
+    axes.set_ylim(lower, upper)
+    axes.tick_params(colors='#b9c4c4', labelsize=11, length=3, width=.6, pad=3)
+
+
 def render_saved_charts(image, config, readings, camera_data=None, label_bounds=()):
     if not config.get('CHARTS', {}).get('SAVED_IMAGE_IDS'):
         return image
 
-    import textwrap
     import numpy
     from datetime import datetime, timedelta
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.figure import Figure
-    from matplotlib.ticker import LinearLocator
 
     settings = chart_configuration(config)
     definitions = [
@@ -379,18 +438,7 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
                         fontweight='bold', va='top', parse_math=False, linespacing=1.1,
                     )
                     renderer = canvas.get_renderer()
-                    title_right = value_text.get_window_extent(renderer).x0 - 12
-                    for caption_width in range(max(1, int(width / 8)), 0, -1):
-                        lines = textwrap.wrap(definition['label'], width=caption_width)
-                        caption = '\n'.join(lines[:2])
-                        if len(lines) > 2:
-                            remainder = textwrap.shorten(
-                                ' '.join(lines[1:]), width=max(3, caption_width), placeholder='...',
-                            )
-                            caption = lines[0] + '\n' + remainder
-                        title_text.set_text(caption)
-                        if title_text.get_window_extent(renderer).x1 <= title_right:
-                            break
+                    _fit_saved_chart_title(title_text, value_text, definition['label'], renderer, width)
                     plot_left = max(.17, 66 / width)
                     axes = figure.add_axes((plot_left, .17, .96 - plot_left, .55), facecolor='none')
                     if definition['id'] == 'detection':
@@ -403,27 +451,8 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
                     else:
                         axes.plot(positions, values, color='#38bdf8', linewidth=1.8,
                                   marker='o', markersize=2.7)
-                    axes.yaxis.set_major_locator(LinearLocator(numticks=5))
-                    axes.ticklabel_format(axis='y', style='sci', scilimits=(-3, 4), useOffset=False)
-                    axes.yaxis.get_offset_text().set_fontsize(11)
-                    axes.yaxis.get_offset_text().set_color('#b9c4c4')
-                    axes.yaxis.get_offset_text().set_horizontalalignment('right')
-                    axes.yaxis.get_offset_text().set_x(1)
-                    lower, upper = axes.get_ylim()
-                    if definition['id'] == 'detection':
-                        lower = 0
-                        upper = max(upper, 1.05)
                     bounds = settings['AXIS_LIMITS'].get(definition['id'], {})
-                    if bounds.get('min') is not None:
-                        lower = bounds['min']
-                        if bounds.get('max') is None and upper <= lower:
-                            upper = lower + max(abs(lower) * .05, 1)
-                    if bounds.get('max') is not None:
-                        upper = bounds['max']
-                        if bounds.get('min') is None and lower >= upper:
-                            lower = upper - max(abs(upper) * .05, 1)
-                    axes.set_ylim(lower, upper)
-                    axes.tick_params(colors='#b9c4c4', labelsize=11, length=3, width=.6, pad=3)
+                    _format_saved_chart_y_axis(axes, definition['id'], bounds)
                     axis_label_width = max(text.get_window_extent(renderer).width for text in axes.get_yticklabels())
                     plot_left = max(plot_left, (axis_label_width + 14) / width)
                     axes.set_xlim(0, history)
