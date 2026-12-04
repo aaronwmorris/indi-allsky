@@ -130,9 +130,11 @@ def _display_temperature_to_celsius(value: float, temp_display: str) -> float:
     return value
 
 
-def _normalize_cloudiness_calibration(clear_sky_temp, cloudy_sky_temp,
-                                     clear_ground_temp, cloudy_ground_temp, temp_unit='c',
-                                     coefficient=1.0):
+def _normalize_cloudiness_calibration(
+    clear_sky_temp, cloudy_sky_temp,
+    clear_ground_temp, cloudy_ground_temp,
+    temp_unit='c', coefficient=1.0,
+):
     """Return the validated clear delta and span in Celsius, or None."""
     try:
         coefficient = float(coefficient)
@@ -157,9 +159,11 @@ def _normalize_cloudiness_calibration(clear_sky_temp, cloudy_sky_temp,
     return clear_delta, span
 
 
-def validate_cloudiness_calibration(clear_sky_temp, cloudy_sky_temp,
-                                   clear_ground_temp, cloudy_ground_temp, temp_unit='c',
-                                   coefficient=1.0):
+def validate_cloudiness_calibration(
+    clear_sky_temp, cloudy_sky_temp,
+    clear_ground_temp, cloudy_ground_temp,
+    temp_unit='c', coefficient=1.0,
+):
     """Require a finite calibration separation greater than 2 C in any reference unit."""
     return _normalize_cloudiness_calibration(
         clear_sky_temp, cloudy_sky_temp, clear_ground_temp, cloudy_ground_temp,

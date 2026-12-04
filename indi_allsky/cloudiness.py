@@ -37,6 +37,7 @@ class CloudinessTracker:
             return None
 
         indices = sensors_mapping.resolve_cloudiness_sensor_indices(self.config)
+        # With no resolved channels, take an empty snapshot and clear smoothing history below.
         readings = self._fresh_temperatures(indices or ())
         if indices is None:
             raw_index = None
