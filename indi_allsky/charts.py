@@ -278,7 +278,6 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
     if not config.get('CHARTS', {}).get('SAVED_IMAGE_IDS'):
         return image
 
-    import logging
     import textwrap
     import numpy
     from datetime import datetime, timedelta
@@ -407,5 +406,5 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
             if definition is None:
                 break
     if definition is not None:
-        logging.getLogger('indi_allsky').warning('Not all saved-image charts fit; reduce chart width or top offset')
+        logger.warning('Not all saved-image charts fit; reduce chart width or top offset')
     return image
