@@ -53,6 +53,7 @@ def sensor_form_data(config):
 
 
 def _resolve_sensor_assignment(letter, defaults, settings, classname):
+    """Resolve the reading slot, selecting the simulator if the slot is invalid."""
     slot_key = settings.get(letter + '_USER_VAR_SLOT', defaults['USER_VAR_SLOT'])
     try:
         return sensor_slot_index(slot_key), classname
@@ -65,6 +66,7 @@ def _resolve_sensor_assignment(letter, defaults, settings, classname):
 
 
 def _initialize_sensor_driver(config, letter, defaults, settings, classname, night_av, astro_av):
+    """Initialize the requested driver, or use the simulator if it cannot be loaded."""
     from .devices import sensors
     from .devices.exceptions import DeviceControlException, SensorException
 
@@ -86,14 +88,19 @@ def _initialize_sensor_driver(config, letter, defaults, settings, classname, nig
 
 
 def initialize_sensors(config, night_av, astro_av):
+    """Resolve each configured slot and initialize its driver or simulator."""
     devices = []
     settings = config.get('TEMP_SENSOR', {})
     for letter, defaults in SENSOR_DEFAULTS.items():
         classname = settings.get(letter + '_CLASSNAME')
         if not classname and letter > 'F':
             continue
-        slot, classname = _resolve_sensor_assignment(letter, defaults, settings, classname)
-        sensor = _initialize_sensor_driver(config, letter, defaults, settings, classname, night_av, astro_av)
+
+        slot, resolved_classname = _resolve_sensor_assignment(letter, defaults, settings, classname)
+        sensor = _initialize_sensor_driver(
+            config, letter, defaults, settings, resolved_classname, night_av, astro_av,
+        )
+
         sensor.slot = slot
         devices.append(sensor)
     return devices
