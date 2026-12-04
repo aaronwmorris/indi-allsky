@@ -1112,6 +1112,7 @@ def WEB_STATUS_TEMPLATE_validator(form, field):
         'dew_heater_status' : '',
         'fan_status'        : '',
         'wind_dir'          : '',
+        'wind_speed'        : 0.0,
         'rain_status'       : '',
     }
 

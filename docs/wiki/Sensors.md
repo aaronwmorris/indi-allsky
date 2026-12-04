@@ -88,7 +88,7 @@ There are 60 (0-59) sensor slots for user data.
 
 Select **WH-SP-WS01 Cup Anemometer** in any sensor slot and set that slot's **Pin/Port 1** to the GPIO input connected to the anemometer pulse wire. The sensor counts switch closures continuously with 20 ms debounce and converts them using the WH-SP-WS01 rate of 2.4 km/h per pulse per second. The reported value follows the global Wind Speed Display setting.
 
-Use `{wind_speed:0.1f}` in an image-label template to show the current wind speed. The selected slot also records the numeric value in its normal user-sensor slot.
+Use `{wind_speed:0.1f}` in an image-label or web-status template to show the current wind speed. The selected slot also records the numeric value in its normal user-sensor slot.
 
 #### Wiring and units
 

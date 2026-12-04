@@ -802,6 +802,8 @@ class BaseView(View):
         for x in range(100, 110):
             data['sensor_user_{0:d}'.format(x)] = image_metadata.get('sensor_user_{0:d}'.format(x), 0.0)
 
+        data['wind_speed'] = data['sensor_user_{0:d}'.format(constants.SENSOR_USER_WIND_SPEED)]
+
 
         # Only populate if there is valid data
         if self.latest_image_entry:
