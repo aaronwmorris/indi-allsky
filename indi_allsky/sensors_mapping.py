@@ -259,7 +259,9 @@ def calculate_cloudiness_from_temperatures(config: Dict[str, Any], sky_temp, gro
     """
     Derive a 0-100 local cloudiness index from sky and ground temperatures.
 
-    Physical basis: under a clear sky the 8-14 micron atmospheric window lets
+    Physical basis
+    --------------
+    Under a clear sky the 8-14 micron atmospheric window lets
     a zenith-pointed IR sensor see through to the cold effective sky
     temperature, so its reading falls well below the ambient air temperature
     (low atmospheric emissivity - Staley & Jurica, 1972, J. Appl. Meteorol.,
@@ -282,22 +284,33 @@ def calculate_cloudiness_from_temperatures(config: Dict[str, Any], sky_temp, gro
         D_cloudy = T_ground_cloudy - T_sky_cloudy * coefficient
         D_live   = T_ground_live   - (T_sky_live * coefficient + offset)
 
+    Calibration and units
+    ---------------------
     The two references contain paired sky and ground readings from this
     installation under known clear and overcast conditions. When no ground
     sensor is selected, the paired ambient output of an MLX90614/90615 is used.
     Their unit is declared explicitly via CLOUDINESS_INDEX_TEMP_UNIT rather
-    than assumed to match TEMP_DISPLAY. The coefficient scales sky readings in
-    both references and live data in Celsius; ambient readings are unchanged.
+    than assumed to match TEMP_DISPLAY.
+
+    Coefficient
+    -----------
+    The coefficient scales sky readings in both references and live data in
+    Celsius; ambient readings are unchanged.
     It is an arbitrary empirical scaling parameter (default 1.0), not a model
     of IR attenuation: scaling Celsius values changes direction either side of
     0 C, whereas a cover's effect depends on radiance, transmission and the
     cover's own emission.
+
+    Offset
+    ------
     The offset is an index bias adjustment (default 0.0), not a sensor
     calibration correction. It is added in Celsius to the live sky reading only,
     so the calibration references stay as entered. A positive offset narrows
     the live ground-to-sky difference and biases the index towards cloudy; a
     negative offset biases it towards clear.
 
+    Invalid or unavailable data
+    ---------------------------
     Returns ``None`` when disabled or the readings or calibration are invalid.
     """
     temp_sensor_cfg = config.get('TEMP_SENSOR', {})
