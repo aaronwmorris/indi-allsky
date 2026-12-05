@@ -11,6 +11,8 @@ logger = logging.getLogger('indi_allsky')
 
 class WindSpeedSensorWhSpWs01(SensorBase):
 
+    KMH_PER_HZ = 2.4
+
     METADATA = {
         'name': 'WH-SP-WS01 Cup Anemometer',
         'description': 'WH-SP-WS01 cup anemometer (pulse output)',
@@ -76,8 +78,7 @@ class WindSpeedSensorWhSpWs01(SensorBase):
         if elapsed <= 0:
             wind_speed_mps = 0.0
         else:
-            # WH-SP-WS01 output is 2.4 km/h for each pulse per second.
-            wind_speed_mps = (pulse_count / elapsed) * (2.4 / 3.6)
+            wind_speed_mps = (pulse_count / elapsed) * (self.KMH_PER_HZ / 3.6)
 
         if self.config.get('WINDSPEED_DISPLAY') == 'mph':
             wind_speed = self.mps2miph(wind_speed_mps)
