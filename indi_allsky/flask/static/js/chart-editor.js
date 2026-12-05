@@ -15,16 +15,23 @@
             field.dispatchEvent(new Event('change', {bubbles: true}));
         }
         function selection(key, identifier, checked) {
-            if (checked && key !== 'VISIBLE_IDS' && !settings[key].includes(identifier) && settings[key].length >= options.imageMaximum) {
-                error.textContent = 'Only ' + options.imageMaximum + ' charts are allowed for ' + (key === 'OVERLAY_IDS' ? 'Browser' : 'Saved image') + '.';
-                error.dataset.selectionLimit = 'true'; error.style.display = 'block';
+            const selectedIds = settings[key];
+            if (
+                checked && key !== 'VISIBLE_IDS' &&
+                !selectedIds.includes(identifier) && selectedIds.length >= options.imageMaximum
+            ) {
+                const destination = key === 'OVERLAY_IDS' ? 'Browser' : 'Saved image';
+                error.textContent = 'Only ' + options.imageMaximum + ' charts are allowed for ' + destination + '.';
+                error.dataset.selectionLimit = 'true';
+                error.style.display = 'block';
                 error.scrollIntoView({block: 'nearest'});
                 return false;
             }
             if (error.dataset.selectionLimit) {
-                error.style.display = 'none'; delete error.dataset.selectionLimit;
+                error.style.display = 'none';
+                delete error.dataset.selectionLimit;
             }
-            settings[key] = settings[key].filter(value => value !== identifier);
+            settings[key] = selectedIds.filter(value => value !== identifier);
             if (checked) settings[key].push(identifier);
             syncConfigurationField();
             return true;
@@ -39,7 +46,9 @@
             const input = document.createElement('input');
             input.type = 'checkbox'; input.className = checkboxClasses;
             input.checked = settings[key].includes(identifier);
-            input.addEventListener('change', () => { if (!selection(key, identifier, input.checked)) input.checked = false; });
+            input.addEventListener('change', () => {
+                if (!selection(key, identifier, input.checked)) input.checked = false;
+            });
             return label(text, input, 'chart-check');
         }
         function button(title, icon, callback, disabled = false) {
@@ -66,9 +75,13 @@
                     if (input.validity.badInput) return;
                     const bounds = settings.AXIS_LIMITS[identifier] || {min: null, max: null};
                     bounds[key] = input.value === '' ? null : input.valueAsNumber;
-                    if (bounds.min === null && bounds.max === null) delete settings.AXIS_LIMITS[identifier];
-                    else settings.AXIS_LIMITS[identifier] = bounds;
-                    summary.dataset.custom = String(Boolean(settings.AXIS_LIMITS[identifier])); syncConfigurationField();
+                    if (bounds.min === null && bounds.max === null) {
+                        delete settings.AXIS_LIMITS[identifier];
+                    } else {
+                        settings.AXIS_LIMITS[identifier] = bounds;
+                    }
+                    summary.dataset.custom = String(Boolean(settings.AXIS_LIMITS[identifier]));
+                    syncConfigurationField();
                 });
                 inputs.append(label(key === 'min' ? 'Minimum' : 'Maximum', input));
             });
@@ -140,7 +153,10 @@
                 const row = document.createElement('div'); row.className = 'chart-editor-row'; row.dataset.chartId = definition.id;
                 const name = document.createElement('input');
                 name.type = 'text'; name.className = inputClasses; name.maxLength = 80; name.value = definition.label; name.placeholder = 'Sensor name';
-                name.addEventListener('input', () => { definition.label = name.value; syncConfigurationField(); });
+                name.addEventListener('input', () => {
+                    definition.label = name.value;
+                    syncConfigurationField();
+                });
                 const source = document.createElement('select'); source.className = selectClasses;
                 Object.entries(options.sources).forEach(([group, choices]) => {
                     const optgroup = document.createElement('optgroup'); optgroup.label = group;
@@ -150,12 +166,19 @@
                     source.append(optgroup);
                 });
                 source.value = definition.source;
-                source.addEventListener('change', () => { definition.source = source.value; syncConfigurationField(); });
+                source.addEventListener('change', () => {
+                    definition.source = source.value;
+                    syncConfigurationField();
+                });
                 const actions = document.createElement('div'); actions.className = 'chart-row-actions';
                 function move(direction) {
                     const destination = index + direction;
-                    [settings.CUSTOM[index], settings.CUSTOM[destination]] = [settings.CUSTOM[destination], settings.CUSTOM[index]];
-                    renderCustomCharts(); syncConfigurationField(); list.querySelector('[data-chart-id="' + definition.id + '"] input').focus();
+                    [settings.CUSTOM[index], settings.CUSTOM[destination]] = [
+                        settings.CUSTOM[destination], settings.CUSTOM[index],
+                    ];
+                    renderCustomCharts();
+                    syncConfigurationField();
+                    list.querySelector('[data-chart-id="' + definition.id + '"] input').focus();
                 }
                 actions.append(button('Move chart up', 'arrow-up-circle', () => move(-1), index === 0),
                     button('Move chart down', 'chevron-down', () => move(1), index === settings.CUSTOM.length - 1),
@@ -165,7 +188,8 @@
                         settings.OVERLAY_IDS = settings.OVERLAY_IDS.filter(value => value !== definition.id);
                         settings.SAVED_IMAGE_IDS = settings.SAVED_IMAGE_IDS.filter(value => value !== definition.id);
                         delete settings.AXIS_LIMITS[definition.id];
-                        renderCustomCharts(); syncConfigurationField();
+                        renderCustomCharts();
+                        syncConfigurationField();
                     }));
                 row.append(label('Name', name), label('Source', source, 'chart-source'), axisControl(definition.id, definition.label || definition.source),
                     check('History', 'VISIBLE_IDS', definition.id), check('Browser', 'OVERLAY_IDS', definition.id),
@@ -186,13 +210,20 @@
         }
         function addCustomChart() {
             if (settings.CUSTOM.length >= options.maximum) return;
-            const identifier = 'custom_' + Array.from(crypto.getRandomValues(new Uint32Array(4)), value => value.toString(16).padStart(8, '0')).join('_');
+            const randomValues = crypto.getRandomValues(new Uint32Array(4));
+            const identifier = 'custom_' + Array.from(
+                randomValues, value => value.toString(16).padStart(8, '0'),
+            ).join('_');
             settings.CUSTOM.push({id: identifier, source: 'sensor_user_10', label: '', min: null});
-            settings.VISIBLE_IDS.push(identifier); renderCustomCharts(); syncConfigurationField(); list.lastElementChild.querySelector('input').focus();
+            settings.VISIBLE_IDS.push(identifier);
+            renderCustomCharts();
+            syncConfigurationField();
+            list.lastElementChild.querySelector('input').focus();
         }
         function setupPreferences() {
             root.querySelectorAll('[data-chart-preference]').forEach(input => {
-                const key = input.dataset.chartPreference; input.value = settings[key];
+                const key = input.dataset.chartPreference;
+                input.value = settings[key];
                 if (input.tagName === 'SELECT' && input.value === '') {
                     const choice = new Option(settings[key] + ' seconds', settings[key], true, true); input.append(choice);
                 }
@@ -202,7 +233,11 @@
                     root.querySelector('[data-chart-opacity-value]').value = value;
                     input.title = value; input.setAttribute('aria-valuetext', value);
                 };
-                const change = () => { settings[key] = Number(input.value); displayValue(); syncConfigurationField(); };
+                const change = () => {
+                    settings[key] = Number(input.value);
+                    displayValue();
+                    syncConfigurationField();
+                };
                 input.addEventListener('change', change);
                 if (input.type === 'range') input.addEventListener('input', change);
                 displayValue();
@@ -211,7 +246,8 @@
         renderBuiltinCharts();
         root.querySelector('[data-chart-add]').addEventListener('click', addCustomChart);
         setupPreferences();
-        renderCustomCharts(); syncConfigurationField();
+        renderCustomCharts();
+        syncConfigurationField();
     }
     function init() { document.querySelectorAll('[data-chart-editor]').forEach(initEditor); }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
