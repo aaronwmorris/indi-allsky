@@ -15,6 +15,8 @@ indi-allsky is software used to manage a Linux-based All Sky Camera using the IN
 *Pictured: SpaceX Cargo Dragon (over Georgia) headed for splashdown off the coast of Florida*
 
 ## New Features
+* Home Assistant Integration
+    * Allow Home Assistant to work with your observatory data. [![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=indi_allsky) 
 * OIDC (OpenID Connect) Authentication (beta)
     * Support for external identity providers (Keycloak, Authentik, Google, GitHub, etc.) for Single Sign-On (SSO).
 * Auto-Gain Support
@@ -293,12 +295,12 @@ curl -fsSL https://apt.indi-allsky.org/key.gpg | \
   sudo gpg --dearmor -o /etc/apt/keyrings/indi-allsky.gpg
 sudo chmod a+r /etc/apt/keyrings/indi-allsky.gpg
 
-# 2. Add APT Repository (Stable Channel)
+# 2. Add APT Repository
 sudo tee /etc/apt/sources.list.d/indi-allsky.sources <<EOF
 Types: deb
 URIs: https://apt.indi-allsky.org
 Suites: $(lsb_release -cs)
-Components: stable
+Components: nightly
 Architectures: $(dpkg --print-architecture)
 Signed-By: /etc/apt/keyrings/indi-allsky.gpg
 EOF
@@ -310,7 +312,7 @@ sudo apt install -y indi-allsky
 
 *(An interactive terminal wizard will prompt for camera driver selection, admin credentials, and observatory coordinates).*
 
-Visit the [APT Repository Web Portal](https://apt.indi-allsky.org/) to view repository status or switch to the **Nightly** release channel.
+Visit the [APT Repository Web Portal](https://apt.indi-allsky.org/) to view repository status.
 
 ---
 

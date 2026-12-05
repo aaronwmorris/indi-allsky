@@ -569,7 +569,7 @@ class VirtualSkyView(TemplateView):
 
 
         ### Calculate time offset
-        context['time_offset'] = self.camera.utc_offset - datetime.now().astimezone().utcoffset().total_seconds()
+        context['time_offset'] = self.camera_time_offset
 
 
         return context
@@ -2226,12 +2226,21 @@ class JsonSensorPanelView(JsonView):
             last_update = None
             last_update_age_s = None
 
-        from ..sensors_mapping import format_named_sensors
-        named_sensors = format_named_sensors(sensor_temp, sensor_user, getattr(self, 'indi_allsky_config', {}))
+        from ..sensors_mapping import format_named_sensors, resolve_temp_unit
+        image_metadata = self.latest_image_entry.data if self.latest_image_entry and self.latest_image_entry.data else {}
+        effective_config = dict(getattr(self, 'indi_allsky_config', {}))
+        if 'temp_display' in image_metadata:
+            effective_config['TEMP_DISPLAY'] = image_metadata['temp_display']
+        if 'pressure_display' in image_metadata:
+            effective_config['PRESSURE_DISPLAY'] = image_metadata['pressure_display']
+        if 'windspeed_display' in image_metadata:
+            effective_config['WINDSPEED_DISPLAY'] = image_metadata['windspeed_display']
+        named_sensors = format_named_sensors(sensor_temp, sensor_user, effective_config)
 
         payload = {
             'last_update': last_update,
             'last_update_age_s': last_update_age_s,
+            'temp_unit': resolve_temp_unit(effective_config),
             'sensor_user': sensor_user,
             'sensor_temp': sensor_temp,
             'sensors': named_sensors,
@@ -2645,8 +2654,8 @@ class ConfigView(FormView):
             'HEALTHCHECK__DISK_USAGE'        : self.indi_allsky_config.get('HEALTHCHECK', {}).get('DISK_USAGE', 90.0),
             'HEALTHCHECK__SWAP_USAGE'        : self.indi_allsky_config.get('HEALTHCHECK', {}).get('SWAP_USAGE', 90.0),
             'LOCATION_NAME'                  : self.indi_allsky_config.get('LOCATION_NAME', ''),
-            'LOCATION_LATITUDE'              : '{0:+0.3f}'.format(self.indi_allsky_config.get('LOCATION_LATITUDE', 0.0)),
-            'LOCATION_LONGITUDE'             : '{0:+0.3f}'.format(self.indi_allsky_config.get('LOCATION_LONGITUDE', 0.0)),
+            'LOCATION_LATITUDE'              : '{0:0.3f}'.format(self.indi_allsky_config.get('LOCATION_LATITUDE', 0.0)),
+            'LOCATION_LONGITUDE'             : '{0:0.3f}'.format(self.indi_allsky_config.get('LOCATION_LONGITUDE', 0.0)),
             'LOCATION_ELEVATION'             : self.indi_allsky_config.get('LOCATION_ELEVATION', 0),
             'TIMELAPSE_ENABLE'               : self.indi_allsky_config.get('TIMELAPSE_ENABLE', True),
             'TIMELAPSE_SKIP_FRAMES'          : self.indi_allsky_config.get('TIMELAPSE_SKIP_FRAMES', 4),
@@ -2666,8 +2675,8 @@ class ConfigView(FormView):
             'CONTRAST_ENHANCE_16BIT'         : self.indi_allsky_config.get('CONTRAST_ENHANCE_16BIT', False),
             'CLAHE_CLIPLIMIT'                : self.indi_allsky_config.get('CLAHE_CLIPLIMIT', 3.0),
             'CLAHE_GRIDSIZE'                 : self.indi_allsky_config.get('CLAHE_GRIDSIZE', 8),
-            'NIGHT_SUN_ALT_DEG'              : '{0:+0.1f}'.format(self.indi_allsky_config.get('NIGHT_SUN_ALT_DEG', -6.0)),
-            'NIGHT_MOONMODE_ALT_DEG'         : '{0:+0.1f}'.format(self.indi_allsky_config.get('NIGHT_MOONMODE_ALT_DEG', 5.0)),
+            'NIGHT_SUN_ALT_DEG'              : '{0:0.1f}'.format(self.indi_allsky_config.get('NIGHT_SUN_ALT_DEG', -6.0)),
+            'NIGHT_MOONMODE_ALT_DEG'         : '{0:0.1f}'.format(self.indi_allsky_config.get('NIGHT_MOONMODE_ALT_DEG', 5.0)),
             'NIGHT_MOONMODE_PHASE'           : self.indi_allsky_config.get('NIGHT_MOONMODE_PHASE', 50.0),
             'WEB_STATUS_TEMPLATE'            : self.indi_allsky_config.get('WEB_STATUS_TEMPLATE', ''),
             'WEB_EXTRA_TEXT'                 : self.indi_allsky_config.get('WEB_EXTRA_TEXT', ''),
@@ -2702,9 +2711,9 @@ class ConfigView(FormView):
             'REALTIME_KEOGRAM__MAX_ENTRIES'  : self.indi_allsky_config.get('REALTIME_KEOGRAM', {}).get('MAX_ENTRIES', 1000),
             'REALTIME_KEOGRAM__SAVE_INTERVAL': self.indi_allsky_config.get('REALTIME_KEOGRAM', {}).get('SAVE_INTERVAL', 25),
             'REALTIME_KEOGRAM__LABEL'        : self.indi_allsky_config.get('REALTIME_KEOGRAM', {}).get('LABEL', False),
-            'STARTRAILS_SUN_ALT_THOLD'       : '{0:+0.1f}'.format(self.indi_allsky_config.get('STARTRAILS_SUN_ALT_THOLD', -15.0)),
+            'STARTRAILS_SUN_ALT_THOLD'       : '{0:0.1f}'.format(self.indi_allsky_config.get('STARTRAILS_SUN_ALT_THOLD', -15.0)),
             'STARTRAILS_MOONMODE_THOLD'      : self.indi_allsky_config.get('STARTRAILS_MOONMODE_THOLD', True),
-            'STARTRAILS_MOON_ALT_THOLD'      : '{0:+0.1f}'.format(self.indi_allsky_config.get('STARTRAILS_MOON_ALT_THOLD', 91.0)),
+            'STARTRAILS_MOON_ALT_THOLD'      : '{0:0.1f}'.format(self.indi_allsky_config.get('STARTRAILS_MOON_ALT_THOLD', 91.0)),
             'STARTRAILS_MOON_PHASE_THOLD'    : self.indi_allsky_config.get('STARTRAILS_MOON_PHASE_THOLD', 101.0),
             'STARTRAILS_MAX_ADU'             : self.indi_allsky_config.get('STARTRAILS_MAX_ADU', 65),
             'STARTRAILS_MASK_THOLD'          : self.indi_allsky_config.get('STARTRAILS_MASK_THOLD', 255),
@@ -3776,8 +3785,10 @@ class AjaxConfigView(BaseView):
         self.indi_allsky_config['REALTIME_KEOGRAM']['LABEL']            = bool(request.json['REALTIME_KEOGRAM__LABEL'])
         self.indi_allsky_config['STARTRAILS_SUN_ALT_THOLD']             = float(request.json['STARTRAILS_SUN_ALT_THOLD'])
         self.indi_allsky_config['STARTRAILS_MOONMODE_THOLD']            = bool(request.json['STARTRAILS_MOONMODE_THOLD'])
-        self.indi_allsky_config['STARTRAILS_MOON_ALT_THOLD']            = float(request.json['STARTRAILS_MOON_ALT_THOLD'])
-        self.indi_allsky_config['STARTRAILS_MOON_PHASE_THOLD']          = float(request.json['STARTRAILS_MOON_PHASE_THOLD'])
+        if request.json.get('STARTRAILS_MOON_ALT_THOLD') not in (None, ''):
+            self.indi_allsky_config['STARTRAILS_MOON_ALT_THOLD']        = float(request.json['STARTRAILS_MOON_ALT_THOLD'])
+        if request.json.get('STARTRAILS_MOON_PHASE_THOLD') not in (None, ''):
+            self.indi_allsky_config['STARTRAILS_MOON_PHASE_THOLD']      = float(request.json['STARTRAILS_MOON_PHASE_THOLD'])
         self.indi_allsky_config['STARTRAILS_MAX_ADU']                   = int(request.json['STARTRAILS_MAX_ADU'])
         self.indi_allsky_config['STARTRAILS_MASK_THOLD']                = int(request.json['STARTRAILS_MASK_THOLD'])
         self.indi_allsky_config['STARTRAILS_PIXEL_THOLD']               = float(request.json['STARTRAILS_PIXEL_THOLD'])
@@ -5729,32 +5740,7 @@ class SystemInfoView(TemplateView):
     def get_context(self):
         import sys
         import platform
-        import astropy
-        import flask
-        import numpy
-        import cv2
-        import gunicorn
-        import cryptography
-
-        try:
-            import pycurl
-        except ImportError:
-            pycurl = None
-
-        try:
-            import paho.mqtt as paho_mqtt
-        except ImportError:
-            paho_mqtt = None
-
-        #try:
-        #    import PyIndi
-        #except ImportError:
-        #    PyIndi = None
-
-        try:
-            import skyfield
-        except ImportError:
-            skyfield = None
+        import importlib.metadata
 
         context = super(SystemInfoView, self).get_context()
 
@@ -5803,39 +5789,54 @@ class SystemInfoView(TemplateView):
         else:
             context['cpu_bits'] = 32
 
-        context['gunicorn_version'] = str(getattr(gunicorn, '__version__', -1))
-        context['cryptography_version'] = str(getattr(cryptography, '__version__', -1))
-        context['cv2_version'] = str(getattr(cv2, '__version__', -1))
-        context['ephem_version'] = str(getattr(ephem, '__version__', -1))
-        context['numpy_version'] = str(getattr(numpy, '__version__', -1))
-        context['astropy_version'] = str(getattr(astropy, '__version__', -1))
-        context['flask_version'] = str(getattr(flask, '__version__', -1))
-        context['dbus_version'] = str(getattr(dbus, '__version__', -1))
+        context['gunicorn_version'] = importlib.metadata.version('gunicorn')
+        context['cryptography_version'] = importlib.metadata.version('cryptography')
+        context['ephem_version'] = importlib.metadata.version('ephem')
+        context['numpy_version'] = importlib.metadata.version('numpy')
+        context['astropy_version'] = importlib.metadata.version('astropy')
+        context['flask_version'] = importlib.metadata.version('flask')
+        context['dbus_python_version'] = importlib.metadata.version('dbus-python')
 
 
-        if pycurl:
-            context['pycurl_version'] = str(getattr(pycurl, 'version', -1))
-        else:
+        try:
+            import pkgconfig
+            context['libindi_version'] = pkgconfig.modversion('libindi')
+        except ImportError:
+            # separate exception handling
+            context['libindi_version'] = 'Info not available'
+        except pkgconfig.pkgconfig.PackageNotFoundError:
+            context['libindi_version'] = 'Info not available'
+
+
+        try:
+            context['pyindi_client_version'] = importlib.metadata.version('pyindi-client')
+        except importlib.metadata.PackageNotFoundError:
+            context['pyindi_client_version'] = 'Not installed'
+
+
+        try:
+            context['opencv_python_version'] = importlib.metadata.version('opencv-python-headless')
+        except importlib.metadata.PackageNotFoundError:
+            try:
+                context['opencv_python_version'] = importlib.metadata.version('opencv-python')
+            except importlib.metadata.PackageNotFoundError:
+                context['opencv_python'] = 'Not installed'
+
+
+        try:
+            context['pycurl_version'] = importlib.metadata.version('pycurl')
+        except importlib.metadata.PackageNotFoundError:
             context['pycurl_version'] = 'Not installed'
 
-        if paho_mqtt:
-            context['pahomqtt_version'] = str(getattr(paho_mqtt, '__version__', -1))
-        else:
+        try:
+            context['pahomqtt_version'] = importlib.metadata.version('paho_mqtt')
+        except importlib.metadata.PackageNotFoundError:
             context['pahomqtt_version'] = 'Not installed'
 
-        ### PyIndi no longer reports a version
-        #if PyIndi:
-        #    context['pyindi_version'] = '.'.join((
-        #        str(getattr(PyIndi, 'INDI_VERSION_MAJOR', -1)),
-        #        str(getattr(PyIndi, 'INDI_VERSION_MINOR', -1)),
-        #        str(getattr(PyIndi, 'INDI_VERSION_RELEASE', -1)),
-        #    ))
-        #else:
-        #    context['pyindi_version'] = 'Not installed'
 
-        if skyfield:
-            context['skyfield_version'] = str(getattr(skyfield, '__version__', -1))
-        else:
+        try:
+            context['skyfield_version'] = importlib.metadata.version('skyfield')
+        except importlib.metadata.PackageNotFoundError:
             context['skyfield_version'] = 'Not installed'
 
 
@@ -6310,6 +6311,15 @@ class AjaxSystemInfoView(BaseView):
                 return jsonify(errors_data), 400
 
         elif service == app.config['UPGRADE_ALLSKY_SERVICE_NAME']:
+            allsky_directory_p = Path(__file__).parent.parent.parent.absolute()
+            if allsky_directory_p.is_relative_to('/usr/share'):
+                app.logger.error('Cannot upgrade apt managed instance')
+                errors_data = {
+                    'COMMAND_HIDDEN' : ['Cannot upgrade apt managed instance.  Please use apt command on CLI.'],
+                }
+                return jsonify(errors_data), 400
+
+
             if command == 'start':
                 fs_list = psutil.disk_partitions(all=True)
                 for fs in fs_list:
@@ -7169,28 +7179,37 @@ class AjaxIndiServerChangeView(BaseView):
         allsky_directory_p = Path(__file__).parent.parent.parent.absolute()
 
 
-        with io.open(str(allsky_directory_p.joinpath('service', 'indiserver.service')), 'r') as f_service_tmpl:
-            service_tmpl = f_service_tmpl.read()
+        if not allsky_directory_p.is_relative_to('/usr/share'):
+            # only refresh a user unit definition
+            with io.open(str(allsky_directory_p.joinpath('service', 'indiserver.service')), 'r') as f_service_tmpl:
+                service_tmpl = f_service_tmpl.read()
 
 
-        service_tmpl = service_tmpl.replace('%ALLSKY_DIRECTORY%', str(allsky_directory_p))\
-            .replace('%INDI_DRIVER_PATH%', str(indiserver_p.parent.absolute()))\
-            .replace('%INDI_PORT%', str(self.indi_allsky_config.get('INDI_PORT', 7624)))\
-            .replace('%INDI_CCD_DRIVER%', camera_server)\
-            .replace('%INDI_GPS_DRIVER%', gps_server)\
-            .replace('%INDISERVER_USER%', os.getlogin())
+            service_tmpl = service_tmpl.replace('%ALLSKY_DIRECTORY%', str(allsky_directory_p))\
+                .replace('%INDI_DRIVER_PATH%', str(indiserver_p.parent.absolute()))\
+                .replace('%INDISERVER_USER%', os.getlogin())
 
 
-        indiserver_service_p = Path(os.environ.get('HOME', '/home/{0:s}'.format(os.getlogin()))).joinpath('.config', 'systemd', 'user', app.config['INDISERVER_SERVICE_NAME'])
+            indiserver_service_p = Path(os.environ.get('HOME', '/home/{0:s}'.format(os.getlogin()))).joinpath('.config', 'systemd', 'user', app.config['INDISERVER_SERVICE_NAME'])
 
-        with io.open(str(indiserver_service_p), 'w') as f_indiserver_service:
-            f_indiserver_service.write(service_tmpl)
-
-
-        indiserver_service_p.chmod(0o644)
+            with io.open(str(indiserver_service_p), 'w') as f_indiserver_service:
+                f_indiserver_service.write(service_tmpl)
 
 
-        self.reloadSystemdUnits()
+            indiserver_service_p.chmod(0o644)
+
+
+            self.reloadSystemdUnits()
+
+
+        # re-create env file
+        indiserver_env_p = Path('/etc/indi-allsky/indiserver.env')
+        with io.open(str(indiserver_env_p), 'w') as f_indiserver_env:
+            f_indiserver_env.write('CCD_DRIVER={0:s}\n'.format(camera_server))
+            f_indiserver_env.write('GPS_DRIVER={0:s}\n'.format(gps_server))
+            f_indiserver_env.write('INDI_PORT={0:d}\n'.format(self.indi_allsky_config.get('INDI_PORT', 7624)))
+
+        indiserver_env_p.chmod(0o644)
 
 
         success_message = 'Reconfigure completed.'
@@ -10782,6 +10801,10 @@ class ConfigDownloadView(BaseView):
         'SYNCAPI' : {
             'APIKEY' : 'REDACTED',
             'APIKEY_E' : '',
+        },
+        'ALLSKYMAP' : {
+            'API_KEY' : 'REDACTED',
+            'API_KEY_E' : '',
         },
         'PYCURL_CAMERA' : {
             'PASSWORD' : 'REDACTED',

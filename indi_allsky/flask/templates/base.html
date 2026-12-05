@@ -59,7 +59,7 @@
         }
     </script>
 
-    <link href="{{ url_for('indi_allsky.static', filename='css/dist.css') }}?v={{ release if release else 'v2026.09.01' }}" rel="stylesheet">
+    <link href="{{ url_for('indi_allsky.static', filename='css/dist.css') }}?v={{ release if release else 'v2026.12.01' }}" rel="stylesheet">
     <script src="{{ url_for('indi_allsky.static', filename='js/jquery-3.7.1.min.js') }}"></script>
 
     <style>
@@ -198,7 +198,8 @@
                 ('indi_allsky.rolling_adu_view', 'ADU History', true),
                 ('indi_allsky.image_lag_view', 'Image Lag', true),
                 ('indi_allsky.filespaceusage_view', 'File Space Usage', true),
-                ('indi_allsky.camera_lens_view', 'Camera Info', true)
+                ('indi_allsky.camera_lens_view', 'Camera Info', false),
+                ('indi_allsky.cameras_view', 'Camera List', true)
                 ]),
                 ('tools', 'Tools', 'wrench', [
                 ('indi_allsky.virtualsky_view', 'VirtualSky', false),
@@ -212,10 +213,10 @@
                 ]),
                 ('system', 'System', 'settings', [
                 ('indi_allsky.config_view', 'Config', true),
+                ('indi_allsky.system_view', 'System Info', true),
                 ('indi_allsky.network_manager_view', 'Network', true),
                 ('indi_allsky.drive_manager_view', 'Drives', true),
                 ('indi_allsky.manual_gpio_view', 'GPIO Control', true),
-                ('indi_allsky.system_view', 'System Info', true),
                 ('indi_allsky.shell_view', 'Shell', true),
                 ('indi_allsky.log_view', 'Capture Log', true),
                 ('indi_allsky.log_indiserver_view', 'indiserver Log', true),
@@ -389,7 +390,11 @@
             }
         });
 
+        var notificationPending = false;
+
         function ackNotification(notice_id, onDone, onError) {
+            if (notificationPending) return;
+            notificationPending = true;
             var postData = {
                 'camera_id': camera_id,
                 'ack_id': notice_id
@@ -401,25 +406,36 @@
                 type: "POST",
                 url: "{{ url_for('indi_allsky.ajax_notification_view') }}",
                 contentType: "application/json",
+                dataType: "json",
                 data: JSON.stringify(postData),
                 success: function (rdata) { onDone(rdata); },
                 error: function (rdata) { onError(rdata); },
+                timeout: 10000,
+                complete: function () { notificationPending = false; },
             });
         }
 
         function loadNotification() {
+            if (notificationPending || document.getElementById('notificationModal').open) return;
+            notificationPending = true;
             var getData = { 'camera_id': camera_id };
             $.ajax({
                 type: "GET",
                 url: "{{ url_for('indi_allsky.ajax_notification_view') }}",
                 contentType: "application/json",
+                dataType: "json",
                 data: getData,
                 success: function (rdata) { showNotification(rdata); },
+                timeout: 10000,
+                complete: function () { notificationPending = false; },
             });
         }
 
         function showNotification(data) {
-            if (!data || data.id == 0) return;
+            if (!data || !Number.isInteger(data.id) || data.id <= 0
+                || typeof data.category !== 'string'
+                || typeof data.createDate !== 'string'
+                || typeof data.notification !== 'string') return;
             $("#ack_button").off().on("click", function () { ackNotification(data.id, showNotification); });
             const modal = document.getElementById("notificationModal");
             document.getElementById('notificationLabel').textContent = data.category;
@@ -445,6 +461,8 @@
                 url: "{{ url_for('indi_allsky.ajax_status_update_view') }}",
                 data: { 'camera_id': camera_id },
                 success: function(rdata) { updateStatus(rdata); },
+                timeout: 10000,
+                complete: function () { setTimeout(getStatusText, 60000); },
             });
         }
 
@@ -456,7 +474,6 @@
                 html = html.replace(/class="text-error"/g, 'class="tw:text-error"');
                 $("#status_text").html(html);
             }
-            setTimeout(getStatusText, 60000);
         }
 
         window.applyAllskyTheme = function() {
@@ -533,6 +550,7 @@
             }
 
             loadNotification();
+            setInterval(loadNotification, 60000);
             getStatusText();
             $("#CAMERA_SELECT").on("change", changeCamera);
         });
