@@ -27,7 +27,9 @@
                     if ([...this.history.options].some(option => Number(option.value) === Number(saved.history_seconds))) this.history.value = saved.history_seconds;
                 } catch (error) {}
                 this.history.addEventListener('change', () => {
-                    try { localStorage.setItem('chart_settings', JSON.stringify({history_seconds: Number(this.history.value)})); } catch (error) {}
+                    try {
+                        localStorage.setItem('chart_settings', JSON.stringify({history_seconds: Number(this.history.value)}));
+                    } catch (error) {}
                     this.refresh();
                 });
             }
@@ -37,13 +39,17 @@
                 if (document.hidden) {
                     clearTimeout(this.timer);
                     this.controller?.abort();
-                } else this.refresh();
+                } else {
+                    this.refresh();
+                }
             });
             window.addEventListener('pagehide', () => {
                 clearTimeout(this.timer);
                 this.controller?.abort();
             });
-            window.addEventListener('pageshow', event => { if (event.persisted) this.refresh(); });
+            window.addEventListener('pageshow', event => {
+                if (event.persisted) this.refresh();
+            });
             this.refresh();
         }
         positionOverlay() {
@@ -78,7 +84,9 @@
             const media = stage.querySelector('#latest-image, #canvas');
             const requestedTop = parseFloat(root.style.getPropertyValue('--chart-overlay-top')) || 0;
             const storageKey = 'chart-overlay-position:' + this.options.cameraId;
-            let manual = null, drag = null, image = null;
+            let manual = null;
+            let drag = null;
+            let image = null;
             try {
                 const saved = JSON.parse(localStorage.getItem(storageKey));
                 if (saved && ['left', 'top'].every(key => Number.isFinite(saved[key]) && saved[key] >= 0 && saved[key] <= 1)) manual = saved;
@@ -105,7 +113,8 @@
                 const messageBottom = message && getComputedStyle(message).display !== 'none' ? message.offsetTop + message.offsetHeight + 8 : 0;
                 let labelBottom = 0;
                 if (image && image.width > 0 && image.height > 0 && media) {
-                    const rect = media.getBoundingClientRect(), stageRect = stage.getBoundingClientRect();
+                    const rect = media.getBoundingClientRect();
+                    const stageRect = stage.getBoundingClientRect();
                     const scale = Math.min(rect.width / image.width, rect.height / image.height);
                     const bounds = (image.label_bounds || []).filter(bound => Array.isArray(bound) && bound.length === 4 && bound.every(Number.isFinite));
                     if (bounds.length) labelBottom = rect.top - stageRect.top - stage.clientTop + (rect.height - image.height * scale) / 2 + Math.max(...bounds.map(bound => bound[3])) * scale + 8;
@@ -117,7 +126,11 @@
                 manual = {left: space.left ? Math.max(0, Math.min(left, space.left)) / space.left : 0, top: space.top ? Math.max(0, Math.min(top, space.top)) / space.top : 0};
                 position();
             };
-            const remember = () => { try { localStorage.setItem(storageKey, JSON.stringify(manual)); } catch (error) {} };
+            const remember = () => {
+                try {
+                    localStorage.setItem(storageKey, JSON.stringify(manual));
+                } catch (error) {}
+            };
             root.addEventListener('pointerdown', event => {
                 const handle = event.target.closest('.chart-panel-header');
                 if (event.button !== 0 || !handle || event.target.closest('button')) return;
@@ -143,7 +156,9 @@
                 manual = null;
                 root.style.removeProperty('left');
                 root.style.removeProperty('right');
-                try { localStorage.removeItem(storageKey); } catch (error) {}
+                try {
+                    localStorage.removeItem(storageKey);
+                } catch (error) {}
                 position();
             });
             root.addEventListener('keydown', event => {
@@ -402,7 +417,9 @@
         updatePanel(panel, identifier, chartData, historySeconds) {
             const points = chartData[identifier] || [];
             if (identifier === 'histogram') {
-                panel.chart.data.datasets.forEach(dataset => { dataset.data = chartData.histogram?.[dataset.label] || []; });
+                panel.chart.data.datasets.forEach(dataset => {
+                    dataset.data = chartData.histogram?.[dataset.label] || [];
+                });
                 panel.element.dataset.empty = String(!panel.chart.data.datasets.some(dataset => dataset.data.length));
                 panel.value.textContent = '';
             } else {

@@ -160,7 +160,9 @@
                 if (!form.hidden) form.scrollIntoView({block: 'start'});
             });
             window.addEventListener('pagehide', closeSettings);
-            window.addEventListener('pageshow', event => { if (event.persisted) closeSettings(); });
+            window.addEventListener('pageshow', event => {
+                if (event.persisted) closeSettings();
+            });
             async function saveConfiguration(event) {
                 event.preventDefault();
                 const submit = form.querySelector('[type="submit"]');
