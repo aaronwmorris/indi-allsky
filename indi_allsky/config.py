@@ -835,6 +835,7 @@ class IndiAllSkyConfigBase(object):
             "ECOWITT_APPLICATIONKEY"   : "",
             "ECOWITT_APPLICATIONKEY_E" : "",
             "ECOWITT_MACADDRESS"       : "",
+            "ECOWITT_LOCAL_HOST"       : "",
             "MQTT_TRANSPORT"         : "tcp",  # tcp or websockets
             "MQTT_PROTOCOL"          : "MQTTv5",
             "MQTT_HOST"              : "localhost",
