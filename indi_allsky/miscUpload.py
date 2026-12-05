@@ -947,6 +947,29 @@ class miscUpload(object):
         self.upload_q.put({'task_id' : mqtt_task.id})
 
 
+    def mqtt_clear_cloudiness(self, previous_config):
+        """Queue one retained-topic clear when cloudiness is disabled."""
+        was_enabled = previous_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_ENABLE', False)
+        is_enabled = self.config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_ENABLE', False)
+        mqtt_was_enabled = previous_config.get('MQTTPUBLISH', {}).get('ENABLE', False)
+        mqtt_is_enabled = self.config.get('MQTTPUBLISH', {}).get('ENABLE', False)
+        if not was_enabled or is_enabled or not (mqtt_was_enabled or mqtt_is_enabled):
+            return
+
+        mqtt_task = IndiAllSkyDbTaskQueueTable(
+            queue=TaskQueueQueue.UPLOAD,
+            state=TaskQueueState.QUEUED,
+            data={
+                'action': constants.TRANSFER_MQTT,
+                'metadata': {'cloudiness_index': ''},
+                'cloudiness_clear': True,
+            },
+        )
+        db.session.add(mqtt_task)
+        db.session.commit()
+        self.upload_q.put({'task_id': mqtt_task.id})
+
+
     def s3_upload_asset(self, asset_entry, asset_metadata):
         if not self.config.get('S3UPLOAD', {}).get('ENABLE'):
             #logger.warning('S3 uploading disabled')

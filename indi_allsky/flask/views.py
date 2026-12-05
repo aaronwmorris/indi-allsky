@@ -1873,6 +1873,8 @@ class JsonChartView(JsonView):
         custom_chart_8_key = camera_data.get('custom_chart_8_key', 'sensor_user_17')
         custom_chart_9_key = camera_data.get('custom_chart_9_key', 'sensor_user_18')
 
+        def custom_chart_value(data, key):
+            return data.get(key, None if key == 'cloudiness_index' else 0)
 
         for i in chart_query:
             x = i.createDate.strftime('%H:%M:%S')
@@ -1935,10 +1937,7 @@ class JsonChartView(JsonView):
 
 
             # custom chart 1
-            try:
-                custom_1_y = i.data[custom_chart_1_key]
-            except KeyError:
-                custom_1_y = 0
+            custom_1_y = custom_chart_value(i.data, custom_chart_1_key)
 
             custom_1_data = {
                 'x' : x,
@@ -1948,10 +1947,7 @@ class JsonChartView(JsonView):
 
 
             # custom chart 2
-            try:
-                custom_2_y = i.data[custom_chart_2_key]
-            except KeyError:
-                custom_2_y = 0
+            custom_2_y = custom_chart_value(i.data, custom_chart_2_key)
 
             custom_2_data = {
                 'x' : x,
@@ -1961,10 +1957,7 @@ class JsonChartView(JsonView):
 
 
             # custom chart 3
-            try:
-                custom_3_y = i.data[custom_chart_3_key]
-            except KeyError:
-                custom_3_y = 0
+            custom_3_y = custom_chart_value(i.data, custom_chart_3_key)
 
             custom_3_data = {
                 'x' : x,
@@ -1974,10 +1967,7 @@ class JsonChartView(JsonView):
 
 
             # custom chart 4
-            try:
-                custom_4_y = i.data[custom_chart_4_key]
-            except KeyError:
-                custom_4_y = 0
+            custom_4_y = custom_chart_value(i.data, custom_chart_4_key)
 
             custom_4_data = {
                 'x' : x,
@@ -1987,10 +1977,7 @@ class JsonChartView(JsonView):
 
 
             # custom chart 5
-            try:
-                custom_5_y = i.data[custom_chart_5_key]
-            except KeyError:
-                custom_5_y = 0
+            custom_5_y = custom_chart_value(i.data, custom_chart_5_key)
 
             custom_5_data = {
                 'x' : x,
@@ -2000,10 +1987,7 @@ class JsonChartView(JsonView):
 
 
             # custom chart 6
-            try:
-                custom_6_y = i.data[custom_chart_6_key]
-            except KeyError:
-                custom_6_y = 0
+            custom_6_y = custom_chart_value(i.data, custom_chart_6_key)
 
             custom_6_data = {
                 'x' : x,
@@ -2013,10 +1997,7 @@ class JsonChartView(JsonView):
 
 
             # custom chart 7
-            try:
-                custom_7_y = i.data[custom_chart_7_key]
-            except KeyError:
-                custom_7_y = 0
+            custom_7_y = custom_chart_value(i.data, custom_chart_7_key)
 
             custom_7_data = {
                 'x' : x,
@@ -2026,10 +2007,7 @@ class JsonChartView(JsonView):
 
 
             # custom chart 8
-            try:
-                custom_8_y = i.data[custom_chart_8_key]
-            except KeyError:
-                custom_8_y = 0
+            custom_8_y = custom_chart_value(i.data, custom_chart_8_key)
 
             custom_8_data = {
                 'x' : x,
@@ -2039,10 +2017,7 @@ class JsonChartView(JsonView):
 
 
             # custom chart 9
-            try:
-                custom_9_y = i.data[custom_chart_9_key]
-            except KeyError:
-                custom_9_y = 0
+            custom_9_y = custom_chart_value(i.data, custom_chart_9_key)
 
             custom_9_data = {
                 'x' : x,
@@ -3177,6 +3152,22 @@ class ConfigView(FormView):
             'TEMP_SENSOR__F_USER_VAR_SLOT'   : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('F_USER_VAR_SLOT', 'sensor_user_55'),
             'TEMP_SENSOR__F_TITLE_TEMPLATE'  : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('F_TITLE_TEMPLATE', '{name:s} - {label:s} - {probe:s}'),
             'TEMP_SENSOR__FC37_ACTIVE_LOW'   : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('FC37_ACTIVE_LOW', True),
+            # Cloudiness controls and sensor selection
+            'TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE'       : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_ENABLE', False),
+            'TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING'  : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_SHOW_TUNING', False),
+            'TEMP_SENSOR__CLOUDINESS_INDEX_SMOOTHING'    : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_SMOOTHING', False),
+            'TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR'       : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_SENSOR', ''),
+            'TEMP_SENSOR__CLOUDINESS_INDEX_USE_GROUND_SENSOR' : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_USE_GROUND_SENSOR', False),
+            'TEMP_SENSOR__CLOUDINESS_INDEX_GROUND_SENSOR' : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_GROUND_SENSOR', ''),
+            # Calibration references and units
+            'TEMP_SENSOR__CLOUDINESS_INDEX_TEMP_UNIT'    : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_TEMP_UNIT', 'c'),
+            'TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_TEMP'   : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_CLEAR_TEMP', 0.0),
+            'TEMP_SENSOR__CLOUDINESS_INDEX_CLOUDY_TEMP'  : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_CLOUDY_TEMP', 0.0),
+            'TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_GROUND_TEMP' : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_CLEAR_GROUND_TEMP', 0.0),
+            'TEMP_SENSOR__CLOUDINESS_INDEX_CLOUDY_GROUND_TEMP' : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_CLOUDY_GROUND_TEMP', 0.0),
+            # Optional tuning
+            'TEMP_SENSOR__CLOUDINESS_INDEX_COEFFICIENT'  : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_COEFFICIENT', 1.0),
+            'TEMP_SENSOR__CLOUDINESS_INDEX_OFFSET'       : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_OFFSET', 0.0),
             'TEMP_SENSOR__OPENWEATHERMAP_APIKEY' : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('OPENWEATHERMAP_APIKEY', ''),
             'TEMP_SENSOR__WUNDERGROUND_APIKEY'   : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('WUNDERGROUND_APIKEY', ''),
             'TEMP_SENSOR__ASTROSPHERIC_APIKEY'   : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('ASTROSPHERIC_APIKEY', ''),
@@ -4268,6 +4259,21 @@ class AjaxConfigView(BaseView):
         self.indi_allsky_config['TEMP_SENSOR']['F_I2C_ADDRESS']         = str(request.json['TEMP_SENSOR__F_I2C_ADDRESS'])
         self.indi_allsky_config['TEMP_SENSOR']['F_TITLE_TEMPLATE']      = str(request.json['TEMP_SENSOR__F_TITLE_TEMPLATE'])
         self.indi_allsky_config['TEMP_SENSOR']['FC37_ACTIVE_LOW']       = bool(request.json['TEMP_SENSOR__FC37_ACTIVE_LOW'])
+        self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_ENABLE']       = bool(request.json.get('TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE', False))
+        self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_SHOW_TUNING']  = bool(request.json.get('TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING', False))
+        self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_SMOOTHING']    = bool(request.json.get('TEMP_SENSOR__CLOUDINESS_INDEX_SMOOTHING', False))
+        self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_SENSOR']       = str(request.json['TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR'])
+        self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_USE_GROUND_SENSOR'] = bool(request.json['TEMP_SENSOR__CLOUDINESS_INDEX_USE_GROUND_SENSOR'])
+        self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_GROUND_SENSOR'] = str(request.json['TEMP_SENSOR__CLOUDINESS_INDEX_GROUND_SENSOR'])
+        self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_TEMP_UNIT']    = str(request.json['TEMP_SENSOR__CLOUDINESS_INDEX_TEMP_UNIT'])
+        for key in (
+            'CLOUDINESS_INDEX_CLEAR_TEMP', 'CLOUDINESS_INDEX_CLOUDY_TEMP',
+            'CLOUDINESS_INDEX_CLEAR_GROUND_TEMP', 'CLOUDINESS_INDEX_CLOUDY_GROUND_TEMP',
+            'CLOUDINESS_INDEX_COEFFICIENT', 'CLOUDINESS_INDEX_OFFSET',
+        ):
+            field = getattr(form_config, 'TEMP_SENSOR__' + key)
+            if field.data is not None:
+                self.indi_allsky_config['TEMP_SENSOR'][key] = float(field.data)
         self.indi_allsky_config['TEMP_SENSOR']['OPENWEATHERMAP_APIKEY'] = str(request.json['TEMP_SENSOR__OPENWEATHERMAP_APIKEY'])
         self.indi_allsky_config['TEMP_SENSOR']['WUNDERGROUND_APIKEY']   = str(request.json['TEMP_SENSOR__WUNDERGROUND_APIKEY'])
         self.indi_allsky_config['TEMP_SENSOR']['ASTROSPHERIC_APIKEY']   = str(request.json['TEMP_SENSOR__ASTROSPHERIC_APIKEY'])
@@ -15023,4 +15029,3 @@ def manifest():
     response = jsonify(manifest_data)
     response.headers['Content-Type'] = 'application/manifest+json'
     return response
-

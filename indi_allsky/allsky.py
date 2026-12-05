@@ -26,6 +26,7 @@ from .version import __version__
 from .version import __config_level__
 
 from .config import IndiAllSkyConfig
+from .miscUpload import miscUpload
 
 from . import constants
 
@@ -106,6 +107,20 @@ class IndiAllSky(object):
 
 
         with app.app_context():
+            self._previous_config = None
+            previous_config_id = None
+            try:
+                previous_config_id = self._miscDb.getState('CONFIG_ID')
+            except NoResultFound:
+                pass
+            else:
+                if str(previous_config_id) == str(self._config_obj.config_id):
+                    previous_config_id = None
+            if previous_config_id:
+                try:
+                    self._previous_config = self._config_obj._getConfigEntry(previous_config_id).data
+                except NoResultFound:
+                    logger.warning('Previous configuration %s is unavailable', previous_config_id)
             self._miscDb.setState('CONFIG_ID', self._config_obj.config_id)
 
         now_time = time.time()
@@ -188,6 +203,8 @@ class IndiAllSky(object):
         # 108 reserved for future use
         # 109 reserved for future use
         self.sensors_user_av = Array('f', [0.0 for x in range(110)])
+        self.sensors_user_read_time_av = None
+        self._configureSensorReadTimes()
 
 
         ### all values in microseconds (0.000001 second)
@@ -298,6 +315,20 @@ class IndiAllSky(object):
         signal.signal(signal.SIGHUP, self.sighup_handler_main)
         signal.signal(signal.SIGTERM, self.sigterm_handler_main)
         signal.signal(signal.SIGINT, self.sigint_handler_main)
+
+
+    def _configureSensorReadTimes(self):
+        """Manage freshness shared by the sensor and image workers.
+
+        Initialization and reload configure the array before workers start;
+        reload stops them first. Each sensor worker start clears its timestamps
+        under the sensor-values lock, so old readings cannot appear fresh.
+        """
+        if self.config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_ENABLE', False):
+            if self.sensors_user_read_time_av is None:
+                self.sensors_user_read_time_av = Array('d', [0.0 for x in range(110)])
+        else:
+            self.sensors_user_read_time_av = None
 
 
 
@@ -532,6 +563,7 @@ class IndiAllSky(object):
             self.sensors_user_av,
             self.night_av,
             self.astro_av,
+            sensors_user_read_time_av=self.sensors_user_read_time_av,
         )
         self.image_worker.start()
 
@@ -642,6 +674,9 @@ class IndiAllSky(object):
         self.sensor_worker_idx += 1
 
         logger.info('Starting Sensor-%d worker', self.sensor_worker_idx)
+        if self.sensors_user_read_time_av is not None:
+            with self.sensors_user_av.get_lock():
+                self.sensors_user_read_time_av[:] = [0.0] * len(self.sensors_user_read_time_av)
         self.sensor_worker = SensorWorker(
             self.sensor_worker_idx,
             self.config,
@@ -651,6 +686,7 @@ class IndiAllSky(object):
             self.sensors_user_av,
             self.night_av,
             self.astro_av,
+            sensors_user_read_time_av=self.sensors_user_read_time_av,
         )
         self.sensor_worker.start()
 
@@ -759,6 +795,9 @@ class IndiAllSky(object):
             self.write_pid()
 
             self._expireOrphanedTasks()
+            if self._previous_config is not None:
+                miscUpload(self.config, self.upload_q, self.night_av).mqtt_clear_cloudiness(self._previous_config)
+                self._previous_config = None
             self._deleteScratchFolder()
 
             self._startup()
@@ -823,12 +862,15 @@ class IndiAllSky(object):
 
 
     def reload_handler(self):
+        """Load config after the reload loop has stopped workers; it then restarts them."""
         logger.warning('Reconfiguring...')
 
+        previous_config = self.config
         self._config_obj = IndiAllSkyConfig()
 
         # overwrite config
         self.config = self._config_obj.config
+        self._configureSensorReadTimes()
 
 
         if __config_level__ != self._config_obj.config_level:
@@ -845,6 +887,7 @@ class IndiAllSky(object):
 
 
         # indicate newer config is loaded
+        miscUpload(self.config, self.upload_q, self.night_av).mqtt_clear_cloudiness(previous_config)
         self._miscDb.setState('CONFIG_ID', self._config_obj.config_id)
 
 
