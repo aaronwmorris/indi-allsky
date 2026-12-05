@@ -130,3 +130,100 @@ def test_http_error_raises_sensor_read_exception():
 def test_empty_host_raises():
     with pytest.raises(Exception, match='Ecowitt Local Gateway host is empty'):
         _make_sensor(host='   ')
+
+
+def test_gw3000_user_payload():
+    payload = {
+        'common_list': [
+            {'id': '0x02', 'val': '-1.9', 'unit': 'C'},
+            {'id': '0x07', 'val': '84%'},
+            {'id': '3', 'val': '-1.9', 'unit': 'C'},
+            {'id': '5', 'val': '0.085 kPa'},
+            {'id': '0x03', 'val': '-4.2', 'unit': 'C'},
+            {'id': '0xA1', 'val': '-2.6', 'unit': 'C', 'battery': '4', 'voltage': '1.44'},
+            {'id': '0xA2', 'val': '-3.0', 'unit': 'C'},
+            {'id': '0x0B', 'val': '1.80 km/h'},
+            {'id': '0x0C', 'val': '3.24 km/h'},
+            {'id': '0x19', 'val': '14.40 km/h'},
+            {'id': '0x15', 'val': '0.00 W/m2'},
+            {'id': '0x17', 'val': '0'},
+            {'id': '0x0A', 'val': '134'},
+            {'id': '0x6D', 'val': '113'},
+        ],
+        'piezoRain': [
+            {'id': 'srain_piezo', 'val': '0'},
+            {'id': '0x0D', 'val': '0.0 mm'},
+            {'id': '0x0E', 'val': '0.0 mm/Hr'},
+            {'id': '0x7D', 'val': '0.0 mm'},
+            {'id': '0x7C', 'val': '0.0 mm'},
+            {'id': '0x10', 'val': '0.0 mm'},
+            {'id': '0x11', 'val': '0.0 mm'},
+            {'id': '0x12', 'val': '0.0 mm'},
+            {'id': '0x13', 'val': '323.0 mm', 'battery': '5', 'voltage': '2.92', 'ws90cap_volt': '0.9', 'ws90_ver': '162'},
+            {'id': '0x14', 'val': '323.0 mm'},
+        ],
+        'wh25': [
+            {
+                'intemp': '19.1',
+                'unit': 'C',
+                'inhumi': '46%',
+                'abs': '1007.5 hPa',
+                'rel': '1031.3 hPa',
+            }
+        ],
+        'lightning': [
+            {
+                'distance': '20 km',
+                'date': '2026-11-26T14:45:59',
+                'timestamp': '11/26/2026 14:45:59',
+                'count': '0',
+                'battery': '4',
+            }
+        ],
+        'co2': [
+            {
+                'temp': '1.9',
+                'unit': 'C',
+                'humidity': '65%',
+                'PM25': '35.4',
+                'CO2': '---',
+                'CO2_24H': '---',
+                'battery': '6',
+            }
+        ],
+        'ch_aisle': [
+            {'channel': '1', 'name': 'Anbau', 'battery': '0', 'temp': '13.9', 'unit': 'C', 'humidity': '48%'}
+        ],
+        'ch_soil': [
+            {'channel': '1', 'name': '', 'battery': '5', 'voltage': '1.50', 'humidity': '0%'}
+        ],
+        'ch_leaf': [
+            {'channel': '1', 'name': 'Tausensor', 'humidity': '0%', 'battery': '5', 'voltage': '1.46'}
+        ],
+        'debug': [
+            {'heap': '81180', 'runtime': '523893', 'reset_reason': '3', 'usr_interval': '--', 'is_cnip': False}
+        ],
+    }
+
+    sensor = _make_sensor(host='192.168.1.50', temp_display='c', wind_display='kph', pressure_display='hpa')
+
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = payload
+
+    with patch('indi_allsky.devices.sensors.tempApiEcowittLocal.requests.get', return_value=mock_resp):
+        result = sensor.update()
+
+    data = result['data']
+    assert len(data) == 10
+    assert data[0] == pytest.approx(-1.9, abs=1e-3)       # Temperature C
+    assert data[1] == pytest.approx(-1.9, abs=1e-3)       # Feels Like C
+    assert data[2] == pytest.approx(84.0, abs=1e-3)       # RH %
+    assert data[3] == pytest.approx(1031.3, abs=1e-3)     # Pressure hPa (rel)
+    assert data[4] == pytest.approx(1.80, abs=0.01)       # Wind Speed km/h
+    assert data[5] == pytest.approx(3.24, abs=0.01)       # Wind Gust km/h
+    assert data[6] == pytest.approx(0.0, abs=1e-3)        # 1h Rain mm
+    assert data[7] == pytest.approx(0.0, abs=1e-3)        # Solar Radiation W/m2
+    assert data[8] == pytest.approx(0.0, abs=1e-3)        # UV
+    assert data[9] == pytest.approx(-4.2, abs=1e-3)       # Dew Point C
+    assert result['wind_degrees'] == pytest.approx(134.0, abs=1e-3)
