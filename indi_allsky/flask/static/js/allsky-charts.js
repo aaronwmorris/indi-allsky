@@ -14,8 +14,12 @@
     }
     class ChartStream {
         constructor(root, options) {
-            this.root = root; this.options = options; this.panels = new Map(); this.generation = 0;
-            this.status = root.querySelector('[data-chart-status]'); this.grid = root.querySelector('[data-chart-grid]');
+            this.root = root;
+            this.options = options;
+            this.panels = new Map();
+            this.generation = 0;
+            this.status = root.querySelector('[data-chart-status]');
+            this.grid = root.querySelector('[data-chart-grid]');
             this.history = document.getElementById(options.historySelect || '');
             if (this.history) {
                 try {
@@ -30,25 +34,43 @@
             this.reconcile(options.definitions);
             if (options.compact) this.positionOverlay();
             document.addEventListener('visibilitychange', () => {
-                if (document.hidden) { clearTimeout(this.timer); this.controller?.abort(); }
-                else this.refresh();
+                if (document.hidden) {
+                    clearTimeout(this.timer);
+                    this.controller?.abort();
+                } else this.refresh();
             });
-            window.addEventListener('pagehide', () => { clearTimeout(this.timer); this.controller?.abort(); });
+            window.addEventListener('pagehide', () => {
+                clearTimeout(this.timer);
+                this.controller?.abort();
+            });
             window.addEventListener('pageshow', event => { if (event.persisted) this.refresh(); });
             this.refresh();
         }
         positionOverlay() {
             const root = this.root;
-            const close = document.createElement('button'); close.type = 'button'; close.className = 'chart-overlay-close';
-            close.title = 'Dismiss charts'; close.setAttribute('aria-label', 'Dismiss browser chart block');
-            const icon = document.createElement('i'); icon.className = 'tw:icon-[lucide--x] tw:w-4 tw:h-4'; icon.setAttribute('aria-hidden', 'true');
+            const close = document.createElement('button');
+            close.type = 'button';
+            close.className = 'chart-overlay-close';
+            close.title = 'Dismiss charts';
+            close.setAttribute('aria-label', 'Dismiss browser chart block');
+            const icon = document.createElement('i');
+            icon.className = 'tw:icon-[lucide--x] tw:w-4 tw:h-4';
+            icon.setAttribute('aria-hidden', 'true');
             close.append(icon);
             close.addEventListener('click', () => {
-                this.dismissed = true; root.hidden = true; clearTimeout(this.timer); this.controller?.abort(); ++this.generation;
+                this.dismissed = true;
+                root.hidden = true;
+                clearTimeout(this.timer);
+                this.controller?.abort();
+                ++this.generation;
                 this.resizeObservers?.forEach(observer => observer.disconnect());
                 this.mutationObserver?.disconnect();
-                this.panels.forEach(panel => { panel.chart.destroy(); panel.element.remove(); });
-                this.panels.clear(); root.setAttribute('aria-busy', 'false');
+                this.panels.forEach(panel => {
+                    panel.chart.destroy();
+                    panel.element.remove();
+                });
+                this.panels.clear();
+                root.setAttribute('aria-busy', 'false');
             });
             root.prepend(close);
             const stage = document.getElementById('latest-image-stage');
@@ -75,7 +97,8 @@
                 }
                 if (manual) {
                     const space = limits();
-                    root.style.left = manual.left * space.left + 'px'; root.style.right = 'auto';
+                    root.style.left = manual.left * space.left + 'px';
+                    root.style.right = 'auto';
                     root.style.setProperty('--chart-overlay-top', manual.top * space.top + 'px');
                     return;
                 }
@@ -100,7 +123,8 @@
                 if (event.button !== 0 || !handle || event.target.closest('button')) return;
                 event.preventDefault();
                 drag = {id: event.pointerId, handle, x: event.clientX, y: event.clientY, left: root.offsetLeft, top: root.offsetTop};
-                handle.setPointerCapture(event.pointerId); root.classList.add('is-dragging');
+                handle.setPointerCapture(event.pointerId);
+                root.classList.add('is-dragging');
             });
             root.addEventListener('pointermove', event => {
                 if (drag && event.pointerId === drag.id) move(drag.left + event.clientX - drag.x, drag.top + event.clientY - drag.y);
@@ -108,14 +132,17 @@
             const finish = event => {
                 if (!drag || event.pointerId !== drag.id) return;
                 const handle = drag.handle;
-                drag = null; root.classList.remove('is-dragging');
+                drag = null;
+                root.classList.remove('is-dragging');
                 if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
                 if (manual) remember();
             };
             ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(name => root.addEventListener(name, finish));
             root.addEventListener('dblclick', event => {
                 if (!event.target.closest('.chart-panel-header') || event.target.closest('button')) return;
-                manual = null; root.style.removeProperty('left'); root.style.removeProperty('right');
+                manual = null;
+                root.style.removeProperty('left');
+                root.style.removeProperty('right');
                 try { localStorage.removeItem(storageKey); } catch (error) {}
                 position();
             });
@@ -126,7 +153,10 @@
                 move(root.offsetLeft + (event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0), root.offsetTop + (event.key === 'ArrowDown' ? step : event.key === 'ArrowUp' ? -step : 0));
                 remember();
             });
-            stage.addEventListener('chart-image-loaded', event => { image = event.detail; position(); });
+            stage.addEventListener('chart-image-loaded', event => {
+                image = event.detail;
+                position();
+            });
             this.resizeObservers = [stage, media].filter(Boolean).map(target => {
                 const observer = new ResizeObserver(position);
                 observer.observe(target);
@@ -320,7 +350,11 @@
             const wanted = [...definitions.map(definition => definition.id), 'histogram'].filter(identifier => this.options.ids.includes(identifier));
             if (this.options.compact) this.root.style.setProperty('--chart-overlay-columns', wanted.length > 1 ? '2' : '1');
             this.panels.forEach((panel, identifier) => {
-                if (!wanted.includes(identifier)) { panel.chart.destroy(); panel.element.remove(); this.panels.delete(identifier); }
+                if (!wanted.includes(identifier)) {
+                    panel.chart.destroy();
+                    panel.element.remove();
+                    this.panels.delete(identifier);
+                }
             });
             wanted.forEach((identifier, index) => {
                 const definition = definitions.find(item => item.id === identifier) || {id: 'histogram', label: 'Image histogram', min: 0};
@@ -331,14 +365,22 @@
                     panel = this.createPanel(definition, index);
                     this.panels.set(identifier, panel);
                 }
-                panel.title.textContent = definition.label; panel.title.title = definition.label; panel.canvas.setAttribute('aria-label', definition.label + ' history');
+                panel.title.textContent = definition.label;
+                panel.title.title = definition.label;
+                panel.canvas.setAttribute('aria-label', definition.label + ' history');
                 if (identifier !== 'histogram') panel.chart.data.datasets[0].label = definition.label;
                 panel.chart.options.scales.y.suggestedMin = suggestedMin;
-                panel.chart.options.scales.y.min = bounds.min ?? undefined; panel.chart.options.scales.y.max = bounds.max ?? undefined;
+                panel.chart.options.scales.y.min = bounds.min ?? undefined;
+                panel.chart.options.scales.y.max = bounds.max ?? undefined;
                 this.grid.append(panel.element);
             });
             let empty = this.root.querySelector('.chart-stream-empty');
-            if (!wanted.length && !empty) { empty = document.createElement('p'); empty.className = 'chart-stream-empty'; empty.textContent = 'No charts selected'; this.grid.append(empty); }
+            if (!wanted.length && !empty) {
+                empty = document.createElement('p');
+                empty.className = 'chart-stream-empty';
+                empty.textContent = 'No charts selected';
+                this.grid.append(empty);
+            }
             if (wanted.length) empty?.remove();
         }
         requestParameters() {
@@ -384,18 +426,25 @@
             this.panels.forEach((panel, identifier) => this.updatePanel(panel, identifier, data.chart_data, historySeconds));
         }
         async refresh() {
-            clearTimeout(this.timer); this.controller?.abort();
+            clearTimeout(this.timer);
+            this.controller?.abort();
             if (document.hidden || this.dismissed || !this.panels.size) return;
-            const generation = ++this.generation; this.controller = new AbortController();
-            this.status.textContent = this.options.compact ? '' : 'Updating'; this.root.setAttribute('aria-busy', 'true');
+            const generation = ++this.generation;
+            this.controller = new AbortController();
+            this.status.textContent = this.options.compact ? '' : 'Updating';
+            this.root.setAttribute('aria-busy', 'true');
             const parameters = this.requestParameters();
             try {
                 const data = await this.fetchChartData(parameters, this.controller.signal);
                 if (generation !== this.generation) return;
                 this.renderChartData(data, Number(parameters.get('limit_s')));
-                this.status.textContent = data.message || (this.options.compact ? '' : 'Updated ' + new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})); this.root.dataset.state = 'ready';
+                this.status.textContent = data.message || (this.options.compact ? '' : 'Updated ' + new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}));
+                this.root.dataset.state = 'ready';
             } catch (error) {
-                if (error.name !== 'AbortError') { this.status.textContent = 'Charts unavailable'; this.root.dataset.state = 'error'; }
+                if (error.name !== 'AbortError') {
+                    this.status.textContent = 'Charts unavailable';
+                    this.root.dataset.state = 'error';
+                }
             } finally {
                 if (generation === this.generation) {
                     this.root.setAttribute('aria-busy', 'false');
@@ -406,8 +455,10 @@
     }
     function init() {
         document.querySelectorAll('[data-chart-stream]').forEach(root => {
-            const options = JSON.parse(document.getElementById(root.dataset.chartOptions).textContent); new ChartStream(root, options);
+            const options = JSON.parse(document.getElementById(root.dataset.chartOptions).textContent);
+            new ChartStream(root, options);
         });
     }
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+    else init();
 })();
