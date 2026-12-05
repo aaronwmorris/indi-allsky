@@ -1,0 +1,106 @@
+"""Alphabetical device slots using the existing TEMP_SENSOR configuration keys."""
+
+import logging
+
+from . import constants
+
+
+logger = logging.getLogger('indi_allsky')
+
+SENSOR_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+SENSOR_FIELDS = ('CLASSNAME', 'LABEL', 'PIN_1', 'PIN_2', 'USER_VAR_SLOT', 'I2C_ADDRESS', 'TITLE_TEMPLATE')
+SENSOR_DEFAULTS = {
+    letter: {
+        'CLASSNAME': '',
+        'LABEL': 'Sensor {0}'.format(letter),
+        'PIN_1': pin,
+        'PIN_2': '',
+        'USER_VAR_SLOT': 'sensor_user_{0}'.format(slot),
+        'I2C_ADDRESS': address,
+        'TITLE_TEMPLATE': '{name:s} - {label:s} - {probe:s}',
+    }
+    for letter, (pin, slot, address) in zip(SENSOR_LETTERS, (
+        ('D5', 10, '0x77'), ('D6', 20, '0x76'), ('D16', 30, '0x40'),
+        ('D26', 40, '0x50'), ('D25', 50, '0x51'), ('D27', 55, '0x52'),
+    ) + tuple(('', slot, '0x40') for slot in range(11, 33) if slot not in (20, 30)))
+}
+
+
+def sensor_slot_index(slot_key: object) -> int:
+    """Resolve named slots and existing legacy keys without coercing their type."""
+    if isinstance(slot_key, bool) or not isinstance(slot_key, (str, int)):
+        raise TypeError('Sensor slot key must be a string or integer')
+    return constants.SENSOR_INDEX_MAP[slot_key]
+
+
+def sensor_reading_count(sensor_class):
+    """Validate the reading count, allowing zero for drivers such as simulators."""
+    metadata = getattr(sensor_class, 'METADATA', None)
+    if not isinstance(metadata, dict) or not isinstance(metadata.get('name'), str):
+        raise ValueError('Driver metadata must include a text name')
+    count = metadata.get('count')
+    if isinstance(count, bool) or not isinstance(count, int) or not 0 <= count <= 50:
+        raise ValueError('Driver reading count must be an integer between 0 and 50')
+    return count
+
+
+def sensor_form_data(config):
+    settings = config.get('TEMP_SENSOR', {})
+    return {
+        'TEMP_SENSOR__{0}_{1}'.format(letter, field): settings.get('{0}_{1}'.format(letter, field), default)
+        for letter, defaults in SENSOR_DEFAULTS.items() for field, default in defaults.items()
+    }
+
+
+def _resolve_sensor_assignment(letter, defaults, settings, classname):
+    """Resolve the reading slot, selecting the simulator if the slot is invalid."""
+    slot_key = settings.get(letter + '_USER_VAR_SLOT', defaults['USER_VAR_SLOT'])
+    try:
+        return sensor_slot_index(slot_key), classname
+    except (KeyError, TypeError):
+        logger.error(
+            'Invalid slot %r for sensor %s; using simulator at %s',
+            slot_key, letter, defaults['USER_VAR_SLOT'],
+        )
+        return sensor_slot_index(defaults['USER_VAR_SLOT']), None
+
+
+def _initialize_sensor_driver(config, letter, defaults, settings, classname, night_av, astro_av):
+    """Initialize the requested driver, or use the simulator if it cannot be loaded."""
+    from .devices import sensors
+    from .devices.exceptions import DeviceControlException, SensorException
+
+    if not classname:
+        return sensors.sensor_simulator(config, defaults['LABEL'], night_av, astro_av)
+
+    try:
+        sensor_class = getattr(sensors, classname)
+        sensor_reading_count(sensor_class)
+        return sensor_class(
+            config, settings.get(letter + '_LABEL', defaults['LABEL']), night_av, astro_av,
+            pin_1_name=settings.get(letter + '_PIN_1', 'notdefined'),
+            pin_2_name=settings.get(letter + '_PIN_2', 'notdefined'),
+            i2c_address=settings.get(letter + '_I2C_ADDRESS', defaults['I2C_ADDRESS']),
+        )
+    except (AttributeError, ValueError, DeviceControlException, SensorException) as e:
+        logger.error('Error initializing sensor %s: %s', letter, str(e))
+        return sensors.sensor_simulator(config, defaults['LABEL'], night_av, astro_av)
+
+
+def initialize_sensors(config, night_av, astro_av):
+    """Resolve each configured slot and initialize its driver or simulator."""
+    devices = []
+    settings = config.get('TEMP_SENSOR', {})
+    for letter, defaults in SENSOR_DEFAULTS.items():
+        classname = settings.get(letter + '_CLASSNAME')
+        if not classname and letter > 'F':
+            continue
+
+        slot, resolved_classname = _resolve_sensor_assignment(letter, defaults, settings, classname)
+        sensor = _initialize_sensor_driver(
+            config, letter, defaults, settings, resolved_classname, night_av, astro_av,
+        )
+
+        sensor.slot = slot
+        devices.append(sensor)
+    return devices
