@@ -4,7 +4,7 @@ from . import sensors_mapping
 
 
 class CloudinessTracker:
-    """Calculate per-camera cloudiness from a consistent, fresh sensor snapshot."""
+    """Track sensor freshness and smoothing for each camera's cloudiness index."""
 
     def __init__(self, config, sensor_values, sensor_read_times):
         self.config = config
@@ -12,7 +12,8 @@ class CloudinessTracker:
         self.sensor_read_times = sensor_read_times
         self.history = {}
 
-    def _fresh_temperatures(self, indices):
+    def _snapshot_fresh_temperatures(self, indices):
+        """Snapshot readings and read times together, marking stale values unavailable."""
         with self.sensor_values.get_lock():
             indices = tuple(
                 index for index in indices
@@ -36,15 +37,15 @@ class CloudinessTracker:
         if not settings.get('CLOUDINESS_INDEX_ENABLE', False):
             return None
 
-        indices = sensors_mapping.resolve_cloudiness_sensor_indices(self.config)
+        resolved_indices = sensors_mapping.resolve_cloudiness_sensor_indices(self.config)
         # With no resolved channels, take an empty snapshot and clear smoothing history below.
-        readings = self._fresh_temperatures(indices or ())
-        if indices is None:
+        readings_by_index = self._snapshot_fresh_temperatures(resolved_indices or ())
+        if resolved_indices is None:
             raw_index = None
         else:
-            sky_index, ground_index = indices
+            sky_index, ground_index = resolved_indices
             raw_index = sensors_mapping.calculate_cloudiness_from_temperatures(
-                self.config, readings.get(sky_index), readings.get(ground_index))
+                self.config, readings_by_index.get(sky_index), readings_by_index.get(ground_index))
 
         if not settings.get('CLOUDINESS_INDEX_SMOOTHING', False):
             self.history.pop(camera_id, None)

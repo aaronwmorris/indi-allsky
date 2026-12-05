@@ -135,7 +135,7 @@ def _normalize_cloudiness_calibration(
     clear_ground_temp, cloudy_ground_temp,
     temp_unit='c', coefficient=1.0,
 ):
-    """Return the validated clear delta and span in Celsius, or None."""
+    """Return (clear reference delta, clear-to-cloudy delta span) in Celsius, or None."""
     try:
         coefficient = float(coefficient)
         references = tuple(_display_temperature_to_celsius(float(value), temp_unit)
@@ -171,7 +171,11 @@ def validate_cloudiness_calibration(
 
 
 def resolve_cloudiness_sensor_indices(config):
-    """Cache channel resolution by sensor configuration, including in-place edits."""
+    """Resolve sky and ground channel indices, caching by sensor configuration.
+
+    The caller is responsible for reading the channels and checking freshness.
+    In-place configuration edits produce a new cache key.
+    """
     settings = config.get('TEMP_SENSOR', {})
     if not settings.get('CLOUDINESS_INDEX_ENABLE', False):
         return None
@@ -315,7 +319,9 @@ def calculate_cloudiness_from_temperatures(config: Dict[str, Any], sky_temp, gro
 
     Invalid or unavailable data
     ---------------------------
-    Returns ``None`` when disabled or the readings or calibration are invalid.
+    Inputs are sensor readings in the configured display unit; the caller checks
+    their freshness. Returns ``None`` when disabled or readings or calibration
+    are invalid.
     """
     temp_sensor_cfg = config.get('TEMP_SENSOR', {})
 
@@ -340,7 +346,7 @@ def calculate_cloudiness_from_temperatures(config: Dict[str, Any], sky_temp, gro
         return None
 
     try:
-        calibration = _normalize_cloudiness_calibration(
+        normalized_calibration = _normalize_cloudiness_calibration(
             temp_sensor_cfg['CLOUDINESS_INDEX_CLEAR_TEMP'],
             temp_sensor_cfg['CLOUDINESS_INDEX_CLOUDY_TEMP'],
             temp_sensor_cfg['CLOUDINESS_INDEX_CLEAR_GROUND_TEMP'],
@@ -361,16 +367,17 @@ def calculate_cloudiness_from_temperatures(config: Dict[str, Any], sky_temp, gro
     if not all(math.isfinite(value) for value in (sky_temp_c, ground_temp_c)):
         return None
 
-    if calibration is None:
+    if normalized_calibration is None:
         logger.error('Calculated delta between cloudy and clear references is insufficient; '
                      'the ground-to-sky temperature difference under clear skies must be more than '
                      '2.0 C greater than under cloudy skies. '
                      'If these readings are correct, the sensor may be having problems.')
         return None
 
-    clear_delta, span = calibration
+    clear_reference_delta, calibration_span = normalized_calibration
+    live_delta = ground_temp_c - sky_temp_c
 
-    cloudiness_index = ((clear_delta - (ground_temp_c - sky_temp_c)) / span) * 100.0
+    cloudiness_index = ((clear_reference_delta - live_delta) / calibration_span) * 100.0
     if not math.isfinite(cloudiness_index):
         return None
     return max(0.0, min(100.0, cloudiness_index))
