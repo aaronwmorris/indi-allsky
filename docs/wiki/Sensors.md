@@ -219,10 +219,10 @@ Note:  The pin designated as 1-Wire cannot be used as a GPIO pin while this over
 | ICM20x   | IMU | Untested |
 | MPU6050  | IMU | Working |
 | AS3935   | Lightning | Working (beta) |
-| WH-SP-RG | Rain rate / rainfall | Working - tested on Raspberry Pi 5 |
+| WH-SP-RG (DO) | Rain rate / rainfall | Working - tested on Raspberry Pi 5 |
 
-### MISOL WH-SP-RG tipping bucket rain gauge ###
-Select **MISOL WH-SP-RG Tipping Bucket - pulse output (2 slots)** under
+### MISOL WH-SP-RG (DO) tipping bucket rain gauge ###
+Select **MISOL WH-SP-RG (DO) Tipping Bucket - pulse output (2 slots)** under
 **Rain Sensors**, alongside the FC-37. Set **Pin/Port 1** to the GPIO pin
 connected to the reed switch, for example `D25` (BCM GPIO25, physical pin 22).
 Connect the other switch wire to **GND**. The input uses an internal pull-up

@@ -18,7 +18,7 @@ class RainSensorWhSpRg(SensorBase):
     DAY_SECONDS = 86400
 
     METADATA = {
-        'name': 'MISOL WH-SP-RG Rain Gauge',
+        'name': 'MISOL WH-SP-RG (DO) Rain Gauge',
         'description': 'WH-SP-RG tipping bucket rain gauge (pulse output)',
         'count': 2,
         'labels': (

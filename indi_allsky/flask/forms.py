@@ -4284,7 +4284,8 @@ class IndiAllskyConfigForm(FlaskForm):
         ),
         'Rain Sensors' : (
             ('blinka_rain_sensor_fc37', 'FC-37 Rain Sensor - digital (1 slot)'),
-            ('blinka_rain_sensor_wh_sp_rg', 'MISOL WH-SP-RG Tipping Bucket - pulse output (2 slots)'),
+            # A future I2C version should use the suffix (I2C) instead of (DO).
+            ('blinka_rain_sensor_wh_sp_rg', 'MISOL WH-SP-RG (DO) Tipping Bucket - pulse output (2 slots)'),
         ),
         'Remote' : (
             ('mqtt_broker_sensor', 'MQTT Broker Sensor - (10 slots)'),
