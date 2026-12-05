@@ -5,11 +5,12 @@ import json
 import logging
 import math
 import sys
+import time
 from functools import lru_cache
 from multiprocessing import Array
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -44,8 +45,19 @@ def _exec_source(relative_path, body, namespace):
     exec(compile(ast.Module(body=body, type_ignores=[]), str(_SOURCE_ROOT / relative_path), 'exec'), namespace)
 
 
-def _values(mapping):
-    return lambda index: mapping.get(index)
+def _tracker(config, readings):
+    values = Array('d', [0.0] * 110)
+    read_times = Array('d', [0.0] * 110)
+    now = time.monotonic()
+    for index, value in readings.items():
+        if value is not None:
+            values[index] = value
+            read_times[index] = now
+    return CloudinessTracker(config, values, read_times)
+
+
+def _calculate_cloudiness(config, readings):
+    return _tracker(config, readings).calculate(17)
 
 
 @pytest.mark.parametrize('current, history, expected', [
@@ -361,19 +373,18 @@ def test_returns_none_until_calibration_is_enabled(monkeypatch, config):
         assert name != 'devices'
         return original_import(name, *args, **kwargs)
 
-    def get_sensor_value(index):
-        pytest.fail('Disabled Cloudiness must not read sensor values')
-
     monkeypatch.setattr(builtins, '__import__', import_without_sensors)
-    assert sensors_mapping.calculate_cloudiness_index(config, get_sensor_value) is None
+    values = Mock()
+    assert CloudinessTracker(config, values, None).calculate(17) is None
+    values.get_lock.assert_not_called()
 
 
 def test_paired_ambient_calibration_interpolates_live_temperature_difference():
     # A live ground-to-sky difference of 15 C is halfway between 30 C clear
     # and 0 C cloudy reference differences.
-    cloudiness_index = sensors_mapping.calculate_cloudiness_index(
+    cloudiness_index = _calculate_cloudiness(
         _config(),
-        _values({10: 10.0, 11: -5.0}),
+        {10: 10.0, 11: -5.0},
     )
 
     assert cloudiness_index == 50.0
@@ -391,14 +402,14 @@ def test_index_calculation_accepts_temperatures_without_resolving_sensors(monkey
 def test_clamps_values_outside_calibrated_range():
     config = _config()
 
-    assert sensors_mapping.calculate_cloudiness_index(config, _values({10: 10.0, 11: -25.0})) == 0.0
-    assert sensors_mapping.calculate_cloudiness_index(config, _values({10: 10.0, 11: 15.0})) == 100.0
+    assert _calculate_cloudiness(config, {10: 10.0, 11: -25.0}) == 0.0
+    assert _calculate_cloudiness(config, {10: 10.0, 11: 15.0}) == 100.0
 
 
 def test_rejects_equal_calibration_references():
     config = _config(CLOUDINESS_INDEX_CLOUDY_TEMP=-20.0)
 
-    assert sensors_mapping.calculate_cloudiness_index(config, _values({10: 10.0, 11: -5.0})) is None
+    assert _calculate_cloudiness(config, {10: 10.0, 11: -5.0}) is None
 
 
 @pytest.mark.parametrize('slot', ['missing', None, '', 'invalid', 'sensor_user_999', 999])
@@ -406,14 +417,11 @@ def test_cloudiness_does_not_read_slot_ten_for_malformed_cloud_sensor_slot(slot)
     config = _config(A_USER_VAR_SLOT=slot)
     if slot == 'missing':
         del config['TEMP_SENSOR']['A_USER_VAR_SLOT']
-    read_indices = []
-
-    def get_sensor_value(index):
-        read_indices.append(index)
-        return {10: 10.0, 11: -5.0}.get(index)
-
-    assert sensors_mapping.calculate_cloudiness_index(config, get_sensor_value) is None
-    assert read_indices == []
+    values = MagicMock()
+    values.__len__.return_value = 110
+    tracker = CloudinessTracker(config, values, Array('d', [100.0] * 110))
+    assert tracker.calculate(17) is None
+    values.__getitem__.assert_not_called()
 
 
 def test_cloudiness_ignores_malformed_slot_when_another_mlx_is_valid():
@@ -422,8 +430,8 @@ def test_cloudiness_ignores_malformed_slot_when_another_mlx_is_valid():
         B_CLASSNAME='blinka_temp_sensor_mlx90615_i2c',
         B_USER_VAR_SLOT='sensor_user_20',
     )
-    assert sensors_mapping.calculate_cloudiness_index(
-        config, _values({20: 10.0, 21: -5.0})) == 50.0
+    assert _calculate_cloudiness(
+        config, {20: 10.0, 21: -5.0}) == 50.0
 
 
 @pytest.mark.parametrize('unit', ['c', 'f', 'k'])
@@ -447,8 +455,8 @@ def test_calibration_span_must_exceed_two_celsius(clear_delta, cloudy_delta, val
         CLOUDINESS_INDEX_CLOUDY_GROUND_TEMP=reference(15.0),
     )
     midpoint = (clear_delta + cloudy_delta) / 2.0
-    result = sensors_mapping.calculate_cloudiness_index(
-        config, _values({10: 10.0, 11: 10.0 - midpoint}))
+    result = _calculate_cloudiness(
+        config, {10: 10.0, 11: 10.0 - midpoint})
 
     if valid:
         assert result == pytest.approx(50.0)
@@ -582,8 +590,8 @@ def test_coefficient_and_offset_correct_raw_sky_temperatures(coefficient, ground
         config['TEMP_SENSOR'][key] = config['TEMP_SENSOR'][key] * scale + shift
     config['TEMP_DISPLAY'] = display_unit
     scale, shift = conversions[display_unit]
-    cloudiness_index = sensors_mapping.calculate_cloudiness_index(
-        config, _values({10: ground_temp * scale + shift, 11: -5.0 * scale + shift}),
+    cloudiness_index = _calculate_cloudiness(
+        config, {10: ground_temp * scale + shift, 11: -5.0 * scale + shift},
     )
 
     # The Celsius offset shifts only the live sky reading; calibration span is 30 C * coefficient.
@@ -600,8 +608,8 @@ def test_offset_shifts_live_sky_reading_only(display_unit, offset, expected):
     config['TEMP_DISPLAY'] = display_unit
     scale, shift = {'c': (1.0, 0.0), 'f': (1.8, 32.0), 'k': (1.0, 273.15)}[display_unit]
 
-    cloudiness_index = sensors_mapping.calculate_cloudiness_index(
-        config, _values({10: 10.0 * scale + shift, 11: -5.0 * scale + shift}))
+    cloudiness_index = _calculate_cloudiness(
+        config, {10: 10.0 * scale + shift, 11: -5.0 * scale + shift})
 
     assert cloudiness_index == pytest.approx(expected)
 
@@ -622,7 +630,7 @@ def test_selected_ground_sensor_is_used_when_mlx_has_no_ambient_reference():
         },
     }
 
-    assert sensors_mapping.calculate_cloudiness_index(config, _values({10: -5.0, 11: 10.0})) == 50.0
+    assert _calculate_cloudiness(config, {10: -5.0, 11: 10.0}) == 50.0
 
 
 def test_mlx_without_paired_ambient_requires_a_selected_ground_sensor():
@@ -638,16 +646,16 @@ def test_mlx_without_paired_ambient_requires_a_selected_ground_sensor():
         },
     }
 
-    assert sensors_mapping.calculate_cloudiness_index(config, _values({10: -5.0})) is None
+    assert _calculate_cloudiness(config, {10: -5.0}) is None
 
 
 def test_selected_ground_sensor_overrides_paired_mlx_ambient():
-    cloudiness_index = sensors_mapping.calculate_cloudiness_index(
+    cloudiness_index = _calculate_cloudiness(
         _config(
             CLOUDINESS_INDEX_USE_GROUND_SENSOR=True,
             CLOUDINESS_INDEX_GROUND_SENSOR='sensor_user_12',
         ),
-        _values({10: 40.0, 11: -5.0, 12: 10.0}),
+        {10: 40.0, 11: -5.0, 12: 10.0},
     )
 
     assert cloudiness_index == 50.0
@@ -663,8 +671,8 @@ def test_cloudiness_rejects_cached_external_ambient_sources(classname):
         CLOUDINESS_INDEX_USE_GROUND_SENSOR=True,
         CLOUDINESS_INDEX_GROUND_SENSOR='sensor_user_12',
     )
-    assert sensors_mapping.calculate_cloudiness_index(
-        config, _values({10: 10.0, 11: -5.0, 12: 10.0})) is None
+    assert _calculate_cloudiness(
+        config, {10: 10.0, 11: -5.0, 12: 10.0}) is None
 
 
 @pytest.mark.parametrize('ground_slot', ['sensor_user_11', 'sensor_user_13', 'sensor_user_20'])
@@ -673,8 +681,8 @@ def test_cloudiness_rejects_sky_nontemperature_and_unconfigured_ambient_slots(gr
         CLOUDINESS_INDEX_USE_GROUND_SENSOR=True,
         CLOUDINESS_INDEX_GROUND_SENSOR=ground_slot,
     )
-    assert sensors_mapping.calculate_cloudiness_index(
-        config, _values({10: 10.0, 11: -5.0, 12: 10.0, 13: 50.0, 20: 10.0})) is None
+    assert _calculate_cloudiness(
+        config, {10: 10.0, 11: -5.0, 12: 10.0, 13: 50.0, 20: 10.0}) is None
 
 
 @pytest.mark.parametrize('classname,expected', [
@@ -725,9 +733,9 @@ def test_cloudiness_form_filters_and_validates_ambient_sources(enabled, ground_s
 
 
 def test_paired_mlx_ambient_is_used_until_external_sensor_is_enabled():
-    cloudiness_index = sensors_mapping.calculate_cloudiness_index(
+    cloudiness_index = _calculate_cloudiness(
         _config(CLOUDINESS_INDEX_GROUND_SENSOR='sensor_user_12'),
-        _values({10: 10.0, 11: -5.0, 12: 40.0}),
+        {10: 10.0, 11: -5.0, 12: 40.0},
     )
 
     assert cloudiness_index == 50.0
@@ -739,7 +747,7 @@ def test_multiple_cloud_sensors_require_an_explicit_selection():
         B_USER_VAR_SLOT='sensor_user_20',
     )
 
-    assert sensors_mapping.calculate_cloudiness_index(config, _values({10: 10.0, 11: -5.0, 20: 10.0, 21: -5.0})) is None
+    assert _calculate_cloudiness(config, {10: 10.0, 11: -5.0, 20: 10.0, 21: -5.0}) is None
 
 
 def test_selected_cloud_sensor_is_used_when_multiple_are_configured():
@@ -749,9 +757,9 @@ def test_selected_cloud_sensor_is_used_when_multiple_are_configured():
         CLOUDINESS_INDEX_SENSOR='sensor_user_20',
     )
 
-    cloudiness_index = sensors_mapping.calculate_cloudiness_index(
+    cloudiness_index = _calculate_cloudiness(
         config,
-        _values({10: 10.0, 11: -20.0, 20: 10.0, 21: -5.0}),
+        {10: 10.0, 11: -20.0, 20: 10.0, 21: -5.0},
     )
 
     assert cloudiness_index == 50.0
@@ -764,7 +772,7 @@ def test_reference_units_are_independent_of_live_display_units(unit, ambient, sk
     config = _config()
     config['TEMP_DISPLAY'] = unit
 
-    cloudiness_index = sensors_mapping.calculate_cloudiness_index(config, _values({10: ambient, 11: sky}))
+    cloudiness_index = _calculate_cloudiness(config, {10: ambient, 11: sky})
 
     assert cloudiness_index == 50.0
 
@@ -774,7 +782,7 @@ def test_reference_units_are_independent_of_live_display_units(unit, ambient, sk
 def test_invalid_live_readings_are_unavailable(index, value):
     values = {10: 10.0, 11: -5.0}
     values[index] = value
-    assert sensors_mapping.calculate_cloudiness_index(_config(), _values(values)) is None
+    assert _calculate_cloudiness(_config(), values) is None
 
 
 @pytest.mark.parametrize('key', [
@@ -784,8 +792,8 @@ def test_invalid_live_readings_are_unavailable(index, value):
 ])
 @pytest.mark.parametrize('value', [float('nan'), float('inf'), -float('inf')])
 def test_nonfinite_calibration_is_unavailable(key, value):
-    assert sensors_mapping.calculate_cloudiness_index(
-        _config(**{key: value}), _values({10: 10.0, 11: -5.0})) is None
+    assert _calculate_cloudiness(
+        _config(**{key: value}), {10: 10.0, 11: -5.0}) is None
 
 
 @pytest.mark.parametrize('name', [
@@ -889,11 +897,10 @@ def test_cloudiness_number_save_preserves_blanks_and_saves_valid_values(value):
 
 
 def test_disabled_calculation_does_not_access_sensor_values():
-    def unavailable(index):
-        raise AssertionError('Disabled cloudiness must not access live sensors')
-
-    assert sensors_mapping.calculate_cloudiness_index(
-        _config(CLOUDINESS_INDEX_ENABLE=False), unavailable) is None
+    values = Mock()
+    tracker = CloudinessTracker(_config(CLOUDINESS_INDEX_ENABLE=False), values, None)
+    assert tracker.calculate(17) is None
+    values.get_lock.assert_not_called()
 
 
 @pytest.mark.parametrize('read_time', [
@@ -941,18 +948,17 @@ def test_fresh_zero_temperature_is_valid():
 
 
 @pytest.mark.parametrize('index', [10, 11, 12])
-def test_cloudiness_requires_fresh_sky_and_selected_ambient(index):
-    values = [0.0] * 110
+def test_cloudiness_requires_fresh_sky_and_selected_ambient(monkeypatch, index):
+    values = Array('d', [0.0] * 110)
     values[10:13] = [10.0, -5.0, 10.0]
-    read_times = [100.0] * 110
+    read_times = Array('d', [100.0] * 110)
     read_times[index] = 0.0
     config = _config(
         CLOUDINESS_INDEX_USE_GROUND_SENSOR=index == 12,
         CLOUDINESS_INDEX_GROUND_SENSOR='sensor_user_12',
     )
-    assert sensors_mapping.calculate_cloudiness_index(
-        config, lambda slot: sensors_mapping.get_fresh_sensor_value(
-            values, read_times, slot, now=101.0)) is None
+    monkeypatch.setattr(cloudiness, 'time', SimpleNamespace(monotonic=lambda: 101.0))
+    assert CloudinessTracker(config, values, read_times).calculate(17) is None
 
 
 @pytest.mark.parametrize('data_factory', [tuple, iter])
@@ -1178,9 +1184,9 @@ def test_cloudiness_channel_resolution_is_reused_without_rescanning_metadata(mon
         assert sensors_mapping.resolve_cloudiness_sensor_indices(config) == (11, 12)
         initial_calls = (labels.calls, offsets.call_count)
         assert labels.calls > 0 and offsets.call_count > 0
+        tracker = _tracker(config, {11: -5.0, 12: 10.0})
         for _ in range(3):
-            assert sensors_mapping.calculate_cloudiness_index(
-                config, _values({11: -5.0, 12: 10.0})) == 50.0
+            assert tracker.calculate(17) == 50.0
         assert (labels.calls, offsets.call_count) == initial_calls
     finally:
         sensors_mapping._resolve_cloudiness_sensor_indices.cache_clear()
@@ -1236,13 +1242,13 @@ def test_reload_loop_stops_workers_before_config_reload_and_restarts_afterward()
     ('CLOUDINESS_INDEX_OFFSET', 100.1),
 ])
 def test_runtime_enforces_form_calibration_limits(key, value):
-    assert sensors_mapping.calculate_cloudiness_index(
-        _config(**{key: value}), _values({10: 10.0, 11: -5.0})) is None
+    assert _calculate_cloudiness(
+        _config(**{key: value}), {10: 10.0, 11: -5.0}) is None
 
 
 def test_overflow_from_finite_readings_is_unavailable():
-    assert sensors_mapping.calculate_cloudiness_index(
-        _config(), _values({10: -1e308, 11: 1e308})) is None
+    assert _calculate_cloudiness(
+        _config(), {10: -1e308, 11: 1e308}) is None
 
 
 def _allsky_sensor_controller(config):

@@ -58,5 +58,5 @@ class CloudinessTracker:
 
         result = sensors_mapping.apply_cloudiness_smoothing(raw_index, history)
         history.append(raw_index)
-        del history[:-3]
+        history[:] = history[-3:]
         return result

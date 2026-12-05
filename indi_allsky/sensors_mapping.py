@@ -246,23 +246,6 @@ def _resolve_cloudiness_sensor_indices(configured_sensors, selected_slot,
     return sky_index, ground_index
 
 
-def calculate_cloudiness_index(config: Dict[str, Any], get_sensor_value) -> Any:
-    """Resolve and read configured channels before calculating the index."""
-    if not config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_ENABLE', False):
-        return None
-
-    indices = resolve_cloudiness_sensor_indices(config)
-    if indices is None:
-        return None
-
-    sky_index, ground_index = indices
-    sky_temp = get_sensor_value(sky_index)
-    if sky_temp is None:
-        return None
-
-    return calculate_cloudiness_from_temperatures(config, sky_temp, get_sensor_value(ground_index))
-
-
 def calculate_cloudiness_from_temperatures(config: Dict[str, Any], sky_temp, ground_temp) -> Any:
     """
     Derive a 0-100 local cloudiness index from sky and ground temperatures.
