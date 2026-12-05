@@ -3152,17 +3152,20 @@ class ConfigView(FormView):
             'TEMP_SENSOR__F_USER_VAR_SLOT'   : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('F_USER_VAR_SLOT', 'sensor_user_55'),
             'TEMP_SENSOR__F_TITLE_TEMPLATE'  : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('F_TITLE_TEMPLATE', '{name:s} - {label:s} - {probe:s}'),
             'TEMP_SENSOR__FC37_ACTIVE_LOW'   : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('FC37_ACTIVE_LOW', True),
+            # Cloudiness controls and sensor selection
             'TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE'       : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_ENABLE', False),
             'TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING'  : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_SHOW_TUNING', False),
             'TEMP_SENSOR__CLOUDINESS_INDEX_SMOOTHING'    : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_SMOOTHING', False),
             'TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR'       : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_SENSOR', ''),
             'TEMP_SENSOR__CLOUDINESS_INDEX_USE_GROUND_SENSOR' : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_USE_GROUND_SENSOR', False),
             'TEMP_SENSOR__CLOUDINESS_INDEX_GROUND_SENSOR' : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_GROUND_SENSOR', ''),
+            # Calibration references and units
             'TEMP_SENSOR__CLOUDINESS_INDEX_TEMP_UNIT'    : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_TEMP_UNIT', 'c'),
             'TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_TEMP'   : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_CLEAR_TEMP', 0.0),
             'TEMP_SENSOR__CLOUDINESS_INDEX_CLOUDY_TEMP'  : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_CLOUDY_TEMP', 0.0),
             'TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_GROUND_TEMP' : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_CLEAR_GROUND_TEMP', 0.0),
             'TEMP_SENSOR__CLOUDINESS_INDEX_CLOUDY_GROUND_TEMP' : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_CLOUDY_GROUND_TEMP', 0.0),
+            # Optional tuning
             'TEMP_SENSOR__CLOUDINESS_INDEX_COEFFICIENT'  : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_COEFFICIENT', 1.0),
             'TEMP_SENSOR__CLOUDINESS_INDEX_OFFSET'       : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_OFFSET', 0.0),
             'TEMP_SENSOR__OPENWEATHERMAP_APIKEY' : self.indi_allsky_config.get('TEMP_SENSOR', {}).get('OPENWEATHERMAP_APIKEY', ''),

@@ -35,7 +35,7 @@ def _write_sensor_data(values, sensor, sensor_data):
         ('rain', constants.SENSOR_USER_RAIN),
     )
     writes = [(index, float(sensor_data[key])) for key, index in ancillary_slots
-              if not isinstance(sensor_data.get(key), type(None))]
+              if sensor_data.get(key) is not None]
     readings = [float(value) for value in sensor_data['data']]
     writes.extend((sensor.slot + offset, value) for offset, value in enumerate(readings))
 
