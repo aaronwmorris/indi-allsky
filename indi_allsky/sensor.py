@@ -696,6 +696,12 @@ class SensorWorker(Process):
                     if not isinstance(sensor_data.get('rain'), type(None)):
                         self.sensors_user_av[constants.SENSOR_USER_RAIN] = float(sensor_data['rain'])
 
+                    if sensor_data.get('rain_rate') is not None:
+                        self.sensors_user_av[constants.SENSOR_USER_RAIN_RATE] = float(sensor_data['rain_rate'])
+
+                    if sensor_data.get('rain_24h') is not None:
+                        self.sensors_user_av[constants.SENSOR_USER_RAIN_24H] = float(sensor_data['rain_24h'])
+
 
                     for i, v in enumerate(sensor_data['data']):
                         self.sensors_user_av[sensor.slot + i] = float(v)
