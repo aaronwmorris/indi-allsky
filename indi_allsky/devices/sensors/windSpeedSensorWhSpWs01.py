@@ -1,0 +1,117 @@
+import logging
+import time
+from threading import Lock
+
+from .sensorBase import SensorBase
+from ... import constants
+from ..exceptions import SensorException
+
+logger = logging.getLogger('indi_allsky')
+
+
+class WindSpeedSensorWhSpWs01(SensorBase):
+
+    MPS_PER_HZ = 2.4 / 3.6  # 2.4 km/h per Hz
+
+    METADATA = {
+        'name': 'WH-SP-WS01 Cup Anemometer',
+        'description': 'WH-SP-WS01 cup anemometer (pulse output)',
+        'count': 1,
+        'labels': (
+            'Wind Speed',
+        ),
+        'types': (
+            constants.SENSOR_WIND_SPEED,
+        ),
+    }
+
+
+    def __init__(self, *args, **kwargs):
+        super(WindSpeedSensorWhSpWs01, self).__init__(*args, **kwargs)
+
+        pin_1_name = kwargs.get('pin_1_name')
+        if not pin_1_name:
+            raise SensorException('WH-SP-WS01 sensor pin not configured (TEMP_SENSOR.__*_PIN_1)')
+
+        try:
+            import board
+            from gpiozero import Button
+            from gpiozero.exc import GPIOZeroError
+        except ImportError as e:
+            raise SensorException('WH-SP-WS01 sensor requires board/gpiozero support: %s' % str(e)) from e
+
+        if not hasattr(board, pin_1_name):
+            raise SensorException('WH-SP-WS01 sensor pin name "%s" is not valid' % pin_1_name)
+
+        self._pulse_lock = Lock()
+        self._pulse_count = 0
+        self.input_device = None
+
+        try:
+            self.input_device = Button(
+                getattr(board, pin_1_name).id,
+                pull_up=True,
+                bounce_time=0.02,
+            )
+            self.last_update = time.monotonic()
+            self.input_device.when_pressed = self._count_pulse
+        except (OSError, ValueError, TypeError, AttributeError, RuntimeError, GPIOZeroError) as e:
+            # A cleanup failure must not replace the SensorException, which lets SensorWorker fall back to a simulator.
+            try:
+                self.deinit()
+            except (OSError, ValueError, TypeError, AttributeError, RuntimeError, GPIOZeroError) as cleanup_error:
+                logger.error('[%s] Unable to release WH-SP-WS01 GPIO after failed initialization: %s', self.name, str(cleanup_error))
+                self.input_device = None
+            raise SensorException('Unable to initialize WH-SP-WS01 sensor on pin %s: %s' % (pin_1_name, str(e))) from e
+
+        logger.info('[%s] Initialized WH-SP-WS01 cup anemometer on pin %s with pull-up', self.name, pin_1_name)
+
+
+    def _count_pulse(self):
+        with self._pulse_lock:
+            self._pulse_count += 1
+
+
+    def _convert_wind_speed(self, wind_speed_mps):
+        convert = {
+            'mph': self.mps2miph,
+            'knots': self.mps2knots,
+            'kph': self.mps2kmph,
+        }.get(self.config.get('WINDSPEED_DISPLAY'))
+        return convert(wind_speed_mps) if convert else wind_speed_mps
+
+
+    def update(self):
+        # The pulse window is timed with a monotonic clock because the wall clock can
+        # jump (NTP sync after boot on a Pi without an RTC, manual changes), which would
+        # inflate the speed or produce a negative interval.
+        # Reading the clock and resetting the count under the callback lock assigns a
+        # pulse arriving during update() to exactly one window.
+        with self._pulse_lock:
+            now = time.monotonic()
+            elapsed = now - self.last_update
+            pulse_count = self._pulse_count
+            self.last_update = now
+            self._pulse_count = 0
+
+        if elapsed <= 0:
+            wind_speed_mps = 0.0
+        else:
+            wind_speed_mps = (pulse_count / elapsed) * self.MPS_PER_HZ
+
+        wind_speed = self._convert_wind_speed(wind_speed_mps)
+
+        logger.info('[%s] WH-SP-WS01 wind speed: %0.1f (%d pulses in %0.3f seconds)', self.name, wind_speed, pulse_count, elapsed)
+
+        return {
+            'wind_speed': wind_speed,
+            'data': (
+                wind_speed,
+            ),
+        }
+
+
+    def deinit(self):
+        if self.input_device is not None:
+            self.input_device.close()
+            self.input_device = None
