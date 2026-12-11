@@ -38,6 +38,7 @@ indi-allsky is software used to manage a Linux-based All Sky Camera using the IN
     * Astrospheric API
     * Ambient Weather API
     * Ecowitt API
+    * Ecowitt Local API
 * Native Fan controller support
     * Standard
     * PWM Controlled
