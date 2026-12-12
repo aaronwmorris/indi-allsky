@@ -14,12 +14,34 @@ from . import constants
 from .devices import generic as indi_allsky_gpios
 from .devices import dew_heaters
 from .devices import fans
-from .devices import sensors as indi_allsky_sensors
-from .devices.exceptions import SensorException
 from .devices.exceptions import SensorReadException
 from .devices.exceptions import DeviceControlException
 
 logger = logging.getLogger('indi_allsky')
+
+
+def _map_sensor_readings(sensor, sensor_data, values):
+    """Write sensor readings while the caller holds the shared values lock."""
+    if sensor_data.get('dew_point') is not None:
+        values[constants.SENSOR_USER_DEW_POINT] = float(sensor_data['dew_point'])
+
+    if sensor_data.get('frost_point') is not None:
+        values[constants.SENSOR_USER_FROST_POINT] = float(sensor_data['frost_point'])
+
+    if sensor_data.get('heat_index') is not None:
+        values[constants.SENSOR_USER_HEAT_INDEX] = float(sensor_data['heat_index'])
+
+    if sensor_data.get('wind_degrees') is not None:
+        values[constants.SENSOR_USER_WIND_DIR] = float(sensor_data['wind_degrees'])
+
+    if sensor_data.get('sqm_mag') is not None:
+        values[constants.SENSOR_USER_SENSOR_SQM_MAG] = float(sensor_data['sqm_mag'])
+
+    if sensor_data.get('rain') is not None:
+        values[constants.SENSOR_USER_RAIN] = float(sensor_data['rain'])
+
+    for i, v in enumerate(sensor_data['data']):
+        values[sensor.slot + i] = float(v)
 
 
 ### lgpio module appears to not be thread safe when using with multiprocessing
@@ -431,244 +453,9 @@ class SensorWorker(Process):
 
 
     def init_sensors(self):
-        ### Sensor A
-        a_sensor_classname = self.config.get('TEMP_SENSOR', {}).get('A_CLASSNAME')
-        if a_sensor_classname:
-            a_sensor = getattr(indi_allsky_sensors, a_sensor_classname)
+        from .sensor_slots import initialize_sensors
 
-            a_sensor_label = self.config.get('TEMP_SENSOR', {}).get('A_LABEL', 'Sensor A')
-            a_sensor_i2c_address = self.config.get('TEMP_SENSOR', {}).get('A_I2C_ADDRESS', '0x77')
-            a_sensor_pin_1_name = self.config.get('TEMP_SENSOR', {}).get('A_PIN_1', 'notdefined')
-            a_sensor_pin_2_name = self.config.get('TEMP_SENSOR', {}).get('A_PIN_2', 'notdefined')
-
-            try:
-                self.sensors[0] = a_sensor(
-                    self.config,
-                    a_sensor_label,
-                    self.night_av,
-                    self.astro_av,
-                    pin_1_name=a_sensor_pin_1_name,
-                    pin_2_name=a_sensor_pin_2_name,
-                    i2c_address=a_sensor_i2c_address,
-                )
-            except (DeviceControlException, SensorException) as e:
-                logger.error('Error initializing sensor: %s', str(e))
-                self.sensors[0] = indi_allsky_sensors.sensor_simulator(
-                    self.config,
-                    'Sensor A',
-                    self.night_av,
-                    self.astro_av,
-                )
-        else:
-            self.sensors[0] = indi_allsky_sensors.sensor_simulator(
-                self.config,
-                'Sensor A',
-                self.night_av,
-                self.astro_av,
-            )
-
-        sensor_0_key = self.config.get('TEMP_SENSOR', {}).get('A_USER_VAR_SLOT', 'sensor_user_10')
-        self.sensors[0].slot = constants.SENSOR_INDEX_MAP[sensor_0_key]
-
-
-        ### Sensor B
-        b_sensor_classname = self.config.get('TEMP_SENSOR', {}).get('B_CLASSNAME')
-        if b_sensor_classname:
-            b_sensor = getattr(indi_allsky_sensors, b_sensor_classname)
-
-            b_sensor_label = self.config.get('TEMP_SENSOR', {}).get('B_LABEL', 'Sensor B')
-            b_sensor_i2c_address = self.config.get('TEMP_SENSOR', {}).get('B_I2C_ADDRESS', '0x76')
-            b_sensor_pin_1_name = self.config.get('TEMP_SENSOR', {}).get('B_PIN_1', 'notdefined')
-            b_sensor_pin_2_name = self.config.get('TEMP_SENSOR', {}).get('B_PIN_2', 'notdefined')
-
-            try:
-                self.sensors[1] = b_sensor(
-                    self.config,
-                    b_sensor_label,
-                    self.night_av,
-                    self.astro_av,
-                    pin_1_name=b_sensor_pin_1_name,
-                    pin_2_name=b_sensor_pin_2_name,
-                    i2c_address=b_sensor_i2c_address,
-                )
-            except (DeviceControlException, SensorException) as e:
-                logger.error('Error initializing sensor: %s', str(e))
-                self.sensors[1] = indi_allsky_sensors.sensor_simulator(
-                    self.config,
-                    'Sensor B',
-                    self.night_av,
-                    self.astro_av,
-                )
-        else:
-            self.sensors[1] = indi_allsky_sensors.sensor_simulator(
-                self.config,
-                'Sensor B',
-                self.night_av,
-                self.astro_av,
-            )
-
-        sensor_1_key = self.config.get('TEMP_SENSOR', {}).get('B_USER_VAR_SLOT', 'sensor_user_20')
-        self.sensors[1].slot = constants.SENSOR_INDEX_MAP[sensor_1_key]
-
-
-        ### Sensor C
-        c_sensor_classname = self.config.get('TEMP_SENSOR', {}).get('C_CLASSNAME')
-        if c_sensor_classname:
-            c_sensor = getattr(indi_allsky_sensors, c_sensor_classname)
-
-            c_sensor_label = self.config.get('TEMP_SENSOR', {}).get('C_LABEL', 'Sensor C')
-            c_sensor_i2c_address = self.config.get('TEMP_SENSOR', {}).get('C_I2C_ADDRESS', '0x40')
-            c_sensor_pin_1_name = self.config.get('TEMP_SENSOR', {}).get('C_PIN_1', 'notdefined')
-            c_sensor_pin_2_name = self.config.get('TEMP_SENSOR', {}).get('C_PIN_2', 'notdefined')
-
-            try:
-                self.sensors[2] = c_sensor(
-                    self.config,
-                    c_sensor_label,
-                    self.night_av,
-                    self.astro_av,
-                    pin_1_name=c_sensor_pin_1_name,
-                    pin_2_name=c_sensor_pin_2_name,
-                    i2c_address=c_sensor_i2c_address,
-                )
-            except (DeviceControlException, SensorException) as e:
-                logger.error('Error initializing sensor: %s', str(e))
-                self.sensors[2] = indi_allsky_sensors.sensor_simulator(
-                    self.config,
-                    'Sensor C',
-                    self.night_av,
-                    self.astro_av,
-                )
-        else:
-            self.sensors[2] = indi_allsky_sensors.sensor_simulator(
-                self.config,
-                'Sensor C',
-                self.night_av,
-                self.astro_av,
-            )
-
-        sensor_2_key = self.config.get('TEMP_SENSOR', {}).get('C_USER_VAR_SLOT', 'sensor_user_30')
-        self.sensors[2].slot = constants.SENSOR_INDEX_MAP[sensor_2_key]
-
-
-        ### Sensor D
-        d_sensor_classname = self.config.get('TEMP_SENSOR', {}).get('D_CLASSNAME')
-        if d_sensor_classname:
-            d_sensor = getattr(indi_allsky_sensors, d_sensor_classname)
-
-            d_sensor_label = self.config.get('TEMP_SENSOR', {}).get('D_LABEL', 'Sensor D')
-            d_sensor_i2c_address = self.config.get('TEMP_SENSOR', {}).get('D_I2C_ADDRESS', '0x50')
-            d_sensor_pin_1_name = self.config.get('TEMP_SENSOR', {}).get('D_PIN_1', 'notdefined')
-            d_sensor_pin_2_name = self.config.get('TEMP_SENSOR', {}).get('D_PIN_2', 'notdefined')
-
-            try:
-                self.sensors[3] = d_sensor(
-                    self.config,
-                    d_sensor_label,
-                    self.night_av,
-                    self.astro_av,
-                    pin_1_name=d_sensor_pin_1_name,
-                    pin_2_name=d_sensor_pin_2_name,
-                    i2c_address=d_sensor_i2c_address,
-                )
-            except (DeviceControlException, SensorException) as e:
-                logger.error('Error initializing sensor: %s', str(e))
-                self.sensors[3] = indi_allsky_sensors.sensor_simulator(
-                    self.config,
-                    'Sensor D',
-                    self.night_av,
-                    self.astro_av,
-                )
-        else:
-            self.sensors[3] = indi_allsky_sensors.sensor_simulator(
-                self.config,
-                'Sensor D',
-                self.night_av,
-                self.astro_av,
-            )
-
-        sensor_3_key = self.config.get('TEMP_SENSOR', {}).get('D_USER_VAR_SLOT', 'sensor_user_40')
-        self.sensors[3].slot = constants.SENSOR_INDEX_MAP[sensor_3_key]
-
-
-        ### Sensor E
-        e_sensor_classname = self.config.get('TEMP_SENSOR', {}).get('E_CLASSNAME')
-        if e_sensor_classname:
-            e_sensor = getattr(indi_allsky_sensors, e_sensor_classname)
-
-            e_sensor_label = self.config.get('TEMP_SENSOR', {}).get('E_LABEL', 'Sensor E')
-            e_sensor_i2c_address = self.config.get('TEMP_SENSOR', {}).get('E_I2C_ADDRESS', '0x51')
-            e_sensor_pin_1_name = self.config.get('TEMP_SENSOR', {}).get('E_PIN_1', 'notdefined')
-            e_sensor_pin_2_name = self.config.get('TEMP_SENSOR', {}).get('E_PIN_2', 'notdefined')
-
-            try:
-                self.sensors[4] = e_sensor(
-                    self.config,
-                    e_sensor_label,
-                    self.night_av,
-                    self.astro_av,
-                    pin_1_name=e_sensor_pin_1_name,
-                    pin_2_name=e_sensor_pin_2_name,
-                    i2c_address=e_sensor_i2c_address,
-                )
-            except (DeviceControlException, SensorException) as e:
-                logger.error('Error initializing sensor: %s', str(e))
-                self.sensors[4] = indi_allsky_sensors.sensor_simulator(
-                    self.config,
-                    'Sensor E',
-                    self.night_av,
-                    self.astro_av,
-                )
-        else:
-            self.sensors[4] = indi_allsky_sensors.sensor_simulator(
-                self.config,
-                'Sensor E',
-                self.night_av,
-                self.astro_av,
-            )
-
-        sensor_4_key = self.config.get('TEMP_SENSOR', {}).get('E_USER_VAR_SLOT', 'sensor_user_50')
-        self.sensors[4].slot = constants.SENSOR_INDEX_MAP[sensor_4_key]
-
-
-        ### Sensor F
-        f_sensor_classname = self.config.get('TEMP_SENSOR', {}).get('F_CLASSNAME')
-        if f_sensor_classname:
-            f_sensor = getattr(indi_allsky_sensors, f_sensor_classname)
-
-            f_sensor_label = self.config.get('TEMP_SENSOR', {}).get('F_LABEL', 'Sensor F')
-            f_sensor_i2c_address = self.config.get('TEMP_SENSOR', {}).get('F_I2C_ADDRESS', '0x52')
-            f_sensor_pin_1_name = self.config.get('TEMP_SENSOR', {}).get('F_PIN_1', 'notdefined')
-            f_sensor_pin_2_name = self.config.get('TEMP_SENSOR', {}).get('F_PIN_2', 'notdefined')
-
-            try:
-                self.sensors[5] = f_sensor(
-                    self.config,
-                    f_sensor_label,
-                    self.night_av,
-                    self.astro_av,
-                    pin_1_name=f_sensor_pin_1_name,
-                    pin_2_name=f_sensor_pin_2_name,
-                    i2c_address=f_sensor_i2c_address,
-                )
-            except (DeviceControlException, SensorException) as e:
-                logger.error('Error initializing sensor: %s', str(e))
-                self.sensors[5] = indi_allsky_sensors.sensor_simulator(
-                    self.config,
-                    'Sensor F',
-                    self.night_av,
-                    self.astro_av,
-                )
-        else:
-            self.sensors[5] = indi_allsky_sensors.sensor_simulator(
-                self.config,
-                'Sensor F',
-                self.night_av,
-                self.astro_av,
-            )
-
-        sensor_5_key = self.config.get('TEMP_SENSOR', {}).get('F_USER_VAR_SLOT', 'sensor_user_55')
-        self.sensors[5].slot = constants.SENSOR_INDEX_MAP[sensor_5_key]
+        self.sensors = initialize_sensors(self.config, self.night_av, self.astro_av)
 
 
     def update_sensors(self):
@@ -678,27 +465,7 @@ class SensorWorker(Process):
                 sensor_data = sensor.update()
 
                 with self.sensors_user_av.get_lock():
-                    if not isinstance(sensor_data.get('dew_point'), type(None)):
-                        self.sensors_user_av[constants.SENSOR_USER_DEW_POINT] = float(sensor_data['dew_point'])
-
-                    if not isinstance(sensor_data.get('frost_point'), type(None)):
-                        self.sensors_user_av[constants.SENSOR_USER_FROST_POINT] = float(sensor_data['frost_point'])
-
-                    if not isinstance(sensor_data.get('heat_index'), type(None)):
-                        self.sensors_user_av[constants.SENSOR_USER_HEAT_INDEX] = float(sensor_data['heat_index'])
-
-                    if not isinstance(sensor_data.get('wind_degrees'), type(None)):
-                        self.sensors_user_av[constants.SENSOR_USER_WIND_DIR] = float(sensor_data['wind_degrees'])
-
-                    if not isinstance(sensor_data.get('sqm_mag'), type(None)):
-                        self.sensors_user_av[constants.SENSOR_USER_SENSOR_SQM_MAG] = float(sensor_data['sqm_mag'])
-
-                    if not isinstance(sensor_data.get('rain'), type(None)):
-                        self.sensors_user_av[constants.SENSOR_USER_RAIN] = float(sensor_data['rain'])
-
-
-                    for i, v in enumerate(sensor_data['data']):
-                        self.sensors_user_av[sensor.slot + i] = float(v)
+                    _map_sensor_readings(sensor, sensor_data, self.sensors_user_av)
             except SensorReadException as e:
                 logger.error('SensorReadException: {0:s}'.format(str(e)))
             except OSError as e:
