@@ -7,8 +7,10 @@ from indi_allsky import constants
 from indi_allsky.devices.shutters import (
     blinka_shutter_dual_relay,
     blinka_shutter_single_pin,
+    motorkit_shutter,
     shutter_simulator,
 )
+from indi_allsky.devices.exceptions import DeviceControlException
 from indi_allsky.sensor import SensorWorker
 
 
@@ -120,6 +122,79 @@ class TestShutterDriversAndPolicy(unittest.TestCase):
 
         # Manual override wins
         self.assertEqual(worker._evaluate_shutter_target('closed', now=1400.0), 'closed')
+
+    def _mock_motorkit(self):
+        class _FakeMotor:
+            def __init__(self):
+                self._throttle = None
+                self.history = []
+
+            @property
+            def throttle(self):
+                return self._throttle
+
+            @throttle.setter
+            def throttle(self, val):
+                self._throttle = val
+                self.history.append(val)
+
+        class _FakeMotorKit:
+            def __init__(self, i2c=None, address=0x60):
+                self.i2c = i2c
+                self.address = address
+                self.motor1 = _FakeMotor()
+                self.motor2 = _FakeMotor()
+                self.motor3 = _FakeMotor()
+                self.motor4 = _FakeMotor()
+
+        motorkit_mod = types.ModuleType('adafruit_motorkit')
+        motorkit_mod.MotorKit = _FakeMotorKit
+
+        mocks = self._mock_gpio()
+        mocks['board'].I2C = lambda: 'fake_i2c'
+        mocks['adafruit_motorkit'] = motorkit_mod
+        return mocks
+
+    def test_motorkit_shutter_open_close_and_invert(self):
+        with patch.dict(sys.modules, self._mock_motorkit()):
+            shutter = motorkit_shutter(
+                {},
+                i2c_address='0x60',
+                motor_channel='motor2',
+                motor_throttle=0.8,
+                open_seconds=0.1,
+                close_seconds=0.1,
+                deadtime_seconds=0.0,
+            )
+            shutter.open()
+            shutter._worker_thread.join(timeout=2.0)
+            self.assertEqual(shutter.state, shutter.STATE_OPEN)
+            self.assertIn(0.8, shutter.motor.history)
+            self.assertEqual(shutter.motor.throttle, 0)
+
+            shutter.close()
+            shutter._worker_thread.join(timeout=2.0)
+            self.assertEqual(shutter.state, shutter.STATE_CLOSED)
+            self.assertIn(-0.8, shutter.motor.history)
+            self.assertEqual(shutter.motor.throttle, 0)
+
+            # Inverted polarity swaps forward/reverse throttle
+            shutter_inv = motorkit_shutter(
+                {},
+                motor_channel='motor1',
+                motor_throttle=1.0,
+                invert_output=True,
+                open_seconds=0.1,
+                close_seconds=0.1,
+                deadtime_seconds=0.0,
+            )
+            shutter_inv.open()
+            shutter_inv._worker_thread.join(timeout=2.0)
+            self.assertIn(-1.0, shutter_inv.motor.history)
+
+            # Invalid channel rejected
+            with self.assertRaises(DeviceControlException):
+                motorkit_shutter({}, motor_channel='motor9')
 
 
 if __name__ == '__main__':

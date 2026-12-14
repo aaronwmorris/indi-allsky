@@ -13,6 +13,7 @@ Configure shutters in the Web UI under **Config** → **Devices** → **Mechanic
 | `blinka_shutter_dual_relay` | Two-relay / H-bridge 12V motor with timed travel and optional end-stop limit switches | `PIN_OPEN`, `PIN_CLOSE`, `OPEN_SECONDS`, `CLOSE_SECONDS`, `DEADTIME_SECONDS`, `INVERT_OUTPUT`, optional `PIN_LIMIT_OPEN` / `PIN_LIMIT_CLOSE` |
 | `blinka_shutter_single_pin` | Single GPIO pin (latching when `OPEN_SECONDS = 0`, pulsed when `> 0`) | `PIN_OPEN`, `OPEN_SECONDS`, `INVERT_OUTPUT` |
 | `blinka_shutter_servo` | PWM flip-cover servo | `PIN_OPEN`, `OPEN_DUTY`, `CLOSE_DUTY`, `OPEN_SECONDS` |
+| `motorkit_shutter` | Adafruit DC & Stepper Motor HAT (PID 2348) bidirectional DC gear motor | `I2C_ADDRESS`, `MOTOR_CHANNEL` (`motor1`–`motor4`), `MOTOR_THROTTLE`, `OPEN_SECONDS`, `CLOSE_SECONDS`, `DEADTIME_SECONDS`, `INVERT_OUTPUT`, optional `PIN_LIMIT_OPEN` / `PIN_LIMIT_CLOSE` |
 | `mqtt_shutter` | Smart relay / ESPHome / Tasmota cover via MQTT | `MQTT_TOPIC`, `MQTT_OPEN_PAYLOAD`, `MQTT_CLOSE_PAYLOAD` (uses `DEVICE.MQTT_*`) |
 | `script_shutter` | Custom executable script or USB/IP relay wrapper | `SCRIPT_PATH` (receives `SHUTTER_ACTION=open\|close`) |
 

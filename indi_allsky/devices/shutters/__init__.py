@@ -4,6 +4,7 @@ from .shutterSinglePin import ShutterSinglePin as blinka_shutter_single_pin
 from .shutterServo import ShutterServo as blinka_shutter_servo
 from .shutterMqtt import ShutterMqtt as mqtt_shutter
 from .shutterScript import ShutterScript as script_shutter
+from .shutterMotorKit import ShutterMotorKit as motorkit_shutter
 
 __all__ = (
     'shutter_simulator',
@@ -12,4 +13,5 @@ __all__ = (
     'blinka_shutter_servo',
     'mqtt_shutter',
     'script_shutter',
+    'motorkit_shutter',
 )

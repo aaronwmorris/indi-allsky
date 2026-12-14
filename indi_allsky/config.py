@@ -759,6 +759,9 @@ class IndiAllSkyConfigBase(object):
         "SHUTTER" : {
             "CLASSNAME"                 : "",
             "INVERT_OUTPUT"             : False,
+            "I2C_ADDRESS"               : "0x60",
+            "MOTOR_CHANNEL"             : "motor1",
+            "MOTOR_THROTTLE"            : 1.0,
             "PIN_OPEN"                  : "D5",
             "PIN_CLOSE"                 : "D6",
             "PIN_LIMIT_OPEN"            : "",

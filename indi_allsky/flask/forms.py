@@ -4202,9 +4202,17 @@ class IndiAllskyConfigForm(FlaskForm):
         ('blinka_shutter_dual_relay', 'Shutter - Dual Relay / H-Bridge Timed - GPIO (2-4 pins)'),
         ('blinka_shutter_single_pin', 'Shutter - Single Pin Latch/Pulse - GPIO (1 pin)'),
         ('blinka_shutter_servo', 'Shutter - PWM Servo - GPIO (1 pin)'),
+        ('motorkit_shutter', 'Shutter - Adafruit Motor Shield [i2c]'),
         ('mqtt_shutter', 'Shutter - MQTT Cover'),
         ('script_shutter', 'Shutter - External Script'),
         ('shutter_simulator', 'Shutter Simulator'),
+    )
+
+    SHUTTER__MOTOR_CHANNEL_choices = (
+        ('motor1', 'Motor 1 (M1)'),
+        ('motor2', 'Motor 2 (M2)'),
+        ('motor3', 'Motor 3 (M3)'),
+        ('motor4', 'Motor 4 (M4)'),
     )
 
     MANUAL_GPIO__CLASSNAME_choices = (
@@ -5222,6 +5230,9 @@ class IndiAllskyConfigForm(FlaskForm):
     GENERIC_GPIO__A_INVERT_OUTPUT    = BooleanField('Invert Output')
     SHUTTER__CLASSNAME               = SelectField('Shutter Driver', choices=SHUTTER__CLASSNAME_choices, validators=[SHUTTER__CLASSNAME_validator])
     SHUTTER__INVERT_OUTPUT           = BooleanField('Invert Output')
+    SHUTTER__I2C_ADDRESS             = StringField('I2C Address', validators=[DataRequired(), I2C_ADDRESS_validator])
+    SHUTTER__MOTOR_CHANNEL           = SelectField('Motor Channel', choices=SHUTTER__MOTOR_CHANNEL_choices)
+    SHUTTER__MOTOR_THROTTLE          = FloatField('Motor Throttle', validators=[NumberRange(min=0.1, max=1.0)])
     SHUTTER__PIN_OPEN                = StringField('Open Pin', validators=[DEVICE_PIN_NAME_validator])
     SHUTTER__PIN_CLOSE               = StringField('Close Pin', validators=[DEVICE_PIN_NAME_validator])
     SHUTTER__PIN_LIMIT_OPEN          = StringField('Open Limit Switch Pin', validators=[DEVICE_PIN_NAME_validator])
