@@ -19,6 +19,8 @@ from .libcamera import IndiClientLibCameraImx500 as libcamera_imx500_ai
 from .libcamera import IndiClientLibCameraImx283 as libcamera_imx283
 from .libcamera import IndiClientLibCameraImx678 as libcamera_imx678
 from .libcamera import IndiClientLibCameraImx335 as libcamera_imx335
+from .libcamera import IndiClientLibCameraImx585 as libcamera_imx585
+from .libcamera import IndiClientLibCameraImx585Color as libcamera_imx585_color
 from .libcamera_mqtt import IndiClientLibCameraImx477Mqtt as mqtt_imx477
 from .libcamera_mqtt import IndiClientLibCameraImx378Mqtt as mqtt_imx378
 from .libcamera_mqtt import IndiClientLibCameraImx708Mqtt as mqtt_imx708
@@ -49,6 +51,8 @@ __all__ = (
     'libcamera_imx283',
     'libcamera_imx678',
     'libcamera_imx335',
+    'libcamera_imx585',
+    'libcamera_imx585_color',
     'mqtt_imx477',
     'mqtt_imx378',
     'mqtt_imx708',

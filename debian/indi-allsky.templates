@@ -27,7 +27,7 @@ Description: Select primary camera interface:
 
 Template: indi-allsky/libcamera_sensor
 Type: select
-Choices: libcamera_imx477, libcamera_imx378, libcamera_imx708, libcamera_imx519, libcamera_imx500_ai, libcamera_imx283, libcamera_imx462, libcamera_imx327, libcamera_imx678, libcamera_imx335, libcamera_ov5647, libcamera_imx219, libcamera_imx296_gs, libcamera_imx296_gs_color, libcamera_imx290, libcamera_imx298, libcamera_64mp_hawkeye, libcamera_64mp_owlsight, libcamera_generic
+Choices: libcamera_imx477, libcamera_imx378, libcamera_imx708, libcamera_imx519, libcamera_imx500_ai, libcamera_imx283, libcamera_imx462, libcamera_imx327, libcamera_imx678, libcamera_imx335, libcamera_imx585, libcamera_imx585_color, libcamera_ov5647, libcamera_imx219, libcamera_imx296_gs, libcamera_imx296_gs_color, libcamera_imx290, libcamera_imx298, libcamera_64mp_hawkeye, libcamera_64mp_owlsight, libcamera_generic
 Default: libcamera_imx477
 Description: Select libcamera sensor profile:
  Choose your specific Raspberry Pi camera sensor model for optimized gain/exposure tuning.
