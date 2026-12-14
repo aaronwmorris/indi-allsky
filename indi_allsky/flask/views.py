@@ -3123,6 +3123,9 @@ class ConfigView(FormView):
             'GENERIC_GPIO__A_INVERT_OUTPUT'  : self.indi_allsky_config.get('GENERIC_GPIO', {}).get('A_INVERT_OUTPUT', False),
             'SHUTTER__CLASSNAME'             : self.indi_allsky_config.get('SHUTTER', {}).get('CLASSNAME', ''),
             'SHUTTER__INVERT_OUTPUT'         : self.indi_allsky_config.get('SHUTTER', {}).get('INVERT_OUTPUT', False),
+            'SHUTTER__I2C_ADDRESS'           : self.indi_allsky_config.get('SHUTTER', {}).get('I2C_ADDRESS', '0x60'),
+            'SHUTTER__MOTOR_CHANNEL'         : self.indi_allsky_config.get('SHUTTER', {}).get('MOTOR_CHANNEL', 'motor1'),
+            'SHUTTER__MOTOR_THROTTLE'        : self.indi_allsky_config.get('SHUTTER', {}).get('MOTOR_THROTTLE', 1.0),
             'SHUTTER__PIN_OPEN'              : self.indi_allsky_config.get('SHUTTER', {}).get('PIN_OPEN', 'D5'),
             'SHUTTER__PIN_CLOSE'             : self.indi_allsky_config.get('SHUTTER', {}).get('PIN_CLOSE', 'D6'),
             'SHUTTER__PIN_LIMIT_OPEN'        : self.indi_allsky_config.get('SHUTTER', {}).get('PIN_LIMIT_OPEN', ''),
@@ -4234,6 +4237,9 @@ class AjaxConfigView(BaseView):
         self.indi_allsky_config['GENERIC_GPIO']['A_INVERT_OUTPUT']      = bool(request.json['GENERIC_GPIO__A_INVERT_OUTPUT'])
         self.indi_allsky_config['SHUTTER']['CLASSNAME']                 = str(request.json['SHUTTER__CLASSNAME'])
         self.indi_allsky_config['SHUTTER']['INVERT_OUTPUT']             = bool(request.json['SHUTTER__INVERT_OUTPUT'])
+        self.indi_allsky_config['SHUTTER']['I2C_ADDRESS']               = str(request.json['SHUTTER__I2C_ADDRESS'])
+        self.indi_allsky_config['SHUTTER']['MOTOR_CHANNEL']             = str(request.json['SHUTTER__MOTOR_CHANNEL'])
+        self.indi_allsky_config['SHUTTER']['MOTOR_THROTTLE']            = float(request.json['SHUTTER__MOTOR_THROTTLE'])
         self.indi_allsky_config['SHUTTER']['PIN_OPEN']                  = str(request.json['SHUTTER__PIN_OPEN'])
         self.indi_allsky_config['SHUTTER']['PIN_CLOSE']                 = str(request.json['SHUTTER__PIN_CLOSE'])
         self.indi_allsky_config['SHUTTER']['PIN_LIMIT_OPEN']            = str(request.json['SHUTTER__PIN_LIMIT_OPEN'])
