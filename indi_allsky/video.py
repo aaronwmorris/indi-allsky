@@ -769,7 +769,7 @@ class VideoWorker(Process):
             return
 
 
-        task.setSuccess('Generated timelapse (mini_video_id={0:d}): {1:s}'.format(mini_video_entry.id, str(video_file)))
+        task.setSuccess('Generated timelapse (video_id={0:d}): {1:s}'.format(video_entry.id, str(video_file)))
 
 
         ### Upload ###
@@ -1685,7 +1685,7 @@ class VideoWorker(Process):
             return
 
 
-        task.setSuccess('Generated timelapse (mini_video_id={0:d}): {1:s}'.format(mini_video_entry.id, str(video_file)))
+        task.setSuccess('Generated timelapse (video_id={0:d}): {1:s}'.format(video_entry.id, str(video_file)))
 
         ### Upload ###
         self._miscUpload.syncapi_panorama_video(video_entry, video_metadata)  # syncapi before S3
