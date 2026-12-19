@@ -1625,7 +1625,7 @@ class IndiAllSkyDarks(object):
         fs_list = psutil.disk_partitions(all=True)
 
         for fs in fs_list:
-            if fs.mountpoint not in ('/tmp'):
+            if fs.mountpoint not in ('/tmp',):
                 continue
 
             try:
@@ -1635,7 +1635,7 @@ class IndiAllSkyDarks(object):
                 continue
 
 
-            fs_free_mb = disk_usage.total / 1024.0 / 1024.0
+            fs_free_mb = disk_usage.free / 1024.0 / 1024.0
             if fs_free_mb < 600:
                 logger.warning('%s filesystem has less than 600MB of available space', fs.mountpoint)
                 time.sleep(10)
