@@ -174,8 +174,13 @@ def computer_description():
         model = Path('/proc/device-tree/model').read_text().strip('\x00\r\n ')
     except OSError:
         model = 'Generic PC ({0})'.format(platform.machine())
+    is_pi = model.startswith('Raspberry Pi')
+    if is_pi:
+        model = model.replace('Raspberry Pi', 'RPi', 1)
     try:
-        ram = '{0:.0f} GiB'.format(psutil.virtual_memory().total / 1024**3)
+        size = psutil.virtual_memory().total / 1024**3
+        precision = 0 if is_pi and size >= 1 else 1
+        ram = '{0:g} GB'.format(round(size, precision) or size)
     except (OSError, psutil.Error):
         ram = 'RAM unavailable'
     return '{0}, {1}'.format(model or 'Unknown computer', ram)
