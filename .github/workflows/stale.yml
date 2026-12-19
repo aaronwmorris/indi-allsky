@@ -23,7 +23,7 @@ jobs:
           days-before-pr-close: 14
           stale-issue-label: 'stale'
           stale-pr-label: 'stale'
-          exempt-issue-labels: 'enhancement,pinned,security'
+          exempt-issue-labels: 'enhancement,pinned,security,bug'
           exempt-pr-labels: 'pinned,security'
           remove-stale-when-updated: true
           operations-per-run: 1000
