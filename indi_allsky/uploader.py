@@ -172,6 +172,14 @@ class FileUploader(Thread):
 
         metadata = task.data.get('metadata')
         image_topic = task.data.get('image_topic')  # mq specific
+        cloudiness_clear = action == constants.TRANSFER_MQTT and task.data.get('cloudiness_clear', False)
+        if action == constants.TRANSFER_MQTT:
+            cloudiness_enabled = self.config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_ENABLE', False)
+            if cloudiness_clear and cloudiness_enabled:
+                task.setSuccess('Cloudiness clear superseded by re-enabling the feature')
+                return
+            if not cloudiness_clear and not cloudiness_enabled and metadata:
+                metadata = {key: value for key, value in metadata.items() if key != 'cloudiness_index'}
 
 
         if entry_model and entry_id:
@@ -195,6 +203,9 @@ class FileUploader(Thread):
 
             local_file_p = Path(entry.getFilesystemPath())
 
+        elif cloudiness_clear:
+            local_file_p = None
+            entry = None
         elif s3_key:
             # This is for removing s3 entries
             pass
@@ -345,7 +356,7 @@ class FileUploader(Thread):
                 'base_topic'  : self.config['MQTTPUBLISH']['BASE_TOPIC'],
                 'qos'         : self.config['MQTTPUBLISH']['QOS'],
                 'mq_data'     : metadata,
-                'publish_image' : self.config['MQTTPUBLISH'].get('PUBLISH_IMAGE', True),
+                'publish_image' : not cloudiness_clear and self.config['MQTTPUBLISH'].get('PUBLISH_IMAGE', True),
             }
 
 
