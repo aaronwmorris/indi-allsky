@@ -47,10 +47,15 @@ def test_tsl2591_clipping_overflow_logged_once(caplog):
     astro_av = [0.0]
     sensor = LightSensorTsl2591({}, 'test_tsl2591', [0], astro_av)
     sensor.disable_day = False
-    sensor.update_sensor_settings = lambda: None
+    sensor.gain_levels = (0, 16, 32, 48)
+    sensor.gain_day, sensor.integration_day = 0, 0
 
     # Mock hardware raising RuntimeError Overflow (Adafruit saturation signal)
     class MockOverflowTsl2591:
+        gain = 0
+        integration_time = 0
+        raw_luminosity = (65535, 50000)
+
         @property
         def lux(self):
             raise RuntimeError("Overflow reading light channels")
@@ -81,7 +86,10 @@ def test_tsl2591_clipping_overflow_logged_once(caplog):
 
     # Recovery cycle
     caplog.set_level(logging.INFO, logger='indi_allsky')
-    sensor.tsl2591 = SimpleNamespace(lux=350.25, infrared=1200, visible=4500, full_spectrum=5700)
+    sensor.tsl2591 = SimpleNamespace(
+        gain=0, integration_time=0, raw_luminosity=(5700, 1200),
+        lux=350.25, infrared=1200, visible=4500, full_spectrum=5700,
+    )
     data3 = sensor.update()
     assert data3['data'][0] == 350.25
     assert sensor._clipped is False
