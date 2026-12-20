@@ -168,31 +168,20 @@ class BaseView(View):
                     continue
 
 
+        client_addr = (request.remote_addr or '').strip()
+
+        try:
+            client_ip = ipaddress.ip_address(client_addr)
+        except ValueError:
+            app.logger.error('Invalid IP: %s', client_addr)
+            return False
+
         for net in network_list:
             try:
                 admin_network = ipaddress.ip_network(net, strict=False)
             except ValueError:
                 app.logger.error('Invalid network: %s', net)
                 continue
-
-
-            if request.headers.get('X-Forwarded-For'):
-                remote_addrs = request.headers.get('X-Forwarded-For')
-            else:
-                remote_addrs = request.remote_addr
-
-
-            remote_addrs_list = remote_addrs.split(',')
-
-            # we only want to validate the last IP in the list
-            client_addr = remote_addrs_list[-1].strip()
-
-            try:
-                client_ip = ipaddress.ip_address(client_addr)
-            except ValueError:
-                app.logger.error('Invalid IP: %s', client_addr)
-                continue
-
 
             if client_ip in admin_network:
                 app.logger.info('Matched client IP %s in admin network %s', str(client_ip), str(admin_network))

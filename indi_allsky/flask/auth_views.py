@@ -24,6 +24,7 @@ from flask_login import current_user
 
 from .base_views import BaseView
 from .base_views import TemplateView
+from .misc import check_rate_limit
 
 from . import db
 from . import oauth
@@ -42,6 +43,9 @@ bp_auth_allsky = Blueprint(
     url_prefix='/indi-allsky',  # gunicorn
     static_url_path='static',
 )
+
+
+_DUMMY_ARGON2_HASH = argon2.hash('dummy-timing-balance-secret')
 
 
 class LoginView(TemplateView):
@@ -80,6 +84,9 @@ class LoginView(TemplateView):
 
 
     def post(self):
+        if not app.config.get('LOCAL_AUTH_ENABLE', True):
+            return jsonify({'form_global': ['Local authentication is disabled']}), 403
+
         # simple timing attack prevention
         random_sleep = random.randint(0, 250) / 1000.0
         time.sleep(random_sleep)
@@ -91,16 +98,22 @@ class LoginView(TemplateView):
             form_errors['form_global'] = ['Please fix errors above']
             return jsonify(form_errors), 400
 
+        client_ip = request.remote_addr or 'unknown'
+        username_req = request.json['USERNAME']
+        if not check_rate_limit(f'login:ip:{client_ip}') or not check_rate_limit(f'login:user:{username_req}'):
+            app.logger.warning('Login rate limit exceeded for %s from %s', username_req, client_ip)
+            return jsonify({'form_global': ['Too many login attempts. Please try again later.']}), 429
 
         user = IndiAllSkyDbUserTable.query\
-            .filter(IndiAllSkyDbUserTable.username == request.json['USERNAME'])\
+            .filter(IndiAllSkyDbUserTable.username == username_req)\
             .first()
 
 
         if not user:
+            argon2.verify(request.json['PASSWORD'], _DUMMY_ARGON2_HASH)
             form_errors = form_login.errors  # this must be a property
             form_errors['form_global'] = ['Invalid username or password']
-            app.logger.error('User not found: %s', request.json['USERNAME'])
+            app.logger.error('User not found: %s', username_req)
             return jsonify(form_errors), 400
 
 
@@ -149,7 +162,7 @@ class LoginView(TemplateView):
 
         next_url = request.json['NEXT']
 
-        if not next_url or not is_safe_url(next_url, {'*'}):
+        if not next_url or not is_safe_url(next_url, {request.host}):
             app.logger.warning('Next URL failed validation: %s', next_url)
             data = {
                 'redirect' : url_for('indi_allsky.index_view'),
@@ -226,16 +239,23 @@ class OIDCCallbackView(BaseView):
 
 
         oidc_username = oidc_user_info.get(app.config.get('OIDC_USERNAME_CLAIM', 'preferred_username'))
+        oidc_sub = oidc_user_info.get('sub')
+        oidc_iss = oidc_user_info.get('iss') or app.config.get('OIDC_DISCOVERY_ENDPOINT', '')
         oidc_user_groups = oidc_user_info.get('groups', [])
 
 
-        if not oidc_username:
-            app.logger.error('OIDC login failed: No username provided by identity provider')
+        if not oidc_username or not oidc_sub:
+            app.logger.error('OIDC login failed: Missing username or sub claim from identity provider')
             return redirect(url_for('auth_indi_allsky.login_view'))
 
 
-        # only allow members of these groups to login (if defined)
+        # Fail closed unless an allow-list or explicit override is configured
         oidc_allowed_groups = app.config.get('OIDC_ALLOWED_GROUPS', [])
+        oidc_allowed_users = app.config.get('OIDC_ALLOWED_USERS', [])
+        if not oidc_allowed_groups and not oidc_allowed_users and not app.config.get('OIDC_ALLOW_ALL_USERS', False):
+            session.clear()
+            app.logger.error('OIDC login denied: no OIDC_ALLOWED_GROUPS or OIDC_ALLOWED_USERS configured')
+            return redirect(url_for('auth_indi_allsky.login_view'))
         if oidc_allowed_groups:
             if isinstance(oidc_user_groups, list):
                 if not set(oidc_allowed_groups).intersection(set(oidc_user_groups)):
@@ -263,8 +283,24 @@ class OIDCCallbackView(BaseView):
                 return redirect(url_for('auth_indi_allsky.login_view'))
 
 
-        # Find or Create User
-        user = IndiAllSkyDbUserTable.query.filter_by(username=oidc_username).first()
+        # Find by (iss, sub) first; only backfill legacy OIDC users lacking sub, never link local accounts
+        user = None
+        for candidate in IndiAllSkyDbUserTable.query.all():
+            cdata = candidate.data or {}
+            if cdata.get('idp') == 'oidc' and cdata.get('oidc_sub') == oidc_sub and cdata.get('oidc_iss') == oidc_iss:
+                user = candidate
+                break
+
+        if not user:
+            existing = IndiAllSkyDbUserTable.query.filter_by(username=oidc_username).first()
+            if existing:
+                edata = existing.data or {}
+                if edata.get('idp') == 'oidc' and not edata.get('oidc_sub'):
+                    user = existing
+                else:
+                    session.clear()
+                    app.logger.error('OIDC login rejected: username %s is bound to another account', oidc_username)
+                    return redirect(url_for('auth_indi_allsky.login_view'))
 
         if not user:
             user = IndiAllSkyDbUserTable(
@@ -287,22 +323,21 @@ class OIDCCallbackView(BaseView):
                 user_data = dict()
 
 
-        # grant admin access to members of these groups (if defined)
+        # grant admin access if in OIDC_ADMIN_GROUPS or OIDC_ADMIN_USERS
         oidc_admin_groups = app.config.get('OIDC_ADMIN_GROUPS', [])
-        if oidc_admin_groups:
-            if isinstance(oidc_user_groups, list):
-                user.admin = bool(set(oidc_admin_groups).intersection(set(oidc_user_groups)))
-            elif isinstance(oidc_user_groups, str):
-                # Sometimes groups come as a space-separated string
-                user.admin = bool(set(oidc_admin_groups).intersection(set(oidc_user_groups.split())))
-            else:
-                app.logger.error('Unhandled group variable type: %s', type(oidc_user_groups))
+        oidc_admin_users = app.config.get('OIDC_ADMIN_USERS', [])
+        if oidc_admin_groups or oidc_admin_users:
+            is_group_admin = False
+            if oidc_admin_groups:
+                if isinstance(oidc_user_groups, list):
+                    is_group_admin = bool(set(oidc_admin_groups).intersection(set(oidc_user_groups)))
+                elif isinstance(oidc_user_groups, str):
+                    is_group_admin = bool(set(oidc_admin_groups).intersection(set(oidc_user_groups.split())))
+                else:
+                    app.logger.error('Unhandled group variable type: %s', type(oidc_user_groups))
 
-
-        # manual list of admin users
-        oidc_admin_users = app.config.get('OIDC_ADMIN_USERS')
-        if oidc_admin_users:
-            user.admin = oidc_username in oidc_admin_users
+            is_user_admin = bool(oidc_admin_users and oidc_username in oidc_admin_users)
+            user.admin = is_group_admin or is_user_admin
 
 
         if request.headers.get('X-Forwarded-For'):
@@ -320,6 +355,8 @@ class OIDCCallbackView(BaseView):
         user.loginIp = remote_addr
 
         user_data['idp'] = 'oidc'
+        user_data['oidc_iss'] = oidc_iss
+        user_data['oidc_sub'] = oidc_sub
         password_key = app.config.get('PASSWORD_KEY', '')
         if password_key and password_key != 'CHANGEME':
             from .misc import encrypt_json_secret
@@ -333,7 +370,7 @@ class OIDCCallbackView(BaseView):
 
         # Redirect to original destination
         next_url = session.pop('oidc_next', None)
-        if not next_url or not is_safe_url(next_url, {'*'}):
+        if not next_url or not is_safe_url(next_url, {request.host}):
             next_url = url_for('indi_allsky.index_view')
 
         return redirect(next_url)
