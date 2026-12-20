@@ -2091,6 +2091,32 @@ class CaptureWorker(Process):
             self.night_av[constants.NIGHT_NIGHT] = int(self.night)
             self.night_av[constants.NIGHT_MOONMODE] = int(self.moonmode)
 
+        # Ensure next gain and binning respect the active mode limits immediately
+        if self.night:
+            if self.moonmode:
+                gain_min = self._expUtils.GAIN_MIN_MOONMODE
+                gain_max = self._expUtils.GAIN_MAX_MOONMODE
+                binning_next = self._expUtils.BINNING_MOONMODE
+            else:
+                gain_min = self._expUtils.GAIN_MIN_NIGHT
+                gain_max = self._expUtils.GAIN_MAX_NIGHT
+                binning_next = self._expUtils.BINNING_NIGHT
+        else:
+            gain_min = self._expUtils.GAIN_MIN_DAY
+            gain_max = self._expUtils.GAIN_MAX_DAY
+            binning_next = self._expUtils.BINNING_DAY
+
+        if self._expUtils.GAIN_NEXT < gain_min:
+            logger.info('Clamping next gain from %0.3f to %0.3f for new mode', self._expUtils.GAIN_NEXT, gain_min)
+            self._expUtils.GAIN_NEXT = gain_min
+        elif self._expUtils.GAIN_NEXT > gain_max:
+            logger.info('Clamping next gain from %0.3f to %0.3f for new mode', self._expUtils.GAIN_NEXT, gain_max)
+            self._expUtils.GAIN_NEXT = gain_max
+
+        if self._expUtils.BINNING_NEXT != binning_next:
+            logger.info('Updating next binning from %d to %d for new mode', self._expUtils.BINNING_NEXT, binning_next)
+            self._expUtils.BINNING_NEXT = binning_next
+
 
     def detectNight(self):
         obs = ephem.Observer()
