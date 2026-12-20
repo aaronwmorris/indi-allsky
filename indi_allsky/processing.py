@@ -811,6 +811,16 @@ class ImageProcessor(object):
             hdulist[0].header[k] = v
 
 
+        # Identify the physical camera: serial number reported by the camera
+        # this session, and the camera's database UUID
+        live_serial = (camera.data or {}).get('LIVE_SERIAL')
+        if live_serial:
+            hdulist[0].header['CAMSN'] = (str(live_serial), 'Camera serial number')
+
+        if camera.uuid:
+            hdulist[0].header['CAMUUID'] = (str(camera.uuid), 'indi-allsky camera UUID')
+
+
         #logger.info('Final HDU Header = %s', pformat(hdulist[0].header))
 
 

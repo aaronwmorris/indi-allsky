@@ -57,10 +57,12 @@ class miscDb(object):
     def addCamera(self, metadata):
         now = datetime.now()
 
+        live_serial = metadata.get('serialNumber') or None
+
 
         camera = None
 
-        if metadata['serialNumber']:
+        if live_serial:
             # match serial number first
             try:
                 # not catching MultipleResultsFound
@@ -96,12 +98,38 @@ class miscDb(object):
 
                 logger.info('Matched camera name: %s', metadata['name'])
 
+            except NoResultFound:
+                camera = None
+
+
+            if camera and live_serial and camera.serialNumber and camera.serialNumber != live_serial:
+                # Same model, different unit (or a cloned database).  Never
+                # attribute this camera's images to another unit's entry.
+                logger.warning(
+                    'Camera %s has serial number %s, but the matching entry (id %d) belongs to serial number %s: creating a separate camera entry',
+                    metadata['name'],
+                    live_serial,
+                    camera.id,
+                    camera.serialNumber,
+                )
+
+                camera = IndiAllSkyDbCameraTable(
+                    name=self._uniqueCameraName(metadata['name'], live_serial),
+                    connectDate=now,
+                    local=True,
+                    uuid=str(uuid.uuid4()),
+                )
+
+                db.session.add(camera)
+                db.session.commit()
+
+            elif camera:
                 camera.connectDate = now
 
                 if not camera.uuid:
                     camera.uuid = str(uuid.uuid4())
 
-            except NoResultFound:
+            else:
                 logger.info('Creating new camera entry: %s', metadata['name'])
 
                 camera = IndiAllSkyDbCameraTable(
@@ -151,12 +179,15 @@ class miscDb(object):
         for k, v in metadata.get('data', {}).items():
             camera_data[k] = v
 
+        # serial number reported by the connected camera this session (None if unsupported)
+        camera_data['LIVE_SERIAL'] = live_serial
+
         camera.data = camera_data
 
 
         # do not overwrite an existing serial number
-        if not camera.serialNumber and metadata.get('serialNumber'):
-            camera.serialNumber = metadata['serialNumber']
+        if not camera.serialNumber and live_serial:
+            camera.serialNumber = live_serial
 
 
         db.session.commit()
@@ -164,6 +195,18 @@ class miscDb(object):
         logger.info('Camera DB ID: %d', camera.id)
 
         return camera
+
+
+    def _uniqueCameraName(self, name, serial):
+        # camera names are unique in the database
+        base = '{0:s} SN {1:s}'.format(name, str(serial))[:95]
+        candidate = base
+        i = 2
+        while IndiAllSkyDbCameraTable.query.filter(IndiAllSkyDbCameraTable.name == candidate).first():
+            candidate = '{0:s} {1:d}'.format(base, i)
+            i += 1
+
+        return candidate
 
 
     def addCamera_remote(self, metadata):
