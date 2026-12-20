@@ -53,12 +53,6 @@ from .exceptions import BadImage
 from .exceptions import KeogramMismatchException
 
 
-try:
-    import rawpy  # not available in all cases
-except ImportError:
-    rawpy = None
-
-
 logger = logging.getLogger('indi_allsky')
 
 
@@ -698,8 +692,10 @@ class ImageProcessor(object):
                 hdulist[0].header['ORIGIN'] = camera.owner
 
         elif image_type == 'DNG':
-            if not rawpy:
-                raise Exception('*** rawpy module not available ***')
+            try:
+                import rawpy  # lazy import to avoid OpenMP initialization before fork
+            except ImportError as e:
+                raise Exception('*** rawpy module not available ***') from e
 
             # DNG raw
             try:
@@ -2304,9 +2300,9 @@ class ImageProcessor(object):
         except ZeroDivisionError:
             kr = k / 0.1
 
-        b = cv2.addWeighted(src1=b, alpha=kb, src2=0, beta=0, gamma=0)
-        g = cv2.addWeighted(src1=g, alpha=kg, src2=0, beta=0, gamma=0)
-        r = cv2.addWeighted(src1=r, alpha=kr, src2=0, beta=0, gamma=0)
+        b = cv2.multiply(b, kb)
+        g = cv2.multiply(g, kg)
+        r = cv2.multiply(r, kr)
 
         self.image = cv2.merge([b, g, r])
 
@@ -3304,10 +3300,12 @@ class ImageProcessor(object):
 
         # user sensors
         for i in range(60):
-            label_data['sensor_user_{0:d}'.format(i)] = self.sensors_user_av[i]
+            val = self.sensors_user_av[i]
+            label_data['sensor_user_{0:d}'.format(i)] = '' if math.isnan(val) else val
 
         for i in range(100, 110):
-            label_data['sensor_user_{0:d}'.format(i)] = self.sensors_user_av[i]
+            val = self.sensors_user_av[i]
+            label_data['sensor_user_{0:d}'.format(i)] = '' if math.isnan(val) else val
 
 
         # rain sensor state - scan TEMP_SENSOR A-F slots for FC-37 classname
