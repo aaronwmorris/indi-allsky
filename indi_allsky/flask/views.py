@@ -6349,7 +6349,7 @@ class AjaxSystemInfoView(BaseView):
                         continue
 
 
-                    fs_free_mb = disk_usage.total / 1024.0 / 1024.0
+                    fs_free_mb = disk_usage.free / 1024.0 / 1024.0
                     if fs_free_mb < 1000:
                         errors_data = {
                             'COMMAND_HIDDEN' : ['Not enough available space on {0:s} filesystem'.format(fs.mountpoint)],
