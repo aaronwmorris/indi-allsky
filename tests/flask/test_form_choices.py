@@ -1,11 +1,37 @@
+import logging.config
+import sys
+import types
+
 import pytest
 from unittest.mock import MagicMock, patch
 from flask import Flask
-from indi_allsky.flask.forms import (
-    IndiAllskySetTimezoneForm,
-    IndiAllskyIndiServerChangeForm,
-    IndiAllskyConfigForm,
-)
+
+dbus = types.ModuleType('dbus')
+dbus.__path__ = []
+dbus_exceptions = types.ModuleType('dbus.exceptions')
+
+
+class DBusException(Exception):
+    pass
+
+
+dbus_exceptions.DBusException = DBusException
+dbus.exceptions = dbus_exceptions
+dbus.SystemBus = MagicMock()
+dbus.Interface = MagicMock()
+sys.modules.setdefault('dbus', dbus)
+sys.modules.setdefault('dbus.exceptions', dbus_exceptions)
+
+is_safe_url = types.ModuleType('is_safe_url')
+is_safe_url.is_safe_url = lambda target, allowed_hosts: True
+sys.modules.setdefault('is_safe_url', is_safe_url)
+
+with patch.object(logging.config, 'dictConfig'):
+    from indi_allsky.flask.forms import (
+        IndiAllskySetTimezoneForm,
+        IndiAllskyIndiServerChangeForm,
+        IndiAllskyConfigForm,
+    )
 
 
 @pytest.fixture

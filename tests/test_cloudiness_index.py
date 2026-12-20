@@ -985,7 +985,7 @@ def test_sensor_failure_invalidates_previous_readings_and_recovers(data_factory)
     sensor.failed = True
     SensorWorker.update_sensors(worker)
     assert worker.sensors_user_read_time_av[10:12] == [0.0, 0.0]
-    assert worker.sensors_user_av[11] == -5.0
+    assert all(math.isnan(worker.sensors_user_av[index]) for index in (10, 11))
 
     sensor.failed = False
     SensorWorker.update_sensors(worker)
@@ -1096,8 +1096,11 @@ def test_sensor_values_and_timestamps_change_in_one_lock_acquisition(monkeypatch
     expected_times = {'success': [100.0, 100.0], 'update_fails': [0.0, 0.0], 'write_fails': [0.0, 0.0]}
     assert snapshots[-1][1] == expected_times[outcome]
     # A failed conversion must not leave a partial write in the shared array.
-    expected_values = {'success': [7.0, -9.0], 'update_fails': [1.0, -1.0], 'write_fails': [1.0, -1.0]}
-    assert values[10:12] == expected_values[outcome]
+    if outcome == 'update_fails':
+        assert all(math.isnan(value) for value in values[10:12])
+    else:
+        expected_values = {'success': [7.0, -9.0], 'write_fails': [1.0, -1.0]}
+        assert values[10:12] == expected_values[outcome]
 
 
 @pytest.mark.parametrize('with_timestamps', [False, True])
@@ -1464,7 +1467,7 @@ def test_mqtt_cloudiness_topic_follows_feature_setting(config, value, expected):
 @pytest.mark.parametrize('value', [50.0, 0.0, None])
 def test_status_json_includes_numeric_or_null_cloudiness(value, tmp_path):
     function = _source_member('image.py', 'ImageWorker', 'write_status_json')
-    namespace = {'constants': constants, 'io': io, 'json': json}
+    namespace = {'constants': constants, 'io': io, 'json': json, 'math': math}
     _exec_source('image.py', [function], namespace)
     attributes = {node.attr: 1 for node in ast.walk(function)
                   if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)

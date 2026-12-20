@@ -10,6 +10,7 @@ import queue
 from multiprocessing import Process
 
 from . import constants
+from .worker_init import configure_worker_logging
 
 from .devices import generic as indi_allsky_gpios
 from .devices import dew_heaters
@@ -36,7 +37,10 @@ def _write_sensor_data(values, sensor, sensor_data):
     )
     writes = [(index, float(sensor_data[key])) for key, index in ancillary_slots
               if sensor_data.get(key) is not None]
-    readings = [float(value) for value in sensor_data['data']]
+    readings = [
+        float('nan') if value is None else float(value)
+        for value in sensor_data['data']
+    ]
     writes.extend((sensor.slot + offset, value) for offset, value in enumerate(readings))
 
     for index, value in writes:
@@ -161,6 +165,8 @@ class SensorWorker(Process):
 
 
     def run(self):
+        configure_worker_logging()
+
         # setup signal handling after detaching from the main process
         signal.signal(signal.SIGHUP, self.sighup_handler_worker)
         signal.signal(signal.SIGTERM, self.sigterm_handler_worker)
@@ -727,12 +733,23 @@ class SensorWorker(Process):
                             read_times_recorded = True
             except SensorReadException as e:
                 logger.error('SensorReadException: {0:s}'.format(str(e)))
+                with self.sensors_user_av.get_lock():
+                    slot_count = sensor.METADATA.get('count', 1)
+                    for i in range(slot_count):
+                        self.sensors_user_av[sensor.slot + i] = float('nan')
+                    if self.sensors_user_read_time_av is not None:
+                        _record_sensor_read_times(self.sensors_user_read_time_av, sensor, 0)
+                        read_times_recorded = True
             except OSError as e:
                 logger.error('Sensor OSError: {0:s}'.format(str(e)))
             except IOError as e:
                 logger.error('Sensor IOError: {0:s}'.format(str(e)))
             except IndexError as e:
                 logger.error('Sensor slot error: {0:s}'.format(str(e)))
+            except (TypeError, ValueError, OverflowError):
+                raise
+            except Exception as e:
+                logger.exception('Sensor update exception on %s: %s', getattr(sensor, 'name', 'unknown'), str(e))
             finally:
                 if not read_times_recorded and self.sensors_user_read_time_av is not None:
                     # sensor.update() failed before any value was written; only invalidate.

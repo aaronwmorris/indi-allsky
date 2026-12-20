@@ -26,6 +26,7 @@ class MockImporter:
         'is_safe_url',
         'authlib',
         'pycurl',
+        'dbus',
     )
 
     def find_spec(self, fullname, path, target=None):
@@ -51,16 +52,21 @@ os.environ['INDI_ALLSKY_FLASK_CONFIG'] = str(template_config)
 
 import copy
 import json
+import logging.config
 import pytest
 from flask import Flask
 from cryptography.fernet import Fernet
-from indi_allsky.flask.forms import IndiAllskyConfigForm
+with pytest.MonkeyPatch.context() as monkeypatch:
+    monkeypatch.setattr(logging.config, 'dictConfig', MagicMock())
+    from indi_allsky.flask import forms as indi_allsky_forms
+IndiAllskyConfigForm = indi_allsky_forms.IndiAllskyConfigForm
 from indi_allsky.config import IndiAllSkyConfigBase, IndiAllSkyConfig
 from indi_allsky import constants
 
 
 @pytest.fixture
-def flask_app():
+def flask_app(monkeypatch):
+    monkeypatch.setattr(indi_allsky_forms.psutil, 'sensors_temperatures', lambda: {}, raising=False)
     app = Flask('indi_allsky_test')
     app.config['SECRET_KEY'] = 'test-secret'
     app.config['PASSWORD_KEY'] = Fernet.generate_key().decode()
