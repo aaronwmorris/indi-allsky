@@ -67,6 +67,7 @@ def config_endpoint(monkeypatch, tmp_path):
 
     namespace.update(
         FormView=FormView, BaseView=object, login_required=lambda func: func,
+        admin_required=lambda func: func,
         request=flask.request, jsonify=flask.jsonify, asi676mc=asi676mc,
         socket=socket, ipaddress=ipaddress, json=json,
         _visible_asi676mc_cameras=lambda: [],
