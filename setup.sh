@@ -709,7 +709,7 @@ if [[ "$DISTRO" == "debian_13" ]]; then
 
 
     if [ "$CPU_ARCH" == "armv6l" ]; then
-        VIRTUALENV_REQ=requirements/requirements_latest_armv6l.txt
+        VIRTUALENV_REQ=requirements/legacy/requirements_latest_armv6l.txt
         VIRTUALENV_REQ_POST=requirements/requirements_latest_post_32.txt
     elif [ "$CPU_BITS" == "32" ]; then
         VIRTUALENV_REQ=requirements/requirements_latest_32.txt
@@ -885,7 +885,7 @@ elif [[ "$DISTRO" == "debian_12" ]]; then
 
 
     if [ "$CPU_ARCH" == "armv6l" ]; then
-        VIRTUALENV_REQ=requirements/requirements_latest_armv6l.txt
+        VIRTUALENV_REQ=requirements/legacy/requirements_latest_armv6l.txt
         VIRTUALENV_REQ_POST=requirements/requirements_latest_post_32.txt
     elif [ "$CPU_BITS" == "32" ]; then
         VIRTUALENV_REQ=requirements/requirements_latest_32.txt
@@ -1040,10 +1040,10 @@ elif [[ "$DISTRO" == "debian_11" ]]; then
 
 
     if [ "$CPU_ARCH" == "armv6l" ]; then
-        VIRTUALENV_REQ=requirements/requirements_latest_armv6l.txt
+        VIRTUALENV_REQ=requirements/legacy/requirements_latest_armv6l.txt
         VIRTUALENV_REQ_POST=requirements/requirements_empty.txt
     else
-        VIRTUALENV_REQ=requirements/requirements_debian11.txt
+        VIRTUALENV_REQ=requirements/legacy/requirements_debian11.txt
     fi
 
 
@@ -1193,7 +1193,7 @@ elif [[ "$DISTRO" == "debian_10" ]]; then
 
     PYTHON_BIN=python3.7
 
-    VIRTUALENV_REQ=requirements/requirements_debian10.txt
+    VIRTUALENV_REQ=requirements/legacy/requirements_debian10.txt
     VIRTUALENV_REQ_POST=requirements/requirements_latest_post_32.txt
 
 
@@ -1491,7 +1491,7 @@ elif [[ "$DISTRO" == "ubuntu_24.04" ]]; then
 
 
     if [ "$CPU_ARCH" == "armv6l" ]; then
-        VIRTUALENV_REQ=requirements/requirements_latest_armv6l.txt
+        VIRTUALENV_REQ=requirements/legacy/requirements_latest_armv6l.txt
         VIRTUALENV_REQ_POST=requirements/requirements_latest_post_32.txt
     elif [ "$CPU_BITS" == "32" ]; then
         VIRTUALENV_REQ=requirements/requirements_latest_32.txt
@@ -1662,7 +1662,7 @@ elif [[ "$DISTRO" == "ubuntu_22.04" ]]; then
 
 
     if [ "$CPU_ARCH" == "armv6l" ]; then
-        VIRTUALENV_REQ=requirements/requirements_latest_armv6l.txt
+        VIRTUALENV_REQ=requirements/legacy/requirements_latest_armv6l.txt
         VIRTUALENV_REQ_POST=requirements/requirements_latest_post_32.txt
     elif [ "$CPU_BITS" == "32" ]; then
         VIRTUALENV_REQ=requirements/requirements_latest_32.txt
@@ -1825,10 +1825,10 @@ elif [[ "$DISTRO" == "ubuntu_20.04" ]]; then
 
 
     if [ "$CPU_ARCH" == "armv6l" ]; then
-        VIRTUALENV_REQ=requirements/requirements_latest_armv6l.txt
+        VIRTUALENV_REQ=requirements/legacy/requirements_latest_armv6l.txt
         VIRTUALENV_REQ_POST=requirements/requirements_empty.txt
     else
-        VIRTUALENV_REQ=requirements/requirements_debian11.txt
+        VIRTUALENV_REQ=requirements/legacy/requirements_debian11.txt
     fi
 
 
@@ -2824,7 +2824,7 @@ if "$WHIPTAIL_BIN" --title "OIDC Single Sign-On Authentication" --yesno "Do you 
     OIDC_CLIENT_SECRET=$(jq -r '.OIDC_CLIENT_SECRET // ""' "${ALLSKY_ETC}/flask.json")
     OIDC_DISCOVERY_ENDPOINT=$(jq -r '.OIDC_DISCOVERY_ENDPOINT // ""' "${ALLSKY_ETC}/flask.json")
     OIDC_USERINFO_ENDPOINT=$(jq -r '.OIDC_USERINFO_ENDPOINT // ""' "${ALLSKY_ETC}/flask.json")
-    OIDC_SCOPES=$(jq -r '.OIDC_SCOPES // "openid email profile offline_access"' "${ALLSKY_ETC}/flask.json")
+    OIDC_SCOPES=$(jq -r '.OIDC_SCOPES // "openid email profile"' "${ALLSKY_ETC}/flask.json")
     OIDC_USERNAME_CLAIM=$(jq -r '.OIDC_USERNAME_CLAIM // "preferred_username"' "${ALLSKY_ETC}/flask.json")
     OIDC_PKCE=$(jq -r '.OIDC_PKCE // true' "${ALLSKY_ETC}/flask.json")
 
