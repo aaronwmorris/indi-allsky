@@ -197,7 +197,7 @@ def signed(env, kind, metadata, method, media=b''):
     return env.nas.test_client().open('/indi-allsky/sync/v1/' + kind, method=method,
         headers={'Authorization': 'Bearer tester:' + signature},
         data={'metadata': (io.BytesIO(payload), 'metadata.json'),
-              'media': (io.BytesIO(media), 'media.jpg')})
+              'media': (io.BytesIO(media), 'media.mp4' if kind.endswith('video') else 'media.jpg')})
 
 
 @pytest.mark.parametrize('kind', KINDS)

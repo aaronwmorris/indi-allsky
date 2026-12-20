@@ -19,7 +19,7 @@ def signed(env, route, metadata, *, header=None, bucket_offset=0, method='POST',
     headers = {'Authorization': header if header is not None else 'Bearer tester:' + digest}
     data = {'metadata': (io.BytesIO(payload), 'metadata.json'), 'syncapi_end': ''}
     if media is not None:
-        data['media'] = (io.BytesIO(media), 'upload.jpg')
+        data['media'] = (io.BytesIO(media), 'upload.mp4' if route.endswith('video') else 'upload.jpg')
     env.nas.config['PROPAGATE_EXCEPTIONS'] = False
     return env.nas.test_client().open('/indi-allsky/sync/v1/' + route,
                                     method=method, headers=headers, data=data)
@@ -48,7 +48,7 @@ def test_signed_malformed_lookup_metadata_is_a_client_error(sync_env, route, pay
         assert env.models.IndiAllSkyDbImageTable.query.count() == 0
 
 
-@pytest.mark.parametrize('delta,accepted', [(-5, False), (-4, True), (0, True), (1, True), (2, False)])
+@pytest.mark.parametrize('delta,accepted', [(-2, False), (-1, True), (0, True), (1, True), (2, False)])
 def test_signature_clock_window(sync_env, monkeypatch, delta, accepted):
     env = sync_env
     monkeypatch.setattr(time, 'time', lambda: 1800000000)
@@ -105,6 +105,31 @@ def test_signed_thumbnail_upload_cannot_escape_receiver_root(sync_env, tmp_path)
     response = signed(env, 'thumbnail', metadata, method='PUT', media=b'changed')
     assert response.status_code == 400
     assert sentinel.read_bytes() == b'must remain intact', f'Escaped archive root; HTTP {response.status_code}'
+
+
+@pytest.mark.parametrize('route', ['camera/lookup', 'image/lookup'])
+def test_lookup_respects_staff_camera_permissions(sync_env, route):
+    env = sync_env
+    entry = env.asset()
+    assert env.run()['state'] == 'complete'
+    camera_uuid = env.camera.uuid
+    metadata = dict(id=env.camera.sync_id, camera_uuid=camera_uuid)
+    if route == 'image/lookup':
+        media = entry.getFilesystemPath().read_bytes()
+        metadata = env.sync.metadata_for(entry, env.sync.constants.IMAGE)
+        metadata.update(expected_size=len(media), sha256=hashlib.sha256(media).hexdigest())
+    for allowed in (False, True):
+        with env.nas.app_context():
+            user = env.models.IndiAllSkyDbUserTable.query.one()
+            user.admin = False
+            user.data = {'sync_camera_uuids': [camera_uuid] if allowed else []}
+            env.db.session.commit()
+        response = signed(env, route, metadata)
+        if allowed:
+            assert response.status_code == 200
+            assert response.get_json()['id'] == (env.camera.sync_id if route == 'camera/lookup' else entry.sync_id)
+        else:
+            assert response.status_code == 400 and response.get_json() == {'error': 'authentication failed'}
 
 
 def test_disabled_account_cannot_use_existing_sync_api_key(sync_env):

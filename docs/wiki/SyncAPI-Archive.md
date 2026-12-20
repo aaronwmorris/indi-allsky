@@ -42,7 +42,7 @@ Temporary connection failures receive two retries. Account, certificate and othe
 
 The status panel shows completed items, uploaded files, transferred bytes, recent speed in MB/s, items/files per second and the next scheduled action. Recovered transfers can count as completed without uploading again. Large-file progress is provisional until the receiver confirms receipt.
 
-An upload must finish within the receiver's roughly 20-minute authentication window. If the chosen speed limit is too low for a file, the run asks you to increase it.
+Archive sync asks you to increase the speed limit if an upload would take more than 5 minutes. This keeps paced uploads within the receiver's authentication window.
 
 Transfer history belongs to one receiver URL and account. Restore those settings if a destination-change warning appears; changing the API key is allowed.
 

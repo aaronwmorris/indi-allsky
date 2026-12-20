@@ -180,8 +180,8 @@ class requests_syncapi_v1(GenericFileTransfer):
             # lookups and the original automatic-upload path unchanged.
             if metadata['file_size'] and (kwargs.get('upload_limit') or kwargs.get('progress_callback')):
                 rate = kwargs.get('upload_limit', 0) * 1024
-                if rate and mp_enc.len / rate > self.time_skew * 4:
-                    raise TransferFailure('The upload speed limit would make "{0}" take more than 20 minutes, '
+                if rate and mp_enc.len / rate > self.time_skew:
+                    raise TransferFailure('The upload speed limit would make "{0}" take more than 5 minutes, '
                                           'exceeding the receiver authentication window. Increase the speed limit '
                                           'and start synchronization again.'.format(local_file_p.name))
                 previous_read = 0

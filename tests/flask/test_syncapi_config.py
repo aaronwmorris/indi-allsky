@@ -83,6 +83,7 @@ def config_endpoint(sync_env):
     method.body = method.body[:4] + ast.parse("config_note = 'test save'\nreload_on_save = False").body + method.body[start:]
     namespace = dict(__name__='indi_allsky.flask.views', __package__='indi_allsky.flask', BaseView=BaseView,
         login_required=login_required, current_user=current_user, app=flask.current_app, request=flask.request,
+        admin_required=importlib.import_module('indi_allsky.flask.misc').admin_required,
         jsonify=flask.jsonify, db=env.db, constants=env.sync.constants, ConfigSaveException=ConfigSaveException,
         IndiAllskyConfigForm=lambda data: SimpleNamespace(errors={}, validate=lambda: not data.get('invalid_other_field')),
         IndiAllSkyDbTaskQueueTable=env.models.IndiAllSkyDbTaskQueueTable,

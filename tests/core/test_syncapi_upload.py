@@ -190,7 +190,7 @@ def test_limit_exceeding_authentication_window_fails_before_sending(sync_env, mo
     def oversized(fields):
         encoder = original(fields=fields)
         if fields['media'][0] == entry.getFilesystemPath().name:
-            encoder._len = 256 * 1024 * 1200 + 1
+            encoder._len = 256 * 1024 * 300 + 1
             streams.append(fields['media'][1])
         return encoder
 
@@ -199,7 +199,7 @@ def test_limit_exceeding_authentication_window_fails_before_sending(sync_env, mo
     result = env.sync.status()
     assert result['state'] == 'failed' and result['reason'] == 'configuration_or_receiver'
     assert 'Increase the speed limit' in result['message']
-    assert '20 minutes' in result['message'] and entry.getFilesystemPath().name in result['message']
+    assert '5 minutes' in result['message'] and entry.getFilesystemPath().name in result['message']
     assert not clock.waits and entry.sync_id is None
     assert streams and all(stream.closed for stream in streams)
     assert not [call for call in env.calls if call[0] == 'PUT' and call[1].endswith('/image')]

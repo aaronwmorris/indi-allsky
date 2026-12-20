@@ -100,12 +100,13 @@ def sync_env(tmp_path, monkeypatch, request):
     monkeypatch.setattr(tempfile, 'tempdir', str(tmp_path))
     events = types.ModuleType('indi_allsky.events')
     events.event_manager = types.SimpleNamespace(broadcast=lambda *a, **k: None)
+    events.broadcast_media_complete = events.event_manager.broadcast
     monkeypatch.setitem(sys.modules, events.__name__, events)
     sensors = types.ModuleType('indi_allsky.sensors_mapping')
     sensors.get_latest_sensors_payload = lambda *a, **k: {}
     monkeypatch.setitem(sys.modules, sensors.__name__, sensors)
     with receiver_app.app_context():
-        user = models.IndiAllSkyDbUserTable(username='tester', password='unused', email='test@example.invalid')
+        user = models.IndiAllSkyDbUserTable(username='tester', password='unused', email='test@example.invalid', admin=True)
         user.setApiKey('test-api-key', receiver_app.config['PASSWORD_KEY'])
         database.session.add(user)
         database.session.commit()
@@ -135,7 +136,8 @@ def sync_env(tmp_path, monkeypatch, request):
         def asset(kind='image', age=2, camera_id=None, **overrides):
             model = worker_module.MEDIA[kind][0]
             created = (datetime.now() - timedelta(days=age)).replace(microsecond=0)
-            filename = tmp_path / 'source' / (str(uuid.uuid4()) + ('.jpg' if kind in ('image', 'panoramaimage', 'keogram', 'startrail') else '.mp4'))
+            suffix = {'rawimage': '.raw', 'fitsimage': '.fits'}.get(kind, '.mp4' if kind.endswith('video') else '.jpg')
+            filename = tmp_path / 'source' / (str(uuid.uuid4()) + suffix)
             filename.write_bytes(uuid.uuid4().bytes)
             values = {'camera_id': camera.id if camera_id is None else camera_id, 'filename': str(filename),
                       'createDate': created, 'dayDate': created.date(), 'thumbnail_uuid': None,
