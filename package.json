@@ -1,6 +1,6 @@
 {
   "name": "indi-allsky-ui",
-  "version": "2026.12.02",
+  "version": "2026.12.03",
   "description": "Frontend assets for indi-allsky",
   "scripts": {
     "test": "python -m pytest tests/",
