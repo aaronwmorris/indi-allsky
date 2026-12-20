@@ -373,6 +373,7 @@ class CaptureWorker(Process):
         next_check_exposure_state = time.time() + self.exposure_timeout
 
         self.reconfigure_camera = True  # reconfigure on first run
+        current_status = constants.STATUS_RUNNING
 
 
         self.next_forced_transition_time = self._dateCalcs.getNextDayNightTransition().timestamp()
@@ -538,6 +539,7 @@ class CaptureWorker(Process):
                     now_time = time.time()
                     self._miscDb.setState('WATCHDOG', int(now_time))
                     self._miscDb.setState('STATUS', constants.STATUS_PAUSED)
+                    current_status = constants.STATUS_PAUSED
 
                     if self._shutdown:
                         logger.warning('Shutting down')
@@ -556,9 +558,14 @@ class CaptureWorker(Process):
                     logger.info('Daytime capture disabled')
                     self.generate_timelapse_flag = False
 
+                    with self.night_av.get_lock():
+                        self.night_av[constants.NIGHT_NIGHT] = int(self.night)
+                        self.night_av[constants.NIGHT_MOONMODE] = int(self.moonmode)
+
                     now_time = time.time()
                     self._miscDb.setState('WATCHDOG', int(now_time))
                     self._miscDb.setState('STATUS', constants.STATUS_SLEEPING)
+                    current_status = constants.STATUS_SLEEPING
 
                     if self._shutdown:
                         logger.warning('Shutting down')
@@ -572,6 +579,10 @@ class CaptureWorker(Process):
 
                     time.sleep(31)  # prime number
                     continue
+
+                elif current_status != constants.STATUS_RUNNING:
+                    self._miscDb.setState('STATUS', constants.STATUS_RUNNING)
+                    current_status = constants.STATUS_RUNNING
 
 
                 # check exposure state every 5 minutes
