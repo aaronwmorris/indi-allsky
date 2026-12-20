@@ -2114,7 +2114,8 @@ def test_real_chart_templates_render_and_dedicated_settings_round_trip():
         assert response.status_code == 200, response.data
         assert b'CHARTS__CONFIG' not in response.data if path == '/settings' else b'data-chart-stream' in response.data
         if path == '/latest':
-            assert b"onload=\"this.style.opacity='1';\"" in response.data
+            assert b"this.style.opacity='1';" in response.data
+            assert b"latest-image-loader')?.classList.add('tw:hidden')" in response.data
             assert b"addEventListener('load'," in response.data
             assert b"document.getElementById('latest-image').onload" not in response.data
     settings = chart_configuration({'CHARTS': {'CUSTOM': [], 'OVERLAY_IDS': ['temp'], 'VISIBLE_IDS': []}})
