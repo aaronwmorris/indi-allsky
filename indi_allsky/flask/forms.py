@@ -1147,6 +1147,8 @@ def WEB_EXTRA_TEXT_validator(form, field):
 
 
     web_extra_text_p = Path(field.data)
+    if web_extra_text_p.name in ('flask.json', 'flask.json_old', 'password_key_backup.json'):
+        raise ValidationError('Invalid file name')
 
     try:
         if not web_extra_text_p.exists():
@@ -3965,6 +3967,11 @@ class IndiAllskyConfigForm(FlaskForm):
             ('-2:720', 'Height 720px - [-2:720] - 1GB RAM'),
             ('-2:480', 'Height 480px - [-2:480] - <1GB RAM'),
         ),
+        'Raspberry Pi h264 (v4l2m2m)' : (
+            ('1280:-2', 'Width 1280px - [1280:-2] - v4l2m2m safe'),
+            ('1024:-2', 'Width 1024px - [1024:-2] - v4l2m2m safe'),
+            ('640:-2', 'Width 640px - [640:-2] - v4l2m2m safe'),
+        ),
         'Legacy' : (
             ('-1:2304', 'Height 2304px - [-1:2304] - 75% (imx477-only)'),
             ('-1:1520', 'Height 1520px - [-1:1520] - 50% (imx477-only)'),
@@ -5078,6 +5085,7 @@ class IndiAllskyConfigForm(FlaskForm):
     ALLSKYMAP__MAP_LATITUDE          = StringField('Map Latitude', validators=[ALLSKYMAP__MAP_LATITUDE_validator])
     ALLSKYMAP__MAP_LONGITUDE         = StringField('Map Longitude', validators=[ALLSKYMAP__MAP_LONGITUDE_validator])
     ALLSKYMAP__UPLOAD_IMAGE          = BooleanField('Upload Latest Image')
+    ALLSKYMAP__ALLOW_RESEARCH        = BooleanField('Share Images for Research')
     ALLSKYMAP__INTERVAL              = IntegerField('Interval (Minutes)', validators=[ALLSKYMAP__INTERVAL_validator])
     YOUTUBE__ENABLE                  = BooleanField('Enable')
     YOUTUBE__SECRETS_FILE            = StringField('Client Secrets File', validators=[YOUTUBE__SECRETS_FILE_validator])
@@ -9041,7 +9049,7 @@ class IndiAllskyUserInfoForm(FlaskForm):
     NAME              = StringField('Name', validators=[DataRequired(), USER__NAME_validator])
     EMAIL             = StringField('Email', render_kw={'readonly' : True, 'disabled' : 'disabled'})
     ADMIN             = BooleanField('Admin', render_kw={'disabled' : 'disabled'})
-    IDP               = SelectField('Identity Provider', choices=IDP_choices, validators=[], render_kw={'readonly' : True, 'disabled' : 'disabled'})
+    IDP               = SelectField('Identity Provider', choices=IDP_choices, validate_choice=False, validators=[], render_kw={'readonly' : True, 'disabled' : 'disabled'})
     CURRENT_PASSWORD  = PasswordField('Current Password', widget=PasswordInput(), validators=[], render_kw={'autocomplete' : 'new-password'})
     NEW_PASSWORD      = PasswordField('New Password', widget=PasswordInput(), validators=[USER__NEW_PASSWORD_validator], render_kw={'autocomplete' : 'new-password'})
     NEW_PASSWORD2     = PasswordField('', widget=PasswordInput(), validators=[], render_kw={'autocomplete' : 'new-password'})
