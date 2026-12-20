@@ -1,0 +1,428 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(
+    path.join(__dirname, '../../indi_allsky/flask/templates/config.html'),
+    'utf8',
+).replace(/\r\n/g, '\n');
+
+function extractFunction(name) {
+    const match = source.match(new RegExp(
+        'function ' + name + '\\([^)]*\\) \\{([\\s\\S]*?)\\n\\}',
+    ));
+    assert.ok(match, `${name} must exist`);
+    return match;
+}
+
+function createPage(
+    method = 'template',
+    circularEnabled = false,
+    alignmentEnabled = false,
+    focused = false,
+    fitsEnabled = false,
+    exportType = '',
+    cameraSqmEnabled = false,
+    startrailsEnabled = false,
+    longtermKeogramEnabled = false,
+    startrailsCircleMaskEnabled = false,
+    useNightColor = false,
+    dewThresholdEnabled = false,
+    denoiseMethod = 'bilateral',
+    denoiseDayMethod = 'bilateral',
+) {
+    const elements = new Map();
+    const $ = (selector) => {
+        if (!elements.has(selector)) {
+            elements.set(selector, {
+                checked: false,
+                disabled: false,
+                readonly: false,
+                value: '',
+                visible: true,
+                hiddenParents: [],
+                prop(name) {
+                    return this[name];
+                },
+                val() {
+                    return this.value;
+                },
+                parents(selector) {
+                    assert.equal(selector, '.tw\\:hidden');
+                    const element = this;
+                    return {
+                        removeClass(className) {
+                            for (const parent of element.hiddenParents) {
+                                parent.removeClass(className);
+                            }
+                            return this;
+                        },
+                    };
+                },
+                removeClass(className) {
+                    assert.equal(className, 'tw:hidden');
+                    this.visible = true;
+                    return this;
+                },
+                toggleClass(className, hidden) {
+                    assert.equal(className, 'tw:hidden');
+                    this.visible = !hidden;
+                    return this;
+                },
+            });
+        }
+        return elements.get(selector);
+    };
+    $('#DETECT_STARS_METHOD').value = method;
+    $('#CIRCULAR_DISPLAY__ENABLE').checked = circularEnabled;
+    $('#IMAGE_STACK_ALIGN').checked = alignmentEnabled;
+    $('#FOCUS_MODE').checked = focused;
+    $('#IMAGE_SAVE_FITS').checked = fitsEnabled;
+    $('#IMAGE_EXPORT_RAW').value = exportType;
+    $('#CAMERA_SQM__ENABLE').checked = cameraSqmEnabled;
+    $('#STARTRAILS_TIMELAPSE').checked = startrailsEnabled;
+    $('#LONGTERM_KEOGRAM__ENABLE').checked = longtermKeogramEnabled;
+    $('#STARTRAILS__IMAGE_CIRCLE_MASK_ENABLE').checked = startrailsCircleMaskEnabled;
+    $('#USE_NIGHT_COLOR').checked = useNightColor;
+    $('#DEW_HEATER__THOLD_ENABLE').checked = dewThresholdEnabled;
+    $('#IMAGE_DENOISE').value = denoiseMethod;
+    $('#IMAGE_DENOISE_DAY').value = denoiseDayMethod;
+    $('#DETECT_STARS_THOLD').value = '0.55';
+    $('#DETECT_STARS_SEP_THOLD').value = '4.5';
+    $('#DETECT_STARS_SEP_MAX_RADIUS').value = '9';
+    $('#CIRCULAR_DISPLAY__RESOLUTION').value = '1080';
+    $('#CIRCULAR_DISPLAY__IMAGE_CIRCLE_DIAMETER').value = '2100';
+    $('#IMAGE_ALIGN_DETECTSIGMA').value = '5.0';
+    $('#IMAGE_ALIGN_POINTS').value = '120';
+    $('#IMAGE_ALIGN_SOURCEMINAREA').value = '4';
+    $('#FOCUS_DELAY').value = '2.5';
+    $('#IMAGE_SAVE_FITS_PERIOD').value = '300';
+    $('#IMAGE_SAVE_FITS_PRE_DARK').checked = true;
+    $('#FITSHEADERS__0__KEY').value = 'TEST';
+    $('#FITSHEADERS__0__VAL').value = 'VALUE';
+    $('#IMAGE_EXPORT_FOLDER').value = '/exports';
+    $('#IMAGE_EXPORT_FLIP_V').checked = true;
+    $('#IMAGE_EXPORT_FLIP_H').checked = false;
+    $('#CAMERA_SQM__EXPOSURE').value = '20';
+    $('#CAMERA_SQM__GAIN').value = '1.0';
+    $('#CAMERA_SQM__BINNING').value = '1';
+    $('#CAMERA_SQM__EXPOSURE_PERIOD').value = '300';
+    $('#CAMERA_SQM__MAGNITUDE_OFFSET').value = '0.25';
+    $('#CAMERA_SQM__ENABLE_DAY').checked = false;
+    $('#STARTRAILS_TIMELAPSE_MINFRAMES').value = '10';
+    $('#STARTRAILS__IMAGE_CIRCLE_MASK_DIAMETER').value = '1900';
+    $('#STARTRAILS__IMAGE_CIRCLE_MASK_BLUR').value = '8';
+    $('#STARTRAILS__IMAGE_CIRCLE_MASK_OPACITY').value = '50';
+    $('#LONGTERM_KEOGRAM__OFFSET_X').value = '12';
+    $('#LONGTERM_KEOGRAM__OFFSET_Y').value = '34';
+    $('#LONGTERM_KEOGRAM__MONTH_LABEL_TEMPLATE').value = '{month:%B}';
+    $('#LONGTERM_KEOGRAM__PIL_FONT_SIZE').value = '32';
+    $('#LONGTERM_KEOGRAM__OPENCV_FONT_SCALE').value = '0.8';
+    $('#IMAGE_DENOISE_STRENGTH').value = '4';
+    $('#IMAGE_DENOISE_STRENGTH_DAY').value = '2';
+    $('#BILATERAL_SIGMA_COLOR').value = '10';
+    $('#BILATERAL_SIGMA_SPACE').value = '15';
+    $('#BILATERAL_SIGMA_COLOR_DAY').value = '12';
+    $('#BILATERAL_SIGMA_SPACE_DAY').value = '18';
+    $('#DEW_HEATER__LEVEL_DEF').value = '65';
+    $('#DEW_HEATER__TEMP_USER_VAR_SLOT').value = 'sensor_user_10';
+    $('#DEW_HEATER__DEWPOINT_USER_VAR_SLOT').value = 'sensor_user_2';
+    $('#DEW_HEATER__MANUAL_TARGET').value = '4';
+    $('#DEW_HEATER__LEVEL_LOW').value = '20';
+    $('#DEW_HEATER__LEVEL_MED').value = '50';
+    $('#DEW_HEATER__LEVEL_HIGH').value = '80';
+    $('#DEW_HEATER__THOLD_DIFF_LOW').value = '1';
+    $('#DEW_HEATER__THOLD_DIFF_MED').value = '2';
+    $('#DEW_HEATER__THOLD_DIFF_HIGH').value = '3';
+
+    const fields = {
+        IMAGE_DENOISE_STRENGTH: { input: $('#IMAGE_DENOISE_STRENGTH') },
+    };
+    const context = vm.createContext({ $, fields });
+    const reveal = extractFunction('revealErroredFields');
+    const stars = extractFunction('applyDetectStarsMethod');
+    const circular = extractFunction('updateCircularDisplayVisibility');
+    const alignment = extractFunction('updateImageStackAlignVisibility');
+    const focus = extractFunction('updateFocusVisibility');
+    const fits = extractFunction('updateFitsVisibility');
+    const imageExport = extractFunction('updateImageExportVisibility');
+    const cameraSqm = extractFunction('updateCameraSqmVisibility');
+    const startrails = extractFunction('updateStartrailsTimelapseVisibility');
+    const longtermKeogram = extractFunction('updateLongtermKeogramVisibility');
+    const startrailsMask = extractFunction('updateStartrailsCircleMaskVisibility');
+    const nightColor = extractFunction('updateNightColorVisibility');
+    const dewThreshold = extractFunction('updateDewHeaterThresholdVisibility');
+    const denoise = extractFunction('updateDenoiseVisibility');
+    const nightDenoise = extractFunction('updateNightDenoiseVisibility');
+    const dayDenoise = extractFunction('updateDayDenoiseVisibility');
+    vm.runInContext(`apply = function${stars[0].slice(stars[0].indexOf('('))}`, context);
+    vm.runInContext(`circular = function${circular[0].slice(circular[0].indexOf('('))}`, context);
+    vm.runInContext(`alignment = function${alignment[0].slice(alignment[0].indexOf('('))}`, context);
+    vm.runInContext(`focus = function${focus[0].slice(focus[0].indexOf('('))}`, context);
+    vm.runInContext(`fits = function${fits[0].slice(fits[0].indexOf('('))}`, context);
+    vm.runInContext(`imageExport = function${imageExport[0].slice(imageExport[0].indexOf('('))}`, context);
+    vm.runInContext(`cameraSqm = function${cameraSqm[0].slice(cameraSqm[0].indexOf('('))}`, context);
+    vm.runInContext(`startrails = function${startrails[0].slice(startrails[0].indexOf('('))}`, context);
+    vm.runInContext(`longtermKeogram = function${longtermKeogram[0].slice(longtermKeogram[0].indexOf('('))}`, context);
+    vm.runInContext(`startrailsMask = function${startrailsMask[0].slice(startrailsMask[0].indexOf('('))}`, context);
+    vm.runInContext(`nightColor = function${nightColor[0].slice(nightColor[0].indexOf('('))}`, context);
+    vm.runInContext(`dewThreshold = function${dewThreshold[0].slice(dewThreshold[0].indexOf('('))}`, context);
+    vm.runInContext(`updateDenoiseVisibility = function${denoise[0].slice(denoise[0].indexOf('('))}`, context);
+    vm.runInContext(`nightDenoise = function${nightDenoise[0].slice(nightDenoise[0].indexOf('('))}`, context);
+    vm.runInContext(`dayDenoise = function${dayDenoise[0].slice(dayDenoise[0].indexOf('('))}`, context);
+    vm.runInContext(`reveal = function${reveal[0].slice(reveal[0].indexOf('('))}`, context);
+    return {
+        $, apply: context.apply, circular: context.circular, alignment: context.alignment,
+        focus: context.focus, fits: context.fits, imageExport: context.imageExport,
+        cameraSqm: context.cameraSqm, startrails: context.startrails,
+        longtermKeogram: context.longtermKeogram, startrailsMask: context.startrailsMask,
+        nightColor: context.nightColor, dewThreshold: context.dewThreshold,
+        nightDenoise: context.nightDenoise, dayDenoise: context.dayDenoise,
+        reveal: context.reveal,
+    };
+}
+
+function savedValues(page) {
+    return {
+        template: page.$('#DETECT_STARS_THOLD').value,
+        sep: page.$('#DETECT_STARS_SEP_THOLD').value,
+        radius: page.$('#DETECT_STARS_SEP_MAX_RADIUS').value,
+        resolution: page.$('#CIRCULAR_DISPLAY__RESOLUTION').value,
+        diameter: page.$('#CIRCULAR_DISPLAY__IMAGE_CIRCLE_DIAMETER').value,
+        detectSigma: page.$('#IMAGE_ALIGN_DETECTSIGMA').value,
+        points: page.$('#IMAGE_ALIGN_POINTS').value,
+        sourceMinArea: page.$('#IMAGE_ALIGN_SOURCEMINAREA').value,
+        focusDelay: page.$('#FOCUS_DELAY').value,
+        fitsPeriod: page.$('#IMAGE_SAVE_FITS_PERIOD').value,
+        fitsHeaderKey: page.$('#FITSHEADERS__0__KEY').value,
+        fitsHeaderValue: page.$('#FITSHEADERS__0__VAL').value,
+        exportFolder: page.$('#IMAGE_EXPORT_FOLDER').value,
+        exportFlipV: page.$('#IMAGE_EXPORT_FLIP_V').checked,
+        exportFlipH: page.$('#IMAGE_EXPORT_FLIP_H').checked,
+        sqmExposure: page.$('#CAMERA_SQM__EXPOSURE').value,
+        sqmGain: page.$('#CAMERA_SQM__GAIN').value,
+        sqmBinning: page.$('#CAMERA_SQM__BINNING').value,
+        sqmPeriod: page.$('#CAMERA_SQM__EXPOSURE_PERIOD').value,
+        sqmOffset: page.$('#CAMERA_SQM__MAGNITUDE_OFFSET').value,
+        startrailsMinFrames: page.$('#STARTRAILS_TIMELAPSE_MINFRAMES').value,
+        startrailsMaskDiameter: page.$('#STARTRAILS__IMAGE_CIRCLE_MASK_DIAMETER').value,
+        startrailsMaskBlur: page.$('#STARTRAILS__IMAGE_CIRCLE_MASK_BLUR').value,
+        startrailsMaskOpacity: page.$('#STARTRAILS__IMAGE_CIRCLE_MASK_OPACITY').value,
+        longtermOffsetX: page.$('#LONGTERM_KEOGRAM__OFFSET_X').value,
+        longtermOffsetY: page.$('#LONGTERM_KEOGRAM__OFFSET_Y').value,
+        longtermMonthTemplate: page.$('#LONGTERM_KEOGRAM__MONTH_LABEL_TEMPLATE').value,
+        longtermPilFont: page.$('#LONGTERM_KEOGRAM__PIL_FONT_SIZE').value,
+        longtermOpencvFont: page.$('#LONGTERM_KEOGRAM__OPENCV_FONT_SCALE').value,
+        denoiseStrength: page.$('#IMAGE_DENOISE_STRENGTH').value,
+        denoiseStrengthDay: page.$('#IMAGE_DENOISE_STRENGTH_DAY').value,
+        bilateralColor: page.$('#BILATERAL_SIGMA_COLOR').value,
+        bilateralSpace: page.$('#BILATERAL_SIGMA_SPACE').value,
+        bilateralColorDay: page.$('#BILATERAL_SIGMA_COLOR_DAY').value,
+        bilateralSpaceDay: page.$('#BILATERAL_SIGMA_SPACE_DAY').value,
+        dewDefault: page.$('#DEW_HEATER__LEVEL_DEF').value,
+        dewTempSlot: page.$('#DEW_HEATER__TEMP_USER_VAR_SLOT').value,
+        dewDewpointSlot: page.$('#DEW_HEATER__DEWPOINT_USER_VAR_SLOT').value,
+        dewManual: page.$('#DEW_HEATER__MANUAL_TARGET').value,
+        dewLevelLow: page.$('#DEW_HEATER__LEVEL_LOW').value,
+        dewLevelMed: page.$('#DEW_HEATER__LEVEL_MED').value,
+        dewLevelHigh: page.$('#DEW_HEATER__LEVEL_HIGH').value,
+    };
+}
+
+test('star method visibility changes without altering either set of values', () => {
+    const page = createPage('sep');
+    const values = savedValues(page);
+
+    page.apply(page.$('#DETECT_STARS_METHOD').value);
+    assert.equal(page.$('#DETECT_STARS_THOLD_settings').visible, false);
+    assert.equal(page.$('#DETECT_STARS_SEP_THOLD_settings').visible, true);
+    assert.equal(page.$('#DETECT_STARS_SEP_MAX_RADIUS_settings').visible, true);
+
+    page.$('#DETECT_STARS_METHOD').value = 'template';
+    page.apply(page.$('#DETECT_STARS_METHOD').value);
+    assert.equal(page.$('#DETECT_STARS_THOLD_settings').visible, true);
+    assert.equal(page.$('#DETECT_STARS_SEP_THOLD_settings').visible, false);
+    assert.equal(page.$('#DETECT_STARS_SEP_MAX_RADIUS_settings').visible, false);
+    assert.deepEqual(savedValues(page), values);
+});
+
+test('existing dependency groups hide and reveal without altering values', () => {
+    const first = createPage('sep', false, false, true, true, 'png', true, true, true, true);
+    first.focus();
+    first.fits();
+    first.imageExport();
+    first.cameraSqm();
+    first.startrails();
+    first.longtermKeogram();
+    first.startrailsMask();
+    const payload = savedValues(first);
+
+    for (const selector of [
+        '#focus-delay-settings', '#fits-pre-dark-settings', '#fits-period-settings',
+        '#fits-header-settings', '#image-export-settings', '#camera-sqm-day-settings',
+        '#camera-sqm-settings', '#startrails-timelapse-minframes-settings',
+        '#startrails-timelapse-mask-settings',
+        '#longterm-keogram-settings', '#startrails-circle-mask-settings',
+    ]) {
+        assert.equal(first.$(selector).visible, true);
+    }
+
+    first.$('#FOCUS_MODE').checked = false;
+    first.$('#IMAGE_SAVE_FITS').checked = false;
+    first.$('#IMAGE_EXPORT_RAW').value = '';
+    first.$('#CAMERA_SQM__ENABLE').checked = false;
+    first.$('#STARTRAILS_TIMELAPSE').checked = false;
+    first.$('#LONGTERM_KEOGRAM__ENABLE').checked = false;
+    first.$('#STARTRAILS__IMAGE_CIRCLE_MASK_ENABLE').checked = false;
+    first.focus();
+    first.fits();
+    first.imageExport();
+    first.cameraSqm();
+    first.startrails();
+    first.longtermKeogram();
+    first.startrailsMask();
+
+    for (const selector of [
+        '#focus-delay-settings', '#fits-pre-dark-settings', '#fits-period-settings',
+        '#fits-header-settings', '#image-export-settings', '#camera-sqm-day-settings',
+        '#camera-sqm-settings', '#startrails-timelapse-minframes-settings',
+        '#startrails-timelapse-mask-settings',
+        '#longterm-keogram-settings', '#startrails-circle-mask-settings',
+    ]) {
+        assert.equal(first.$(selector).visible, false);
+    }
+    assert.deepEqual(savedValues(first), payload);
+});
+
+test('raw export visibility treats null-like form values as disabled', () => {
+    const page = createPage('template', false, false, false, false, null);
+
+    page.imageExport();
+    assert.equal(page.$('#image-export-settings').visible, false);
+
+    page.$('#IMAGE_EXPORT_RAW').value = 'png';
+    page.imageExport();
+    assert.equal(page.$('#image-export-settings').visible, true);
+});
+
+test('circle mask visibility honors its initial disabled state', () => {
+    const page = createPage('template', false, false, false, false, '', false, true, true, false);
+    const values = savedValues(page);
+
+    page.startrails();
+    page.startrailsMask();
+
+    assert.equal(page.$('#startrails-timelapse-mask-settings').visible, true);
+    assert.equal(page.$('#startrails-circle-mask-settings').visible, false);
+    assert.deepEqual(savedValues(page), values);
+});
+
+test('night color, denoise, and dew threshold groups preserve values', () => {
+    const page = createPage(
+        'template', false, false, false, false, '', false, false, false, false,
+        false, true, 'bilateral', 'bilateral',
+    );
+    const values = savedValues(page);
+
+    page.nightColor();
+    page.nightDenoise();
+    page.dayDenoise();
+    page.dewThreshold();
+    assert.equal(page.$('#day-processing-settings').visible, true);
+    assert.equal(page.$('#day-white-balance-settings').visible, true);
+    assert.equal(page.$('#denoise-strength-settings').visible, true);
+    assert.equal(page.$('#bilateral-settings').visible, true);
+    assert.equal(page.$('#denoise-strength-day-settings').visible, true);
+    assert.equal(page.$('#bilateral-settings-day').visible, true);
+    assert.equal(page.$('#dew-heater-sensor-settings').visible, true);
+    assert.equal(page.$('#dew-heater-manual-target-settings').visible, true);
+    assert.equal(page.$('#dew-heater-threshold-settings').visible, true);
+    assert.deepEqual(savedValues(page), values);
+
+    page.$('#USE_NIGHT_COLOR').checked = true;
+    page.$('#DEW_HEATER__THOLD_ENABLE').checked = false;
+    page.$('#IMAGE_DENOISE').value = '';
+    page.$('#IMAGE_DENOISE_DAY').value = 'wavelet';
+    page.nightColor();
+    page.nightDenoise();
+    page.dayDenoise();
+    page.dewThreshold();
+    assert.equal(page.$('#day-processing-settings').visible, false);
+    assert.equal(page.$('#day-white-balance-settings').visible, false);
+    assert.equal(page.$('#denoise-strength-settings').visible, false);
+    assert.equal(page.$('#bilateral-settings').visible, false);
+    assert.equal(page.$('#denoise-strength-day-settings').visible, true);
+    assert.equal(page.$('#bilateral-settings-day').visible, false);
+    assert.equal(page.$('#dew-heater-sensor-settings').visible, false);
+    assert.equal(page.$('#dew-heater-manual-target-settings').visible, false);
+    assert.equal(page.$('#dew-heater-threshold-settings').visible, false);
+    assert.equal(page.$('#DEW_HEATER__LEVEL_DEF').value, values.dewDefault);
+    assert.deepEqual(savedValues(page), values);
+});
+
+test('validation reveals a field in a hidden group', () => {
+    const page = createPage();
+    const group = page.$('#denoise-strength-settings');
+    const input = page.$('#IMAGE_DENOISE_STRENGTH');
+    group.visible = false;
+    input.hiddenParents = [group];
+
+    page.reveal({
+        IMAGE_DENOISE_STRENGTH: ['Number must be at least 1.'],
+    });
+
+    assert.equal(group.visible, true);
+});
+
+test('conditional processing settings survive simulated save and reload', () => {
+    const first = createPage('sep', true, true);
+    first.apply('sep');
+    first.circular();
+    first.alignment();
+    const payload = savedValues(first);
+    assert.equal(first.$('#circular-display-settings').visible, true);
+    assert.equal(first.$('#image-stack-align-settings').visible, true);
+
+    first.$('#DETECT_STARS_METHOD').value = 'template';
+    first.$('#CIRCULAR_DISPLAY__ENABLE').checked = false;
+    first.$('#IMAGE_STACK_ALIGN').checked = false;
+    first.apply('template');
+    first.circular();
+    first.alignment();
+    assert.deepEqual(savedValues(first), payload);
+    assert.equal(first.$('#circular-display-settings').visible, false);
+    assert.equal(first.$('#image-stack-align-settings').visible, false);
+
+    const reloaded = createPage('template', false, false);
+    Object.assign(reloaded.$('#DETECT_STARS_THOLD'), { value: payload.template });
+    Object.assign(reloaded.$('#DETECT_STARS_SEP_THOLD'), { value: payload.sep });
+    Object.assign(reloaded.$('#DETECT_STARS_SEP_MAX_RADIUS'), { value: payload.radius });
+    Object.assign(reloaded.$('#CIRCULAR_DISPLAY__RESOLUTION'), { value: payload.resolution });
+    Object.assign(reloaded.$('#CIRCULAR_DISPLAY__IMAGE_CIRCLE_DIAMETER'), { value: payload.diameter });
+    Object.assign(reloaded.$('#IMAGE_ALIGN_DETECTSIGMA'), { value: payload.detectSigma });
+    Object.assign(reloaded.$('#IMAGE_ALIGN_POINTS'), { value: payload.points });
+    Object.assign(reloaded.$('#IMAGE_ALIGN_SOURCEMINAREA'), { value: payload.sourceMinArea });
+    reloaded.apply('template');
+    reloaded.circular();
+    reloaded.alignment();
+
+    assert.deepEqual(savedValues(reloaded), payload);
+    for (const selector of [
+        '#DETECT_STARS_THOLD', '#DETECT_STARS_SEP_THOLD', '#DETECT_STARS_SEP_MAX_RADIUS',
+        '#CIRCULAR_DISPLAY__RESOLUTION', '#CIRCULAR_DISPLAY__IMAGE_CIRCLE_DIAMETER',
+        '#IMAGE_ALIGN_DETECTSIGMA', '#IMAGE_ALIGN_POINTS', '#IMAGE_ALIGN_SOURCEMINAREA',
+        '#IMAGE_DENOISE_STRENGTH', '#IMAGE_DENOISE_STRENGTH_DAY',
+        '#BILATERAL_SIGMA_COLOR', '#BILATERAL_SIGMA_SPACE',
+        '#BILATERAL_SIGMA_COLOR_DAY', '#BILATERAL_SIGMA_SPACE_DAY',
+        '#DEW_HEATER__TEMP_USER_VAR_SLOT', '#DEW_HEATER__DEWPOINT_USER_VAR_SLOT',
+        '#DEW_HEATER__MANUAL_TARGET', '#DEW_HEATER__LEVEL_LOW',
+        '#DEW_HEATER__LEVEL_MED', '#DEW_HEATER__LEVEL_HIGH',
+        '#DEW_HEATER__THOLD_DIFF_LOW', '#DEW_HEATER__THOLD_DIFF_MED',
+        '#DEW_HEATER__THOLD_DIFF_HIGH',
+    ]) {
+        assert.equal(reloaded.$(selector).disabled, false);
+        assert.equal(reloaded.$(selector).readonly, false);
+    }
+});

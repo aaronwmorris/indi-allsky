@@ -1,0 +1,33 @@
+name: Processing visibility tests
+
+on:
+  pull_request:
+    paths:
+      - "indi_allsky/flask/templates/config.html"
+      - "indi_allsky/flask/templates/config/camera.html"
+      - "indi_allsky/flask/templates/config/devices.html"
+      - "indi_allsky/flask/templates/config/image.html"
+      - "indi_allsky/flask/templates/config/processing.html"
+      - "tests/flask/processing_visibility.test.cjs"
+      - "tests/flask/test_processing_visibility.py"
+      - ".github/workflows/processing-visibility.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  processing-visibility:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+      - name: Install focused test dependencies
+        run: python -m pip install pytest Jinja2
+      - name: Run processing visibility tests
+        run: python -m pytest tests/flask/test_processing_visibility.py -q
