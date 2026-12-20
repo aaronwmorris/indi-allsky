@@ -53,6 +53,7 @@ from flask_login import login_required
 from flask_login import current_user
 
 from .misc import login_optional_media
+from .misc import admin_required
 
 from . import db
 
@@ -2324,7 +2325,7 @@ class SensorPanelView(TemplateView):
 
 class ConfigView(FormView):
     page_title = 'Config'
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
     def get_context(self):
         context = super(ConfigView, self).get_context()
@@ -10061,7 +10062,7 @@ class JsonImageProcessingView(JsonView):
 class LogView(TemplateView):
     page_title = 'Log Viewer'
     log_stream_view = 'indi_allsky.stream_log_view'
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
 
     def get_context(self):
@@ -10075,7 +10076,7 @@ class LogView(TemplateView):
 class LogIndiserverLogView(TemplateView):
     page_title = 'Indiserver Log Viewer'
     log_stream_view = 'indi_allsky.stream_indiserver_log_view'
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
 
     def get_context(self):
@@ -10087,7 +10088,7 @@ class LogIndiserverLogView(TemplateView):
 
 
 class StreamLogViewBase(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
     methods = ['GET']
 
     def __init__(self, **kwargs):
@@ -10166,7 +10167,7 @@ class StreamIndiserverLogView(StreamLogViewBase):
 
 
 class LogDownloadView(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
     methods = ['GET']
 
 
@@ -10221,7 +10222,7 @@ class LogDownloadView(BaseView):
 
 
 class LogWebappDownloadView(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
     methods = ['GET']
 
 
@@ -10276,7 +10277,7 @@ class LogWebappDownloadView(BaseView):
 
 
 class LogSyslogDownloadView(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
     methods = ['GET']
 
 
@@ -10331,7 +10332,7 @@ class LogSyslogDownloadView(BaseView):
 
 
 class LogKernDownloadView(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
     methods = ['GET']
 
 
@@ -10386,7 +10387,7 @@ class LogKernDownloadView(BaseView):
 
 
 class LogDownloadJournalViewBase(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
     methods = ['GET']
 
 
@@ -10450,7 +10451,7 @@ class LogUpgradeDownloadView(LogDownloadJournalViewBase):
 
 class SupportInfoView(TemplateView):
     page_title = 'Support Info'
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
     def get_context(self):
         context = super(SupportInfoView, self).get_context()
@@ -10458,7 +10459,7 @@ class SupportInfoView(TemplateView):
 
 
 class JsonSupportInfoView(JsonView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
     def __init__(self, **kwargs):
         super(JsonSupportInfoView, self).__init__(**kwargs)
@@ -10656,7 +10657,7 @@ class UserInfoView(TemplateView):
 
 class AjaxCustomCssView(BaseView):
     methods = ['POST']
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
     def dispatch_request(self):
         import re
@@ -10776,7 +10777,7 @@ class UsersView(TemplateView):
 
 class ConfigListView(TemplateView):
     page_title = 'Config History'
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
     def get_context(self):
         context = super(ConfigListView, self).get_context()
@@ -10800,12 +10801,13 @@ class ConfigListView(TemplateView):
 
 
 class ConfigDownloadView(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
     methods = ['GET']
 
 
     redact_dict = {
         'OWNER' : 'REDACTED',
+        'WEBSOCKET_API_KEY' : 'REDACTED',
         'FILETRANSFER' : {
             'PASSWORD' : 'REDACTED',
             'PASSWORD_E' : '',
@@ -11287,7 +11289,7 @@ class AjaxImageExcludeView(BaseView):
 
 class AjaxUploadYoutubeView(BaseView):
     methods = ['POST']
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
 
     def __init__(self, **kwargs):
@@ -14369,6 +14371,7 @@ class WsEventsView(BaseView):
 
         auth_required = app.config.get('INDI_ALLSKY_AUTH_ALL_VIEWS', False)
         if auth_required and not current_user.is_authenticated:
+            import hmac
             valid_keys = set()
             db_ws_key = str(getattr(self, 'indi_allsky_config', {}).get('WEBSOCKET_API_KEY', '')).strip()
             if db_ws_key:
@@ -14376,11 +14379,9 @@ class WsEventsView(BaseView):
             flask_ws_key = str(app.config.get('WEBSOCKET_API_KEY', '')).strip()
             if flask_ws_key:
                 valid_keys.add(flask_ws_key)
-            secret_key = str(app.config.get('SECRET_KEY', '')).strip()
-            if secret_key and secret_key != 'CHANGEME':
-                valid_keys.add(secret_key)
 
-            if not api_key or api_key.strip() not in valid_keys:
+            provided_key = api_key.strip() if api_key else ''
+            if not provided_key or not any(hmac.compare_digest(provided_key, k) for k in valid_keys):
                 return 'Unauthorized', 401
 
         ws = simple_websocket.Server.accept(request.environ)
@@ -14496,7 +14497,8 @@ class WsControlView(BaseView):
             if auth_h.startswith('Bearer '):
                 api_key = auth_h[7:].strip()
 
-        # Control endpoint ALWAYS requires authentication
+        # Control endpoint ALWAYS requires admin session (+ admin network) or dedicated API key
+        import hmac
         valid_keys = set()
         db_ws_key = str(getattr(self, 'indi_allsky_config', {}).get('WEBSOCKET_API_KEY', '')).strip()
         if db_ws_key:
@@ -14504,13 +14506,14 @@ class WsControlView(BaseView):
         flask_ws_key = str(app.config.get('WEBSOCKET_API_KEY', '')).strip()
         if flask_ws_key:
             valid_keys.add(flask_ws_key)
-        secret_key = str(app.config.get('SECRET_KEY', '')).strip()
-        if secret_key and secret_key != 'CHANGEME':
-            valid_keys.add(secret_key)
 
-        if not current_user.is_authenticated and (not api_key or api_key.strip() not in valid_keys):
-            app.logger.warning("WS control auth failed for client %s (provided: '%s', valid_keys count: %d)", request.remote_addr, api_key, len(valid_keys))
-            return 'Unauthorized - API key or admin session required for /ws/control', 401
+        provided_key = api_key.strip() if api_key else ''
+        key_valid = bool(provided_key and any(hmac.compare_digest(provided_key, k) for k in valid_keys))
+
+        if not key_valid:
+            if not current_user.is_authenticated or not current_user.is_admin or not self.verify_admin_network():
+                app.logger.warning("WS control auth failed for client %s (valid_keys count: %d)", request.remote_addr, len(valid_keys))
+                return 'Unauthorized - API key or admin session required for /ws/control', 401
 
         ws = simple_websocket.Server.accept(request.environ)
         event_manager.register(ws)
@@ -14627,7 +14630,14 @@ class WsControlView(BaseView):
                             'allsky': app.config.get('ALLSKY_SERVICE_NAME', 'indi-allsky.service'),
                             'gunicorn': app.config.get('GUNICORN_SERVICE_NAME', 'gunicorn-indi-allsky.service'),
                         }
-                        unit_name = unit_map.get(service_name, service_name)
+                        unit_name = unit_map.get(service_name)
+                        if not unit_name:
+                            ws.send(json.dumps({
+                                "event": "error",
+                                "timestamp": time.time(),
+                                "data": {"message": "Unknown service"}
+                            }, default=str))
+                            continue
                         try:
                             if msg_type == 'stop_service':
                                 self.stopSystemdUnit(unit_name)
@@ -14675,7 +14685,7 @@ class WsControlView(BaseView):
 
 
 class ESP32ImageView(BaseView):
-    decorators = []
+    decorators = [login_optional_media]
 
     VALID_SIZES = (240, 280, 320, 720, 800)
     DEFAULT_SIZE = 240
@@ -14787,11 +14797,14 @@ class ESP32ImageView(BaseView):
                 return None
 
 
-# images are normally served directly by the web server, this is a backup method
+# images are normally served through Flask media auth when enabled
 @bp_allsky.route('/images/<path:path>')  # noqa: E302
+@login_optional_media
 def images_folder(path):
     app.logger.warning('Serving image file: %s', path)
-    return send_from_directory(app.config['INDI_ALLSKY_IMAGE_FOLDER'], path)
+    response = send_from_directory(app.config['INDI_ALLSKY_IMAGE_FOLDER'], path)
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    return response
 
 
 bp_allsky.add_url_rule('/ajax/status_update', view_func=AjaxStatusUpdateView.as_view('ajax_status_update_view'))
