@@ -1,5 +1,6 @@
 import time
 import math
+import uuid
 from datetime import datetime
 from datetime import timedelta
 from pathlib import Path
@@ -56,6 +57,7 @@ class SyncApiBaseView(BaseView):
     model = None
     filename_t = None
     add_function = None
+    allowed_extensions = ('.jpg', '.jpeg', '.png', '.webp', '.jp2', '.tif', '.tiff', '.bmp', '.fit', '.fits', '.dng', '.cr2', '.nef', '.arw', '.rw2', '.orf', '.sr2', '.raw')
 
     time_skew = 300  # number of seconds the client is allowed to deviate from server
 
@@ -99,13 +101,27 @@ class SyncApiBaseView(BaseView):
     def post(self, overwrite=False):
         metadata = self.saveMetadata(request.files['metadata'])
 
-        tmp_media_file_p = self.saveMedia(request.files['media'])
+        try:
+            tmp_media_file_p = self.saveMedia(request.files['media'])
+        except EntryError as e:
+            app.logger.error('Invalid media upload: %s', str(e))
+            return jsonify({'error' : 'invalid_media'}), 400
 
 
         media_file_size = tmp_media_file_p.stat().st_size
         if media_file_size != metadata.get('file_size', -1):
             tmp_media_file_p.unlink()
             raise AuthenticationFailure('Media file size does not match')
+
+        expected_sha256 = metadata.get('media_sha256')
+        if expected_sha256 is not None:
+            h = hashlib.sha256()
+            with open(tmp_media_file_p, 'rb') as mf:
+                for chunk in iter(lambda: mf.read(65536), b''):
+                    h.update(chunk)
+            if not hmac.compare_digest(h.hexdigest(), str(expected_sha256)):
+                tmp_media_file_p.unlink()
+                raise AuthenticationFailure('Media digest does not match')
 
 
         try:
@@ -120,6 +136,9 @@ class SyncApiBaseView(BaseView):
         except EntryExists as e:
             app.logger.error('Transfer skipped: %s', str(e))
             return jsonify({'error' : 'file_exists'}), 400
+        except EntryError as e:
+            app.logger.error('Invalid metadata: %s', str(e))
+            return jsonify({'error' : 'invalid_metadata'}), 400
 
 
         return jsonify({
@@ -183,7 +202,7 @@ class SyncApiBaseView(BaseView):
 
         date_folder = self.image_dir.joinpath('ccd_{0:s}'.format(camera.uuid), d_dayDate.strftime('%Y%m%d'))
         if not date_folder.exists():
-            date_folder.mkdir(mode=0o755, parents=True)
+            date_folder.mkdir(mode=0o755, parents=True, exist_ok=True)
 
 
         if metadata['night']:
@@ -315,10 +334,12 @@ class SyncApiBaseView(BaseView):
 
 
     def saveMedia(self, media_file):
-        media_file_p = Path(media_file.filename)  # need this for the extension
-        #app.logger.info('File: %s', media_file_p)
+        media_file_p = Path(media_file.filename or '')  # need this for the extension
+        ext = media_file_p.suffix.lower()
+        if ext not in self.allowed_extensions:
+            raise EntryError('Unsupported media file extension: {0:s}'.format(ext))
 
-        f_tmp_media = tempfile.NamedTemporaryFile(mode='wb', delete=False, suffix=media_file_p.suffix)
+        f_tmp_media = tempfile.NamedTemporaryFile(mode='wb', delete=False, suffix=ext)
         f_tmp_media.close()
 
         tmp_media_p = Path(f_tmp_media.name)
@@ -358,6 +379,15 @@ class SyncApiBaseView(BaseView):
         if not user:
             raise AuthenticationFailure('Unknown user')
 
+        if not user.is_active:
+            raise AuthenticationFailure('User is disabled')
+
+        if not (user.is_staff or user.is_admin):
+            raise AuthenticationFailure('User lacks sync permission')
+
+        if not user.apikey:
+            raise AuthenticationFailure('User has no API key')
+
 
         apikey = user.getApiKey(app.config['PASSWORD_KEY'])
 
@@ -369,9 +399,6 @@ class SyncApiBaseView(BaseView):
             time_floor,
             time_floor - 1,
             time_floor + 1,
-            time_floor - 2,  # large file uploads my take a long time
-            time_floor - 3,
-            time_floor - 4,
         ]
 
         for t in time_floor_list:
@@ -387,9 +414,18 @@ class SyncApiBaseView(BaseView):
             ).hexdigest()
 
             if hmac.compare_digest(message_hmac, received_hmac):
+                self._authenticated_user = user
                 break
         else:
             raise AuthenticationFailure('Unable to authenticate API key')
+
+
+    def _ensure_within_image_dir(self, target_p):
+        resolved_root = self.image_dir.resolve()
+        resolved_target = target_p.resolve()
+        if not resolved_target.is_relative_to(resolved_root):
+            raise EntryError('Path escapes image directory')
+        return resolved_target
 
 
     def getCamera(self, metadata):
@@ -397,6 +433,12 @@ class SyncApiBaseView(BaseView):
         camera = IndiAllSkyDbCameraTable.query\
             .filter(IndiAllSkyDbCameraTable.uuid == metadata['camera_uuid'])\
             .one()
+
+        user = getattr(self, '_authenticated_user', None)
+        if user and not user.is_admin:
+            allowed_cameras = (user.data or {}).get('sync_camera_uuids')
+            if not allowed_cameras or camera.uuid not in allowed_cameras:
+                raise AuthenticationFailure('Camera not authorized for user')
 
 
         if camera.utc_offset != metadata['utc_offset']:
@@ -571,14 +613,14 @@ class SyncApiBaseImageView(SyncApiBaseView):
         )
 
         if not day_folder.exists():
-            day_folder.mkdir(mode=0o755, parents=True)
+            day_folder.mkdir(mode=0o755, parents=True, exist_ok=True)
 
 
         hour_str = exp_date.strftime('%d_%H')
 
         hour_folder = day_folder.joinpath('{0:s}'.format(hour_str))
         if not hour_folder.exists():
-            hour_folder.mkdir(mode=0o755)
+            hour_folder.mkdir(mode=0o755, exist_ok=True)
 
         return hour_folder
 
@@ -610,6 +652,7 @@ class SyncApiVideoView(SyncApiBaseView):
     model = IndiAllSkyDbVideoTable
     filename_t = 'allsky-timelapse_ccd{0:d}_{1:s}_{2:s}_{3:d}{4:s}'  # extension includes dot
     add_function = 'addVideo'
+    allowed_extensions = ('.mp4', '.webm', '.mkv', '.avi', '.mov')
 
 
 class SyncApiMiniVideoView(SyncApiBaseView):
@@ -619,6 +662,7 @@ class SyncApiMiniVideoView(SyncApiBaseView):
     ### filename now includes a timestamp to ensure uniqueness
     filename_t = 'allsky-minitimelapse_ccd{0:d}_{1:s}_{2:s}_{3:d}{4:s}'  # extension includes dot
     add_function = 'addMiniVideo'
+    allowed_extensions = ('.mp4', '.webm', '.mkv', '.avi', '.mov')
 
 
 class SyncApiKeogramView(SyncApiBaseView):
@@ -643,6 +687,7 @@ class SyncApiStartrailVideoView(SyncApiBaseView):
     model = IndiAllSkyDbStarTrailsVideoTable
     filename_t = 'allsky-startrail_timelapse_ccd{0:d}_{1:s}_{2:s}{3:d}{4:s}'  # extension includes dot
     add_function = 'addStarTrailVideo'
+    allowed_extensions = ('.mp4', '.webm', '.mkv', '.avi', '.mov')
 
 
 class SyncApiRawImageView(SyncApiBaseImageView):  # image parent
@@ -678,6 +723,7 @@ class SyncApiPanoramaVideoView(SyncApiBaseView):
     model = IndiAllSkyDbPanoramaVideoTable
     filename_t = 'allsky-panorama_timelapse_ccd{0:d}_{1:s}_{2:s}{3:d}{4:s}'  # extension includes dot
     add_function = 'addPanoramaVideo'
+    allowed_extensions = ('.mp4', '.webm', '.mkv', '.avi', '.mov')
 
 
 class SyncApiThumbnailView(SyncApiBaseView):
@@ -703,6 +749,11 @@ class SyncApiThumbnailView(SyncApiBaseView):
             timeofday = 'day'
 
 
+        try:
+            thumb_uuid = str(uuid.UUID(str(thumbnail_metadata['uuid'])))
+        except (KeyError, ValueError, TypeError) as e:
+            raise EntryError('Invalid thumbnail uuid') from e
+
         if thumbnail_metadata.get('origin', -1) in (
             -1,
             constants.IMAGE,
@@ -716,7 +767,7 @@ class SyncApiThumbnailView(SyncApiBaseView):
 
 
             thumbnail_dir_p = self.image_dir.joinpath(
-                'ccd_{0:s}'.format(thumbnail_metadata['camera_uuid']),
+                'ccd_{0:s}'.format(camera.uuid),
                 type_folder,
                 d_dayDate.strftime('%Y%m%d'),
                 timeofday,
@@ -726,14 +777,15 @@ class SyncApiThumbnailView(SyncApiBaseView):
         else:
             # constants.KEOGRAM and constants.STARTRAIL
             thumbnail_dir_p = self.image_dir.joinpath(
-                'ccd_{0:s}'.format(thumbnail_metadata['camera_uuid']),
+                'ccd_{0:s}'.format(camera.uuid),
                 'timelapse',
                 d_dayDate.strftime('%Y%m%d'),
                 'thumbnails',
             )
 
 
-        thumbnail_file_p = thumbnail_dir_p.joinpath(self.filename_t.format(thumbnail_metadata['uuid'], tmp_file_p.suffix))  # suffix includes dot
+        thumbnail_file_p = thumbnail_dir_p.joinpath(self.filename_t.format(thumb_uuid, tmp_file_p.suffix))  # suffix includes dot
+        self._ensure_within_image_dir(thumbnail_file_p)
 
 
         if not thumbnail_file_p.exists():
@@ -752,7 +804,7 @@ class SyncApiThumbnailView(SyncApiBaseView):
 
         else:
             if not overwrite:
-                raise EntryExists('Entry Exists: {0:s}'.format(old_thumbnail_entry.filename))
+                raise EntryExists('Entry Exists: {0:s}'.format(str(thumbnail_file_p)))
 
             app.logger.warning('Replacing image')
             thumbnail_file_p.unlink()
@@ -784,7 +836,7 @@ class SyncApiThumbnailView(SyncApiBaseView):
 
             thumbnail_dir_p = thumbnail_file_p.parent
             if not thumbnail_dir_p.exists():
-                thumbnail_dir_p.mkdir(mode=0o755, parents=True)
+                thumbnail_dir_p.mkdir(mode=0o755, parents=True, exist_ok=True)
 
             shutil.copy2(str(tmp_file_p), str(thumbnail_file_p))
             thumbnail_file_p.chmod(0o644)
