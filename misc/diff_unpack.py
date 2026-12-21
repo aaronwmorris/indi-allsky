@@ -2,7 +2,8 @@
 """Streaming differential tar extractor.
 
 Extracts a tar archive from standard input into a target directory,
-skipping writes for files that already exist with identical size and content hash.
+skipping writes for files that already exist with identical size and content hash,
+and pruning stale files, symlinks, and directories absent from the archive.
 """
 import sys
 import os
@@ -28,7 +29,50 @@ def safe_dest_path(dest_dir, member_name):
     return target
 
 
-def diff_extract(stream, dest_dir):
+PRESERVED_TOP_LEVEL = ('.installed_hash',)
+
+
+def _mark_seen(seen_paths, dest_abs, target):
+    """Record target and all ancestor directories up to dest_abs."""
+    cur = target
+    while True:
+        if cur in seen_paths or cur == dest_abs:
+            break
+        seen_paths.add(cur)
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+
+
+def _prune_stale(dest_abs, seen_paths):
+    """Remove files, symlinks, and directories under dest_abs not in seen_paths."""
+    if not seen_paths:
+        return 0
+
+    preserved = {os.path.join(dest_abs, name) for name in PRESERVED_TOP_LEVEL}
+    removed = 0
+
+    for root, dirnames, filenames in os.walk(dest_abs, topdown=False):
+        for name in filenames:
+            full_path = os.path.join(root, name)
+            if full_path not in seen_paths and full_path not in preserved:
+                os.unlink(full_path)
+                removed += 1
+
+        for name in dirnames:
+            full_path = os.path.join(root, name)
+            if full_path not in seen_paths and full_path not in preserved:
+                if os.path.islink(full_path):
+                    os.unlink(full_path)
+                else:
+                    os.rmdir(full_path)
+                removed += 1
+
+    return removed
+
+
+def diff_extract(stream, dest_dir, prune=True):
     dest_dir = os.path.abspath(dest_dir)
     os.makedirs(dest_dir, exist_ok=True)
 
@@ -37,10 +81,12 @@ def diff_extract(stream, dest_dir):
     created = 0
     dirs = 0
     symlinks = 0
+    seen_paths = set()
 
     with tarfile.open(fileobj=stream, mode='r|*') as tar:
         for member in tar:
             target = safe_dest_path(dest_dir, member.name)
+            _mark_seen(seen_paths, dest_dir, target)
 
             if member.isdir():
                 os.makedirs(target, exist_ok=True)
@@ -101,8 +147,10 @@ def diff_extract(stream, dest_dir):
                 else:
                     created += 1
 
+    removed = _prune_stale(dest_dir, seen_paths) if prune else 0
+
     print(
-        f"indi-allsky: Virtualenv sync complete: {skipped} unchanged, {updated} updated, {created} created, {symlinks} links."
+        f"indi-allsky: Virtualenv sync complete: {skipped} unchanged, {updated} updated, {created} created, {symlinks} links, {removed} removed."
     )
 
 
