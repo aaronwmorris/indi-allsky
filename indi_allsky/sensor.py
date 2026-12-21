@@ -57,6 +57,7 @@ class SensorWorker(Process):
         self.shutter = None
         self._shutter_enabled = False
         self._shutter_rain_last_ts = 0
+        self._last_shutter_state = None
         self.sensors = [None, None, None, None, None, None]
 
         self.next_run = time.time()  # run immediately
@@ -361,36 +362,48 @@ class SensorWorker(Process):
         if not self._shutter_enabled or self.shutter is None:
             return
 
-        if self.shutter.state == self.shutter.STATE_MOVING:
-            return
-
+        current_state = str(self.shutter.state)
         mode = 'auto'
+        m_db = None
+        app_ctx = None
+
         try:
             from .flask import create_app
             from .flask.miscDb import miscDb
             app = create_app()
-            with app.app_context():
-                m_db = miscDb(self.config)
-                mode = str(m_db.getState('SHUTTER_MODE', default='auto')).lower()
-        except Exception:
+            ctx = app.app_context()
+            ctx.push()
+            app_ctx = ctx
+            m_db = miscDb(self.config)
+            if current_state != self._last_shutter_state:
+                m_db.setState('SHUTTER_STATE', current_state)
+                self._last_shutter_state = current_state
+            mode = str(m_db.getState('SHUTTER_MODE', default='auto')).lower()
+        except Exception as e:
+            logger.error('Shutter DB read/sync exception: %s', str(e))
             mode = 'auto'
 
-        target = self._evaluate_shutter_target(mode=mode)
-        if self.shutter.state != target:
-            if target == 'open':
-                self.shutter.open()
-            else:
-                self.shutter.close()
+        try:
+            if current_state == self.shutter.STATE_MOVING:
+                return
 
-            try:
-                from .flask import create_app
-                from .flask.miscDb import miscDb
-                app = create_app()
-                with app.app_context():
-                    m_db = miscDb(self.config)
-                    m_db.setState('SHUTTER_STATE', str(self.shutter.state))
-            except Exception:
-                pass
+            target = self._evaluate_shutter_target(mode=mode)
+            if current_state != target:
+                if target == 'open':
+                    self.shutter.open()
+                else:
+                    self.shutter.close()
+
+                new_state = str(self.shutter.state)
+                if m_db is not None:
+                    try:
+                        m_db.setState('SHUTTER_STATE', new_state)
+                        self._last_shutter_state = new_state
+                    except Exception as e:
+                        logger.error('Shutter DB write exception: %s', str(e))
+        finally:
+            if app_ctx is not None:
+                app_ctx.pop()
 
 
     def set_gpio(self, new_state):

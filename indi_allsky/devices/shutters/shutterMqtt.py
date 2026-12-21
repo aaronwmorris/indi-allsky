@@ -48,6 +48,7 @@ class ShutterMqtt(ShutterBase):
             self._state = target_state
         except Exception as e:
             logger.error('MQTT shutter publish failed: %s', str(e))
+            self._state = self.STATE_UNKNOWN
 
     def open(self):
         logger.warning('Opening shutter via MQTT topic %s', self.topic)

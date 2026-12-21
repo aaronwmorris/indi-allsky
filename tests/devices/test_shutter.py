@@ -8,6 +8,7 @@ from indi_allsky.devices.shutters import (
     blinka_shutter_dual_relay,
     blinka_shutter_single_pin,
     motorkit_shutter,
+    mqtt_shutter,
     shutter_simulator,
 )
 from indi_allsky.devices.exceptions import DeviceControlException
@@ -195,6 +196,107 @@ class TestShutterDriversAndPolicy(unittest.TestCase):
             # Invalid channel rejected
             with self.assertRaises(DeviceControlException):
                 motorkit_shutter({}, motor_channel='motor9')
+
+    def test_check_shutter_policy_persists_completed_state(self):
+        cfg = {
+            'SHUTTER': {
+                'CLASSNAME': 'shutter_simulator',
+                'SUN_ALT_THRESHOLD': -1.0,
+            }
+        }
+        astro_av = [0.0] * 10
+        astro_av[constants.ASTRO_SUN_ALT] = 5.0  # daytime -> closed
+        sensors_user_av = [0.0] * 120
+        worker = SensorWorker(1, cfg, None, None, [0.0] * 60, sensors_user_av, [0, 0], astro_av)
+
+        class _AsyncFakeShutter:
+            STATE_UNKNOWN = 'unknown'
+            STATE_OPEN = 'open'
+            STATE_CLOSED = 'closed'
+            STATE_MOVING = 'moving'
+
+            def __init__(self):
+                self.state = self.STATE_UNKNOWN
+
+            def open(self):
+                self.state = self.STATE_MOVING
+
+            def close(self):
+                self.state = self.STATE_MOVING
+
+        worker.shutter = _AsyncFakeShutter()
+        worker._shutter_enabled = True
+
+        saved_states = []
+
+        class _FakeMiscDb:
+            def __init__(self, _cfg):
+                pass
+
+            def getState(self, key, default=''):
+                return 'auto' if key == 'SHUTTER_MODE' else default
+
+            def setState(self, key, val):
+                if key == 'SHUTTER_STATE':
+                    saved_states.append(val)
+
+        class _FakeAppCtx:
+            def push(self):
+                pass
+
+            def pop(self):
+                pass
+
+        class _FakeApp:
+            def app_context(self):
+                return _FakeAppCtx()
+
+        fake_flask = types.ModuleType('indi_allsky.flask')
+        fake_flask.create_app = lambda: _FakeApp()
+        fake_miscdb = types.ModuleType('indi_allsky.flask.miscDb')
+        fake_miscdb.miscDb = _FakeMiscDb
+
+        with patch.dict(sys.modules, {'indi_allsky.flask': fake_flask, 'indi_allsky.flask.miscDb': fake_miscdb}):
+            # Poll 1: unknown -> triggers close -> persists 'moving'
+            worker.check_shutter_policy()
+            self.assertEqual(saved_states, ['unknown', 'moving'])
+
+            # Poll 2: still moving -> no duplicate write, no second command
+            worker.check_shutter_policy()
+            self.assertEqual(saved_states, ['unknown', 'moving'])
+
+            # Background thread completes -> state is now 'closed'
+            worker.shutter.state = 'closed'
+
+            # Poll 3: state == target, yet 'closed' MUST be persisted
+            worker.check_shutter_policy()
+            self.assertEqual(saved_states, ['unknown', 'moving', 'closed'])
+
+            # Poll 4: unchanged 'closed' -> no redundant DB write
+            worker.check_shutter_policy()
+            self.assertEqual(saved_states, ['unknown', 'moving', 'closed'])
+
+    def test_mqtt_shutter_failure_resets_state_to_unknown(self):
+        shutter = mqtt_shutter({'DEVICE': {}})
+        fake_publish_mod = types.ModuleType('paho.mqtt.publish')
+
+        def _boom(*args, **kwargs):
+            raise RuntimeError('broker unreachable')
+
+        fake_publish_mod.single = _boom
+        fake_mqtt_mod = types.ModuleType('paho.mqtt')
+        fake_mqtt_mod.publish = fake_publish_mod
+        fake_paho_mod = types.ModuleType('paho')
+        fake_paho_mod.mqtt = fake_mqtt_mod
+
+        with patch.dict(sys.modules, {
+            'paho': fake_paho_mod,
+            'paho.mqtt': fake_mqtt_mod,
+            'paho.mqtt.publish': fake_publish_mod,
+        }):
+            shutter.close()
+            shutter._worker_thread.join(timeout=2.0)
+            self.assertEqual(shutter.state, shutter.STATE_UNKNOWN)
 
 
 if __name__ == '__main__':
