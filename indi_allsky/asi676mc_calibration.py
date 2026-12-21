@@ -535,8 +535,8 @@ def _utc_now_text():
     return datetime.now(timezone.utc).isoformat()
 
 
-def get_storage_root(storage_root=None):
-    """Return and create the private cross-process calibration directory."""
+def _resolve_storage_root(storage_root=None):
+    """Resolve the private cross-process calibration directory without creating it."""
     if storage_root is None:
         from flask import current_app
 
@@ -544,11 +544,21 @@ def get_storage_root(storage_root=None):
         if configured:
             storage_root = Path(configured)
         else:
-            storage_root = Path(current_app.instance_path).joinpath(
-                'asi676mc_calibration'
-            )
+            migration_folder = current_app.config.get('MIGRATION_FOLDER')
+            varlib_dir = Path(migration_folder).parent if migration_folder else None
+            if varlib_dir and varlib_dir.is_dir() and os.access(varlib_dir, os.W_OK):
+                storage_root = varlib_dir.joinpath('asi676mc_calibration')
+            else:
+                storage_root = Path(current_app.instance_path).joinpath(
+                    'asi676mc_calibration'
+                )
 
-    root = Path(storage_root).resolve()
+    return Path(storage_root).resolve()
+
+
+def get_storage_root(storage_root=None):
+    """Return and create the private cross-process calibration directory."""
+    root = _resolve_storage_root(storage_root)
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
         root.chmod(0o700)
@@ -769,7 +779,9 @@ def cleanup_expired_sessions(storage_root=None, now=None):
     same function is called both when a new session starts and from the regular
     video-worker asset expiration task.
     """
-    root = get_storage_root(storage_root)
+    root = _resolve_storage_root(storage_root)
+    if not root.exists():
+        return 0
     cutoff = (time.time() if now is None else float(now)) - (
         SESSION_RETENTION_SECONDS
     )
