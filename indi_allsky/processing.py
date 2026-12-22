@@ -3564,7 +3564,7 @@ class ImageProcessor(object):
                 adsb_aircraft_list,
                 self.config.get('ADSB', {}),
                 self.config,
-                binning=i_ref.binmode,
+                binning=i_ref.binning,
                 label_keys=('id',),
                 default_color=(0, 255, 255),
             )
@@ -3579,7 +3579,7 @@ class ImageProcessor(object):
                     satellites,
                     sat_cfg,
                     self.config,
-                    binning=i_ref.binmode,
+                    binning=i_ref.binning,
                     label_keys=('title',),
                     default_color=(163, 230, 53),
                 )
@@ -3688,7 +3688,7 @@ class ImageProcessor(object):
                 self.config.get('ADSB', {}),
                 self.config,
                 font=adsb_font,
-                binning=i_ref.binmode,
+                binning=i_ref.binning,
                 label_keys=('id',),
                 default_color=(0, 255, 255),
             )
@@ -3706,7 +3706,7 @@ class ImageProcessor(object):
                     sat_cfg,
                     self.config,
                     font=sat_font,
-                    binning=i_ref.binmode,
+                    binning=i_ref.binning,
                     label_keys=('title',),
                     default_color=(163, 230, 53),
                 )
