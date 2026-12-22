@@ -1517,17 +1517,22 @@ class CaptureWorker(Process):
 
 
         # sanity check
+        if self.night_av[constants.NIGHT_NIGHT]:
+            minimum_exposure = self._expUtils.EXPOSURE_MIN_NIGHT
+        else:
+            minimum_exposure = self._expUtils.EXPOSURE_MIN_DAY
+
         if ccd_exposure_default > maximum_exposure:
             ccd_exposure_default = maximum_exposure
-        if ccd_exposure_default < ccd_min_exp:
-            ccd_exposure_default = ccd_min_exp
+        if ccd_exposure_default < minimum_exposure:
+            ccd_exposure_default = minimum_exposure
 
 
         # sanity check
         if ccd_gain_default > gain_night:
             ccd_gain_default = gain_night
         if ccd_gain_default < gain_day:
-            ccd_exposure_default = gain_day
+            ccd_gain_default = gain_day
 
 
         if self._expUtils.EXPOSURE_CURRENT < 0:
