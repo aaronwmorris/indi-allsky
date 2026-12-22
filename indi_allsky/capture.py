@@ -383,6 +383,7 @@ class CaptureWorker(Process):
 
 
         ### main loop starts
+        capture_paused_state = False
         while True:
             loop_start_time = time.time()
 
@@ -544,6 +545,7 @@ class CaptureWorker(Process):
                     now_time = time.time()
                     self._miscDb.setState('WATCHDOG', int(now_time))
                     self._miscDb.setState('STATUS', constants.STATUS_PAUSED)
+                    capture_paused_state = True
 
                     if self._shutdown:
                         logger.warning('Shutting down')
@@ -564,6 +566,7 @@ class CaptureWorker(Process):
                     now_time = time.time()
                     self._miscDb.setState('WATCHDOG', int(now_time))
                     self._miscDb.setState('STATUS', constants.STATUS_PAUSED)
+                    capture_paused_state = True
 
                     if self._shutdown:
                         logger.warning('Shutting down')
@@ -585,6 +588,7 @@ class CaptureWorker(Process):
                     now_time = time.time()
                     self._miscDb.setState('WATCHDOG', int(now_time))
                     self._miscDb.setState('STATUS', constants.STATUS_SLEEPING)
+                    capture_paused_state = True
 
                     if self._shutdown:
                         logger.warning('Shutting down')
@@ -598,6 +602,12 @@ class CaptureWorker(Process):
 
                     time.sleep(31)  # prime number
                     continue
+
+
+                if capture_paused_state:
+                    logger.info('Capture resumed, restoring STATUS to RUNNING')
+                    self._miscDb.setState('STATUS', constants.STATUS_RUNNING)
+                    capture_paused_state = False
 
 
                 # check exposure state every 5 minutes
