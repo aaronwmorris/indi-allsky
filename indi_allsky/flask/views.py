@@ -2630,6 +2630,8 @@ class ConfigView(FormView):
             'WBB_MTF_MIDTONES_DAY'           : self.indi_allsky_config.get('WBB_MTF_MIDTONES_DAY', 0.5),
             'SATURATION_FACTOR'              : self.indi_allsky_config.get('SATURATION_FACTOR', 1.0),
             'SATURATION_FACTOR_DAY'          : self.indi_allsky_config.get('SATURATION_FACTOR_DAY', 1.0),
+            'PRESERVE_WHITE_HIGHLIGHTS'      : self.indi_allsky_config.get('PRESERVE_WHITE_HIGHLIGHTS', False),
+            'PRESERVE_WHITE_THRESHOLD'       : self.indi_allsky_config.get('PRESERVE_WHITE_THRESHOLD', 200),
             'GAMMA_CORRECTION'               : self.indi_allsky_config.get('GAMMA_CORRECTION', 1.0),
             'GAMMA_CORRECTION_DAY'           : self.indi_allsky_config.get('GAMMA_CORRECTION_DAY', 1.0),
             'SHARPEN_AMOUNT'                 : self.indi_allsky_config.get('SHARPEN_AMOUNT', 0.0),
@@ -3700,6 +3702,8 @@ class AjaxConfigView(BaseView):
         self.indi_allsky_config['WBB_MTF_MIDTONES_DAY']                 = float(request.json['WBB_MTF_MIDTONES_DAY'])
         self.indi_allsky_config['SATURATION_FACTOR']                    = float(request.json['SATURATION_FACTOR'])
         self.indi_allsky_config['SATURATION_FACTOR_DAY']                = float(request.json['SATURATION_FACTOR_DAY'])
+        self.indi_allsky_config['PRESERVE_WHITE_HIGHLIGHTS']            = bool(request.json.get('PRESERVE_WHITE_HIGHLIGHTS', False))
+        self.indi_allsky_config['PRESERVE_WHITE_THRESHOLD']             = int(request.json.get('PRESERVE_WHITE_THRESHOLD', 200))
         self.indi_allsky_config['GAMMA_CORRECTION']                     = float(request.json['GAMMA_CORRECTION'])
         self.indi_allsky_config['GAMMA_CORRECTION_DAY']                 = float(request.json['GAMMA_CORRECTION_DAY'])
         self.indi_allsky_config['SHARPEN_AMOUNT']                       = float(request.json['SHARPEN_AMOUNT'])
@@ -9284,6 +9288,8 @@ class ImageProcessingView(TemplateView):
             'WBB_MTF_MIDTONES'               : self.indi_allsky_config.get('WBB_MTF_MIDTONES', 0.5),
             'SATURATION_FACTOR'              : self.indi_allsky_config.get('SATURATION_FACTOR', 1.0),
             'GAMMA_CORRECTION'               : self.indi_allsky_config.get('GAMMA_CORRECTION', 1.0),
+            'PRESERVE_WHITE_HIGHLIGHTS'      : self.indi_allsky_config.get('PRESERVE_WHITE_HIGHLIGHTS', False),
+            'PRESERVE_WHITE_THRESHOLD'       : self.indi_allsky_config.get('PRESERVE_WHITE_THRESHOLD', 200),
             'SHARPEN_AMOUNT'                 : self.indi_allsky_config.get('SHARPEN_AMOUNT', 0.0),
             'IMAGE_ROTATE'                   : self.indi_allsky_config.get('IMAGE_ROTATE', ''),
             'IMAGE_ROTATE_ANGLE'             : self.indi_allsky_config.get('IMAGE_ROTATE_ANGLE', 0),
@@ -9569,6 +9575,8 @@ class JsonImageProcessingView(JsonView):
         p_config['WBB_MTF_MIDTONES']                     = float(request.json['WBB_MTF_MIDTONES'])
         p_config['AUTO_WB']                              = bool(request.json['AUTO_WB'])
         p_config['SATURATION_FACTOR']                    = float(request.json['SATURATION_FACTOR'])
+        p_config['PRESERVE_WHITE_HIGHLIGHTS']            = bool(request.json.get('PRESERVE_WHITE_HIGHLIGHTS', False))
+        p_config['PRESERVE_WHITE_THRESHOLD']             = int(request.json.get('PRESERVE_WHITE_THRESHOLD', 200))
         p_config['GAMMA_CORRECTION']                     = float(request.json['GAMMA_CORRECTION'])
         p_config['SHARPEN_AMOUNT']                       = float(request.json['SHARPEN_AMOUNT'])
         p_config['IMAGE_ROTATE']                         = str(request.json['IMAGE_ROTATE'])
@@ -9961,18 +9969,8 @@ class JsonImageProcessingView(JsonView):
             # crop
             image_processor.crop_image()
 
-            # green removal
-            image_processor.scnr()
-
-
-            # white balance
-            image_processor.white_balance_mtf()
-            image_processor.white_balance_manual_bgr()
-            image_processor.white_balance_auto_bgr()
-
-
-            # saturation
-            image_processor.saturation_adjust()
+            # green removal, white balance and saturation
+            image_processor.color_adjust()
 
 
             # gamma correction

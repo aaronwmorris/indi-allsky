@@ -387,6 +387,17 @@ def SATURATION_FACTOR_validator(form, field):
         raise ValidationError('Saturation factor must be less than 4.0')
 
 
+def PRESERVE_WHITE_THRESHOLD_validator(form, field):
+    if not isinstance(field.data, int):
+        raise ValidationError('Please enter valid integer')
+
+    if field.data < 0:
+        raise ValidationError('Threshold must be 0 or greater')
+
+    if field.data > 254:
+        raise ValidationError('Threshold must be 254 or less')
+
+
 def GAMMA_CORRECTION_validator(form, field):
     if not isinstance(field.data, (int, float)):
         raise ValidationError('Please enter valid number')
@@ -4671,6 +4682,8 @@ class IndiAllskyConfigForm(FlaskForm):
     WBB_MTF_MIDTONES_DAY             = FloatField('Blue Balance MTF Midtones', validators=[WB_MTF_MIDTONES_validator], widget=NumberInput(step=0.01))
     SATURATION_FACTOR                = FloatField('Saturation Factor (Night)', validators=[SATURATION_FACTOR_validator], widget=NumberInput(step=0.1))
     SATURATION_FACTOR_DAY            = FloatField('Saturation Factor (Day)', validators=[SATURATION_FACTOR_validator], widget=NumberInput(step=0.01))
+    PRESERVE_WHITE_HIGHLIGHTS        = BooleanField('Preserve White Highlights')
+    PRESERVE_WHITE_THRESHOLD         = IntegerField('White Highlight Threshold', validators=[PRESERVE_WHITE_THRESHOLD_validator])
     GAMMA_CORRECTION                 = FloatField('Gamma Correction (Night)', validators=[GAMMA_CORRECTION_validator], widget=NumberInput(step=0.01))
     GAMMA_CORRECTION_DAY             = FloatField('Gamma Correction (Day)', validators=[GAMMA_CORRECTION_validator], widget=NumberInput(step=0.01))
     SHARPEN_AMOUNT                   = FloatField('Sharpen Amount (Night)', validators=[SHARPEN_AMOUNT_validator], widget=NumberInput(step=0.01))
@@ -9158,6 +9171,8 @@ class IndiAllskyImageProcessingForm(FlaskForm):
     WBG_MTF_MIDTONES                 = FloatField('Green Balance MTF Midtones', validators=[WB_MTF_MIDTONES_validator], widget=NumberInput(step=0.01))
     WBB_MTF_MIDTONES                 = FloatField('Blue Balance MTF Midtones', validators=[WB_MTF_MIDTONES_validator], widget=NumberInput(step=0.01))
     SATURATION_FACTOR                = FloatField('Saturation Factor', validators=[SATURATION_FACTOR_validator], widget=NumberInput(step=0.01))
+    PRESERVE_WHITE_HIGHLIGHTS        = BooleanField('Preserve White Highlights')
+    PRESERVE_WHITE_THRESHOLD         = IntegerField('White Highlight Threshold', validators=[PRESERVE_WHITE_THRESHOLD_validator])
     GAMMA_CORRECTION                 = FloatField('Gamma Correction', validators=[GAMMA_CORRECTION_validator], widget=NumberInput(step=0.01))
     SHARPEN_AMOUNT                   = FloatField('Sharpen Amount', validators=[SHARPEN_AMOUNT_validator], widget=NumberInput(step=0.01))
     IMAGE_ROTATE                     = SelectField('Rotate Image', choices=IndiAllskyConfigForm.IMAGE_ROTATE_choices, validators=[IMAGE_ROTATE_validator])
