@@ -745,6 +745,8 @@ class SensorWorker(Process):
                             or constants.SENSOR_PRECIPITATION in sensor_types):
                         self.sensors_user_av[constants.SENSOR_USER_RAIN_RATE] = float('nan')
                         self.sensors_user_av[constants.SENSOR_USER_RAIN_24H] = float('nan')
+                    if constants.SENSOR_WIND_SPEED in sensor_types:
+                        self.sensors_user_av[constants.SENSOR_USER_WIND_SPEED] = float('nan')
             except OSError as e:
                 logger.error('Sensor OSError: {0:s}'.format(str(e)))
             except IOError as e:
