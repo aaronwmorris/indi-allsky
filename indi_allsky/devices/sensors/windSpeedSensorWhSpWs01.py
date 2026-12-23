@@ -46,6 +46,7 @@ class WindSpeedSensorWhSpWs01(SensorBase):
         self._pulse_lock = Lock()
         self._pulse_count = 0
         self.input_device = None
+        self._pin_name = pin_1_name
 
         try:
             self.input_device = Button(
@@ -60,9 +61,20 @@ class WindSpeedSensorWhSpWs01(SensorBase):
             try:
                 self.deinit()
             except (OSError, ValueError, TypeError, AttributeError, RuntimeError, GPIOZeroError) as cleanup_error:
-                logger.error('[%s] Unable to release WH-SP-WS01 GPIO after failed initialization: %s', self.name, str(cleanup_error))
+                logger.exception(
+                    '[%s] Unable to release WH-SP-WS01 GPIO after failed initialization '
+                    '(GPIO pin %s): %s',
+                    self.name, pin_1_name, cleanup_error,
+                )
                 self.input_device = None
-            raise SensorException('Unable to initialize WH-SP-WS01 sensor on pin %s: %s' % (pin_1_name, str(e))) from e
+            logger.exception(
+                '[%s] WH-SP-WS01 initialization failed on GPIO pin %s',
+                self.name, pin_1_name,
+            )
+            raise SensorException(
+                'Unable to initialize WH-SP-WS01 sensor on GPIO pin %s: %s'
+                % (pin_1_name, str(e))
+            ) from e
 
         logger.info('[%s] Initialized WH-SP-WS01 cup anemometer on pin %s with pull-up', self.name, pin_1_name)
 
@@ -101,7 +113,7 @@ class WindSpeedSensorWhSpWs01(SensorBase):
 
         wind_speed = self._convert_wind_speed(wind_speed_mps)
 
-        logger.info('[%s] WH-SP-WS01 wind speed: %0.1f (%d pulses in %0.3f seconds)', self.name, wind_speed, pulse_count, elapsed)
+        logger.debug('[%s] WH-SP-WS01 wind speed: %0.1f (%d pulses in %0.3f seconds)', self.name, wind_speed, pulse_count, elapsed)
 
         return {
             'wind_speed': wind_speed,
@@ -113,5 +125,13 @@ class WindSpeedSensorWhSpWs01(SensorBase):
 
     def deinit(self):
         if self.input_device is not None:
-            self.input_device.close()
-            self.input_device = None
+            try:
+                self.input_device.close()
+            except Exception:
+                logger.exception(
+                    '[%s] Unable to close WH-SP-WS01 GPIO device on pin %s',
+                    self.name, self._pin_name,
+                )
+                raise
+            else:
+                self.input_device = None
