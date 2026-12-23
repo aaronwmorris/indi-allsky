@@ -681,7 +681,8 @@ class SensorWorker(Process):
             try:
                 sensor_data = sensor.update()
 
-                previous_error = self._sensor_read_errors.pop(id(sensor), None)
+                read_errors = getattr(self, '_sensor_read_errors', {})
+                previous_error = read_errors.pop(id(sensor), None)
                 if previous_error is not None:
                     logger.info(
                         '[%s] Sensor read recovered after: %s',
@@ -724,8 +725,11 @@ class SensorWorker(Process):
                                 self.sensors_user_av[sensor.slot + i] = float('nan')
             except SensorReadException as e:
                 error_key = (type(e), str(e))
-                if self._sensor_read_errors.get(id(sensor)) != error_key:
-                    self._sensor_read_errors[id(sensor)] = error_key
+                read_errors = getattr(self, '_sensor_read_errors', None)
+                if read_errors is None:
+                    read_errors = self._sensor_read_errors = {}
+                if read_errors.get(id(sensor)) != error_key:
+                    read_errors[id(sensor)] = error_key
                     logger.exception(
                         '[%s] SensorReadException: %s',
                         getattr(sensor, 'name', 'unknown'), str(e),
