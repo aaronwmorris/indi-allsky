@@ -538,3 +538,42 @@ def test_real_gpiozero_edge_detection_failure_releases_pin(real_gpiozero):
     factory.pin(24).drive_low()
     assert sensor._pulse_count == 1
     sensor.deinit()
+
+
+def test_initialization_failure_logs_gpio_pin_and_traceback(gpio_backend, caplog):
+    _, factory = gpio_backend
+    factory.side_effect = GPIOBackendError('GPIO unavailable')
+
+    with pytest.raises(SensorException, match='GPIO unavailable'):
+        wind_sensor.WindSpeedSensorWhSpWs01({}, 'Wind', None, None, pin_1_name='D25')
+
+    assert 'WH-SP-WS01 initialization failed on GPIO pin D25' in caplog.text
+    assert 'Traceback' in caplog.text
+
+
+def test_successful_wind_reading_is_debug_not_info(gpio_backend, monkeypatch, caplog):
+    device, _ = gpio_backend
+    clock = [100.0]
+    monkeypatch.setattr(wind_sensor.time, 'monotonic', lambda: clock[0])
+    sensor = wind_sensor.WindSpeedSensorWhSpWs01({}, 'Wind', None, None, pin_1_name='D25')
+
+    caplog.set_level('DEBUG', logger='indi_allsky')
+    device.when_pressed()
+    clock[0] = 101.0
+    sensor.update()
+
+    record = next(record for record in caplog.records if 'WH-SP-WS01 wind speed:' in record.message)
+    assert record.levelname == 'DEBUG'
+    sensor.deinit()
+
+
+def test_cleanup_failure_logs_pin_and_traceback(gpio_backend, caplog):
+    device, _ = gpio_backend
+    sensor = wind_sensor.WindSpeedSensorWhSpWs01({}, 'Wind', None, None, pin_1_name='D25')
+    device.close.side_effect = GPIOBackendError('GPIO cleanup failed')
+
+    with pytest.raises(GPIOBackendError, match='GPIO cleanup failed'):
+        sensor.deinit()
+
+    assert 'Unable to close WH-SP-WS01 GPIO device on pin D25' in caplog.text
+    assert 'Traceback' in caplog.text
