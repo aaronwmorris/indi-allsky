@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import pytest
 
 from indi_allsky.devices.sensors import windSpeedSensorWhSpWs01 as wind_sensor
-from indi_allsky.devices.exceptions import SensorException
+from indi_allsky.devices.exceptions import SensorException, SensorReadException
 from indi_allsky.sensors_mapping import format_named_sensors
 
 
@@ -577,3 +577,39 @@ def test_cleanup_failure_logs_pin_and_traceback(gpio_backend, caplog):
 
     assert 'Unable to close WH-SP-WS01 GPIO device on pin D25' in caplog.text
     assert 'Traceback' in caplog.text
+
+
+
+def test_sensor_worker_logs_read_failure_once_and_logs_recovery(caplog):
+    from multiprocessing import Array
+
+    from indi_allsky.sensor import SensorWorker
+
+    caplog.set_level('INFO', logger='indi_allsky')
+    outcomes = [SensorReadException('temporary GPIO read failure'),
+                SensorReadException('temporary GPIO read failure'),
+                {'data': (1.0,)}]
+
+    def update():
+        result = outcomes.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    sensor = SimpleNamespace(
+        name='Test anemometer',
+        slot=10,
+        METADATA={'count': 1},
+        update=update,
+    )
+    worker = SensorWorker.__new__(SensorWorker)
+    worker.sensors = [sensor]
+    worker.sensors_user_av = Array('f', [0.0] * 110)
+
+    worker.update_sensors()
+    worker.update_sensors()
+    worker.update_sensors()
+
+    assert caplog.text.count('SensorReadException: temporary GPIO read failure') == 1
+    assert 'Sensor read recovered after' in caplog.text
+    assert worker.sensors_user_av[10] == pytest.approx(1.0)
