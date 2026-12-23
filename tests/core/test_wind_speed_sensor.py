@@ -1,3 +1,4 @@
+import math
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -586,9 +587,12 @@ def test_sensor_worker_logs_read_failure_once_and_logs_recovery(caplog):
     from indi_allsky.sensor import SensorWorker
 
     caplog.set_level('INFO', logger='indi_allsky')
-    outcomes = [SensorReadException('temporary GPIO read failure'),
-                SensorReadException('temporary GPIO read failure'),
-                {'data': (1.0,)}]
+    outcomes = [
+        {'data': (2.0,)},
+        SensorReadException('temporary GPIO read failure'),
+        SensorReadException('temporary GPIO read failure'),
+        {'data': (1.0,)},
+    ]
 
     def update():
         result = outcomes.pop(0)
@@ -607,7 +611,12 @@ def test_sensor_worker_logs_read_failure_once_and_logs_recovery(caplog):
     worker.sensors_user_av = Array('f', [0.0] * 110)
 
     worker.update_sensors()
+    assert worker.sensors_user_av[10] == pytest.approx(2.0)
+
     worker.update_sensors()
+    worker.update_sensors()
+    assert math.isnan(worker.sensors_user_av[10])
+
     worker.update_sensors()
 
     assert caplog.text.count('SensorReadException: temporary GPIO read failure') == 1
