@@ -735,6 +735,13 @@ class SensorWorker(Process):
                     slot_count = sensor.METADATA.get('count', 1)
                     for i in range(slot_count):
                         self.sensors_user_av[sensor.slot + i] = float('nan')
+
+                    # Rainfall aliases are outside the sensor's configured slots.
+                    sensor_types = sensor.METADATA.get('types', ())
+                    if (constants.SENSOR_PRECIPITATION_RATE in sensor_types
+                            or constants.SENSOR_PRECIPITATION in sensor_types):
+                        self.sensors_user_av[constants.SENSOR_USER_RAIN_RATE] = float('nan')
+                        self.sensors_user_av[constants.SENSOR_USER_RAIN_24H] = float('nan')
             except OSError as e:
                 logger.error('Sensor OSError: {0:s}'.format(str(e)))
             except IOError as e:
