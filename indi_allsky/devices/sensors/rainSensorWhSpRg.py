@@ -53,6 +53,8 @@ class RainSensorWhSpRg(SensorBase):
         self._pending_tips = []
         self.input_device = None
         self._history = None
+        self._pin_name = pin_1_name
+        self._history_path = None
 
         try:
             pin_id = getattr(board, pin_1_name).id
@@ -66,10 +68,21 @@ class RainSensorWhSpRg(SensorBase):
                     if resource is not None:
                         resource.close()
                 except (OSError, sqlite3.Error, ValueError, TypeError, AttributeError, RuntimeError, GPIOZeroError) as cleanup_error:
-                    logger.error('[%s] Unable to release WH-SP-RG resource after failed initialization: %s', self.name, str(cleanup_error))
+                    logger.exception(
+                        '[%s] Unable to release WH-SP-RG resource after failed initialization '
+                        '(GPIO pin %s, history database %s): %s',
+                        self.name, pin_1_name, self._history_path or 'not created', cleanup_error,
+                    )
             self.input_device = None
             self._history = None
-            raise SensorException('Unable to initialize WH-SP-RG sensor on pin %s: %s' % (pin_1_name, str(e))) from e
+            logger.exception(
+                '[%s] WH-SP-RG initialization failed (GPIO pin %s, history database %s)',
+                self.name, pin_1_name, self._history_path or 'not created',
+            )
+            raise SensorException(
+                'Unable to initialize WH-SP-RG sensor on GPIO pin %s (history database %s): %s'
+                % (pin_1_name, self._history_path or 'not created', str(e))
+            ) from e
 
         logger.info('[%s] Initialized WH-SP-RG rain gauge on pin %s (%0.1f mm/tip)', self.name, pin_1_name, self.MM_PER_TIP)
 
@@ -77,7 +90,8 @@ class RainSensorWhSpRg(SensorBase):
     def _initialize_history(self, pin_id):
         state_dir = Path(self.config.get('VARLIB_FOLDER', '/var/lib/indi-allsky')).joinpath('rain-gauges')
         state_dir.mkdir(parents=True, exist_ok=True)
-        self._history = sqlite3.connect(str(state_dir.joinpath('wh-sp-rg-{0:d}.sqlite3'.format(pin_id))))
+        self._history_path = state_dir.joinpath('wh-sp-rg-{0:d}.sqlite3'.format(pin_id))
+        self._history = sqlite3.connect(str(self._history_path))
         self._history.execute('CREATE TABLE IF NOT EXISTS tips (timestamp REAL NOT NULL)')
         self._history.execute('CREATE INDEX IF NOT EXISTS tips_timestamp ON tips (timestamp)')
         self._history.commit()
@@ -107,14 +121,17 @@ class RainSensorWhSpRg(SensorBase):
         except sqlite3.Error as e:
             with self._pulse_lock:
                 self._pending_tips = pending + self._pending_tips
-            raise SensorReadException('WH-SP-RG rainfall history failure: %s' % str(e)) from e
+            raise SensorReadException(
+                'WH-SP-RG rainfall history failure (GPIO pin %s, database %s): %s'
+                % (self._pin_name, self._history_path, str(e))
+            ) from e
 
         return hour_tips * self.MM_PER_TIP, day_tips * self.MM_PER_TIP
 
 
     def update(self):
         rain_rate, rain_24h = self._flush_and_read()
-        logger.info('[%s] WH-SP-RG rain: %0.1f mm/hr (last hour), %0.1f mm (last 24h)', self.name, rain_rate, rain_24h)
+        logger.debug('[%s] WH-SP-RG rain: %0.1f mm/hr (last hour), %0.1f mm (last 24h)', self.name, rain_rate, rain_24h)
         return {
             'rain_rate': rain_rate,
             'rain_24h': rain_24h,
