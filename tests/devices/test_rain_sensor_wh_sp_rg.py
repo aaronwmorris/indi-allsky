@@ -1,4 +1,5 @@
 import ast
+import math
 import re
 import sqlite3
 import sys
@@ -313,6 +314,9 @@ def test_worker_logs_history_errors_instead_of_publishing_zero(gauge_factory, ca
     worker.sensors_user_av = Array('f', [0.0] * 110)
     gauge.input_device.when_pressed()
     worker.update_sensors()
+    assert math.isfinite(worker.sensors_user_av[constants.SENSOR_USER_RAIN_RATE])
+    assert math.isfinite(worker.sensors_user_av[constants.SENSOR_USER_RAIN_24H])
+
     gauge._history.execute('PRAGMA query_only = ON')
     worker.update_sensors()
     worker.update_sensors()
@@ -321,11 +325,15 @@ def test_worker_logs_history_errors_instead_of_publishing_zero(gauge_factory, ca
     assert 'GPIO pin D25' in caplog.text
     assert str(gauge._history_path) in caplog.text
     assert 'Traceback' in caplog.text
-    assert worker.sensors_user_av[20] == pytest.approx(0.3)
+    assert math.isnan(worker.sensors_user_av[20])
+    assert math.isnan(worker.sensors_user_av[constants.SENSOR_USER_RAIN_RATE])
+    assert math.isnan(worker.sensors_user_av[constants.SENSOR_USER_RAIN_24H])
 
     gauge._history.execute('PRAGMA query_only = OFF')
     worker.update_sensors()
     assert 'Sensor read recovered after' in caplog.text
+    assert math.isfinite(worker.sensors_user_av[constants.SENSOR_USER_RAIN_RATE])
+    assert math.isfinite(worker.sensors_user_av[constants.SENSOR_USER_RAIN_24H])
 
 
 @pytest.mark.parametrize('name', ['IMAGE_LABEL_TEMPLATE_validator', 'WEB_STATUS_TEMPLATE_validator'])
