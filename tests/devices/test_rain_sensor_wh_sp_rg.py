@@ -314,9 +314,17 @@ def test_worker_logs_history_errors_instead_of_publishing_zero(gauge_factory, ca
     worker.update_sensors()
     gauge._history.execute('PRAGMA query_only = ON')
     worker.update_sensors()
-    assert 'SensorReadException' in caplog.text
+    worker.update_sensors()
+
+    assert caplog.text.count('SensorReadException: WH-SP-RG rainfall history failure') == 1
+    assert 'GPIO pin D25' in caplog.text
+    assert str(gauge._history_path) in caplog.text
+    assert 'Traceback' in caplog.text
     assert worker.sensors_user_av[20] == pytest.approx(0.3)
+
     gauge._history.execute('PRAGMA query_only = OFF')
+    worker.update_sensors()
+    assert 'Sensor read recovered after' in caplog.text
 
 
 @pytest.mark.parametrize('name', ['IMAGE_LABEL_TEMPLATE_validator', 'WEB_STATUS_TEMPLATE_validator'])
@@ -427,3 +435,28 @@ def test_failed_init_closes_history_even_if_gpio_close_fails(gauge_factory, monk
         create()
     assert closed == [True]
     assert 'GPIO cleanup failed' in caplog.text
+
+
+
+def test_initialization_failure_logs_pin_database_and_traceback(gauge_factory, tmp_path, caplog):
+    create, _, _ = gauge_factory
+    invalid_dir = tmp_path.joinpath('not-a-directory')
+    invalid_dir.write_text('file', encoding='ascii')
+
+    with pytest.raises(SensorException):
+        create(VARLIB_FOLDER=str(invalid_dir))
+
+    assert 'WH-SP-RG initialization failed' in caplog.text
+    assert 'GPIO pin D25' in caplog.text
+    assert 'Traceback' in caplog.text
+
+
+def test_successful_rain_reading_is_debug_not_info(gauge_factory, caplog):
+    create, _, _ = gauge_factory
+    gauge = create()
+
+    caplog.set_level('DEBUG', logger='indi_allsky')
+    gauge.update()
+
+    record = next(record for record in caplog.records if 'WH-SP-RG rain:' in record.message)
+    assert record.levelname == 'DEBUG'
