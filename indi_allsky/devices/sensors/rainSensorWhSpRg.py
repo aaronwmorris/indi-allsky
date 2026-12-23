@@ -89,8 +89,8 @@ class RainSensorWhSpRg(SensorBase):
 
     def _initialize_history(self, pin_id):
         state_dir = Path(self.config.get('VARLIB_FOLDER', '/var/lib/indi-allsky')).joinpath('rain-gauges')
-        state_dir.mkdir(parents=True, exist_ok=True)
         self._history_path = state_dir.joinpath('wh-sp-rg-{0:d}.sqlite3'.format(pin_id))
+        state_dir.mkdir(parents=True, exist_ok=True)
         self._history = sqlite3.connect(str(self._history_path))
         self._history.execute('CREATE TABLE IF NOT EXISTS tips (timestamp REAL NOT NULL)')
         self._history.execute('CREATE INDEX IF NOT EXISTS tips_timestamp ON tips (timestamp)')
