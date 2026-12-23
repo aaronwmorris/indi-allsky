@@ -584,14 +584,15 @@ def test_cleanup_failure_logs_pin_and_traceback(gpio_backend, caplog):
 def test_sensor_worker_logs_read_failure_once_and_logs_recovery(caplog):
     from multiprocessing import Array
 
+    from indi_allsky import constants
     from indi_allsky.sensor import SensorWorker
 
     caplog.set_level('INFO', logger='indi_allsky')
     outcomes = [
-        {'data': (2.0,)},
+        {'data': (2.0,), 'wind_speed': 2.0},
         SensorReadException('temporary GPIO read failure'),
         SensorReadException('temporary GPIO read failure'),
-        {'data': (1.0,)},
+        {'data': (1.0,), 'wind_speed': 1.0},
     ]
 
     def update():
@@ -603,7 +604,7 @@ def test_sensor_worker_logs_read_failure_once_and_logs_recovery(caplog):
     sensor = SimpleNamespace(
         name='Test anemometer',
         slot=10,
-        METADATA={'count': 1},
+        METADATA={'count': 1, 'types': (constants.SENSOR_WIND_SPEED,)},
         update=update,
     )
     worker = SensorWorker.__new__(SensorWorker)
@@ -612,13 +613,16 @@ def test_sensor_worker_logs_read_failure_once_and_logs_recovery(caplog):
 
     worker.update_sensors()
     assert worker.sensors_user_av[10] == pytest.approx(2.0)
+    assert worker.sensors_user_av[constants.SENSOR_USER_WIND_SPEED] == pytest.approx(2.0)
 
     worker.update_sensors()
     worker.update_sensors()
     assert math.isnan(worker.sensors_user_av[10])
+    assert math.isnan(worker.sensors_user_av[constants.SENSOR_USER_WIND_SPEED])
 
     worker.update_sensors()
 
     assert caplog.text.count('SensorReadException: temporary GPIO read failure') == 1
     assert 'Sensor read recovered after' in caplog.text
     assert worker.sensors_user_av[10] == pytest.approx(1.0)
+    assert worker.sensors_user_av[constants.SENSOR_USER_WIND_SPEED] == pytest.approx(1.0)
