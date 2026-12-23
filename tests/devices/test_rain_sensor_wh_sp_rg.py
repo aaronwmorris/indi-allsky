@@ -304,6 +304,7 @@ def test_worker_populates_both_slots_and_aliases_without_changing_fc37(gauge_fac
 
 
 def test_worker_logs_history_errors_instead_of_publishing_zero(gauge_factory, caplog):
+    caplog.set_level('INFO', logger='indi_allsky')
     create, _, _ = gauge_factory
     gauge = create()
     gauge.slot = 20
