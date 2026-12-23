@@ -91,6 +91,7 @@ class SensorWorker(Process):
         self.fan_thold_diff_high = self.config.get('FAN', {}).get('THOLD_DIFF_HIGH', 0)
 
         self._shutdown = False
+        self._sensor_read_errors = {}
         #self._stopper = threading.Event()
 
 
@@ -680,6 +681,13 @@ class SensorWorker(Process):
             try:
                 sensor_data = sensor.update()
 
+                previous_error = self._sensor_read_errors.pop(id(sensor), None)
+                if previous_error is not None:
+                    logger.info(
+                        '[%s] Sensor read recovered after: %s',
+                        getattr(sensor, 'name', 'unknown'), previous_error,
+                    )
+
                 with self.sensors_user_av.get_lock():
                     if not isinstance(sensor_data.get('dew_point'), type(None)):
                         self.sensors_user_av[constants.SENSOR_USER_DEW_POINT] = float(sensor_data['dew_point'])
@@ -715,7 +723,13 @@ class SensorWorker(Process):
                             except (TypeError, ValueError):
                                 self.sensors_user_av[sensor.slot + i] = float('nan')
             except SensorReadException as e:
-                logger.error('SensorReadException: {0:s}'.format(str(e)))
+                error_key = (type(e), str(e))
+                if self._sensor_read_errors.get(id(sensor)) != error_key:
+                    self._sensor_read_errors[id(sensor)] = error_key
+                    logger.exception(
+                        '[%s] SensorReadException: %s',
+                        getattr(sensor, 'name', 'unknown'), str(e),
+                    )
                 with self.sensors_user_av.get_lock():
                     slot_count = sensor.METADATA.get('count', 1)
                     for i in range(slot_count):
