@@ -1,0 +1,88 @@
+import unittest
+
+from indi_allsky.devices.sensors.lightningSensorAs3935 import (
+    LightningSensorAs3935_SparkFun,
+)
+
+
+class TestLightningSensorAs3935Update(unittest.TestCase):
+
+    def setUp(self):
+        # Bypass hardware initialization; update() only needs these attributes.
+        self.sensor = LightningSensorAs3935_SparkFun.__new__(
+            LightningSensorAs3935_SparkFun
+        )
+        self.sensor.name = 'AS3935 test'
+        self.sensor.config = {'TEMP_DISPLAY': 'c'}
+        self.sensor.full_data_list = []
+        self.sensor.current_data_dict = {
+            'distance_list': [],
+            'energy_list': [],
+            'disturber_count': 0,
+            'noise_count': 0,
+        }
+
+    def test_calculates_distance_statistics(self):
+        self.sensor.current_data_dict['distance_list'] = [8, 12, 20]
+
+        result = self.sensor.update()
+
+        self.assertEqual(result['data'], (3, 8, 20, 40 / 3, 0, 0))
+
+    def test_zero_distance_counts_as_strike_but_not_distance(self):
+        self.sensor.current_data_dict['distance_list'] = [0, 8, 12]
+
+        result = self.sensor.update()
+
+        self.assertEqual(result['data'], (3, 8, 12, 10, 0, 0))
+
+    def test_no_valid_distance_returns_zero_statistics(self):
+        self.sensor.current_data_dict['distance_list'] = [0, 0]
+
+        result = self.sensor.update()
+
+        self.assertEqual(result['data'], (2, 0, 0, 0.0, 0, 0))
+
+    def test_fahrenheit_display_converts_kilometres_to_miles(self):
+        self.sensor.config['TEMP_DISPLAY'] = 'f'
+        self.sensor.current_data_dict['distance_list'] = [10, 20]
+
+        result = self.sensor.update()
+
+        self.assertEqual(result['data'][0], 2)
+        self.assertAlmostEqual(result['data'][1], 10 * 0.6213711922)
+        self.assertAlmostEqual(result['data'][2], 20 * 0.6213711922)
+        self.assertAlmostEqual(result['data'][3], 15 * 0.6213711922)
+
+    def test_current_interval_is_included_and_then_reset(self):
+        self.sensor.current_data_dict['distance_list'] = [15]
+        self.sensor.current_data_dict['disturber_count'] = 2
+        self.sensor.current_data_dict['noise_count'] = 3
+
+        first_result = self.sensor.update()
+
+        self.assertEqual(first_result['data'], (1, 15, 15, 15, 2, 3))
+        self.assertEqual(self.sensor.current_data_dict['distance_list'], [])
+        self.assertEqual(self.sensor.current_data_dict['disturber_count'], 0)
+        self.assertEqual(self.sensor.current_data_dict['noise_count'], 0)
+
+    def test_retains_only_twenty_collection_intervals(self):
+        self.sensor.full_data_list = [
+            {
+                'distance_list': [distance],
+                'energy_list': [],
+                'disturber_count': 1,
+                'noise_count': 1,
+            }
+            for distance in range(1, 21)
+        ]
+        self.sensor.current_data_dict['distance_list'] = [21]
+
+        result = self.sensor.update()
+
+        self.assertEqual(result['data'], (20, 2, 21, 11.5, 20, 20))
+        self.assertEqual(len(self.sensor.full_data_list), 20)
+
+
+if __name__ == '__main__':
+    unittest.main()
