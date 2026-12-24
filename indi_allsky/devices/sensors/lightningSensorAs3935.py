@@ -1,6 +1,7 @@
 import time
 import statistics
 import logging
+import threading
 
 from .sensorBase import SensorBase
 from ... import constants
@@ -28,6 +29,8 @@ class LightningSensorAs3935_SparkFun(SensorBase):
 
 
         self.full_data_list = []
+        # GPIO callbacks run on a separate thread from periodic sensor updates.
+        self.data_lock = threading.Lock()
         self.current_data_dict = {
             'distance_list' : [],
             'energy_list' : [],
@@ -40,16 +43,27 @@ class LightningSensorAs3935_SparkFun(SensorBase):
 
 
     def update(self):
-        logger.info('[%s] AS3935 - strikes: %d, disturbers: %d, noise: %d', self.name, len(self.current_data_dict['distance_list']), self.current_data_dict['disturber_count'], self.current_data_dict['noise_count'])
+        # Atomically snapshot the completed interval and start a new one. The
+        # callback can continue collecting into the new dictionary while the
+        # rolling statistics are calculated from the detached snapshot.
+        with self.data_lock:
+            current_data = self.current_data_dict
+            self.full_data_list.append(current_data)
+            self.full_data_list = self.full_data_list[-20:]
+            self.current_data_dict = {
+                'distance_list' : [],
+                'energy_list' : [],
+                'disturber_count' : 0,
+                'noise_count' : 0,
+            }
+            full_data_list = list(self.full_data_list)
 
-        # Store current values before calculating the rolling five-minute totals.
-        self.full_data_list.append(self.current_data_dict)
-        self.full_data_list = self.full_data_list[-20:]
+        logger.info('[%s] AS3935 - strikes: %d, disturbers: %d, noise: %d', self.name, len(current_data['distance_list']), current_data['disturber_count'], current_data['noise_count'])
 
         distance_list = []
         disturber_count = 0
         noise_count = 0
-        for data in self.full_data_list:
+        for data in full_data_list:
             distance_list += data['distance_list']
             disturber_count += data['disturber_count']
             noise_count += data['noise_count']
@@ -73,7 +87,7 @@ class LightningSensorAs3935_SparkFun(SensorBase):
             distance_max = self.km2mi(distance_max)
             distance_avg = self.km2mi(distance_avg)
 
-        data = {
+        return {
             'data' : (
                 len(distance_list),
                 distance_min,
@@ -84,37 +98,26 @@ class LightningSensorAs3935_SparkFun(SensorBase):
             ),
         }
 
-        # Start a new collection interval.
-        self.current_data_dict = {
-            'distance_list' : [],
-            'energy_list' : [],
-            'disturber_count' : 0,
-            'noise_count' : 0,
-        }
-
-        return data
-
     def detection_callback(self, channel):
-        ### does this need to be thread safe?
         interrupt_value = self.as3935.read_interrupt_register()
 
-        if interrupt_value == self.as3935.NOISE:
-            #logger.info('AS3935 [%s] - Noise detected', self.name)
-            self.full_noise_count += 1
-            self.current_data_dict['noise_count'] += 1
-        elif interrupt_value == self.as3935.DISTURBER:
-            #logger.info('AS3935 [%s] - Disturber detected', self.name)
-            self.full_disturber_count += 1
-            self.current_data_dict['disturber_count'] += 1
-        elif interrupt_value == self.as3935.LIGHTNING:
+        if interrupt_value == self.as3935.LIGHTNING:
             distance_km = int(self.as3935.distance_to_storm)
             energy = int(self.as3935.lightning_energy)  # energy is meaningless
 
             logger.info('AS3935 [%s] - Lighting detected - %dkm @ energy %d', self.name, distance_km, energy)
 
-            # not sure if we need a mutex
-            self.current_data_dict['distance_list'].append(distance_km)
-            self.current_data_dict['energy_list'].append(energy)
+            with self.data_lock:
+                self.current_data_dict['distance_list'].append(distance_km)
+                self.current_data_dict['energy_list'].append(energy)
+        elif interrupt_value == self.as3935.DISTURBER:
+            with self.data_lock:
+                self.full_disturber_count += 1
+                self.current_data_dict['disturber_count'] += 1
+        elif interrupt_value == self.as3935.NOISE:
+            with self.data_lock:
+                self.full_noise_count += 1
+                self.current_data_dict['noise_count'] += 1
 
 
     def deinit(self):
