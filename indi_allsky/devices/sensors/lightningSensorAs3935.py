@@ -54,9 +54,9 @@ class LightningSensorAs3935_SparkFun(SensorBase):
             disturber_count += data['disturber_count']
             noise_count += data['noise_count']
 
-        # A distance of 0 means the AS3935 could not estimate the distance.
-        # Keep those events in the strike count, but exclude them from statistics.
-        valid_distance_list = [distance for distance in distance_list if distance > 0]
+        # The AS3935 reports 63 when the storm is out of range, and 0 is not a distance.
+        # Both still count as strikes, but are left out of the distance statistics.
+        valid_distance_list = [distance for distance in distance_list if 0 < distance < 63]
 
         if valid_distance_list:
             distance_min = min(valid_distance_list)

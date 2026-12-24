@@ -36,8 +36,15 @@ class TestLightningSensorAs3935Update(unittest.TestCase):
 
         self.assertEqual(result['data'], (3, 8, 12, 10, 0, 0))
 
+    def test_out_of_range_counts_as_strike_but_not_distance(self):
+        self.sensor.current_data_dict['distance_list'] = [8, 12, 63]
+
+        result = self.sensor.update()
+
+        self.assertEqual(result['data'], (3, 8, 12, 10, 0, 0))
+
     def test_no_valid_distance_returns_zero_statistics(self):
-        self.sensor.current_data_dict['distance_list'] = [0, 0]
+        self.sensor.current_data_dict['distance_list'] = [0, 63]
 
         result = self.sensor.update()
 
@@ -80,7 +87,7 @@ class TestLightningSensorAs3935Update(unittest.TestCase):
 
         result = self.sensor.update()
 
-        self.assertEqual(result['data'], (20, 2, 21, 11.5, 20, 20))
+        self.assertEqual(result['data'], (20, 2, 21, 11.5, 19, 19))
         self.assertEqual(len(self.sensor.full_data_list), 20)
 
 
