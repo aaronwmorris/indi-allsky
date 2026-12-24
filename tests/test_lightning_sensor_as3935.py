@@ -130,7 +130,7 @@ class TestLightningSensorAs3935Update(unittest.TestCase):
             @staticmethod
             def read_interrupt_register():
                 callback_read_register.set()
-                return FakeAs3935.LIGHTNING
+                return 1
 
         self.sensor.data_lock = PausingLock()
         self.sensor.as3935 = FakeAs3935()
