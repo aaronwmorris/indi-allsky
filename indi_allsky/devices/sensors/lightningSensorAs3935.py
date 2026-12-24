@@ -42,47 +42,36 @@ class LightningSensorAs3935_SparkFun(SensorBase):
     def update(self):
         logger.info('[%s] AS3935 - strikes: %d, disturbers: %d, noise: %d', self.name, len(self.current_data_dict['distance_list']), self.current_data_dict['disturber_count'], self.current_data_dict['noise_count'])
 
+        # Store current values before calculating the rolling five-minute totals.
+        self.full_data_list.append(self.current_data_dict)
+        self.full_data_list = self.full_data_list[-20:]
 
-        # present data from the last 5 minutes
         distance_list = []
         disturber_count = 0
         noise_count = 0
         for data in self.full_data_list:
-            distance_list += data['distance_list']  # combine lists
+            distance_list += data['distance_list']
             disturber_count += data['disturber_count']
             noise_count += data['noise_count']
 
+        # A distance of 0 means the AS3935 could not estimate the distance.
+        # Keep those events in the strike count, but exclude them from statistics.
+        valid_distance_list = [distance for distance in distance_list if distance > 0]
 
-        try:
-            distance_km_min = min(distance_list)
-            distance_km_max = max(distance_list)
-        except ValueError:
-            distance_km_min = 0
-            distance_km_max = 0
-
-
-        try:
-            distance_km_avg = statistics.mean(distance_list)
-        except statistics.StatisticsError:
-            distance_km_avg = 0.0
-
-
-        if distance_km_min == 0:
-            if self.config.get('TEMP_DISPLAY') == 'f':
-                # if using fahrenheit, return in miles
-                distance_min = self.km2mi(distance_km_min)
-                distance_max = self.km2mi(distance_km_max)
-                distance_avg = self.km2mi(distance_km_avg)
-            else:
-                distance_min = distance_km_min
-                distance_max = distance_km_max
-                distance_avg = distance_km_avg
-
+        if valid_distance_list:
+            distance_min = min(valid_distance_list)
+            distance_max = max(valid_distance_list)
+            distance_avg = statistics.mean(valid_distance_list)
         else:
             distance_min = 0
             distance_max = 0
             distance_avg = 0.0
 
+        if self.config.get('TEMP_DISPLAY') == 'f':
+            # If using Fahrenheit, return distances in miles.
+            distance_min = self.km2mi(distance_min)
+            distance_max = self.km2mi(distance_max)
+            distance_avg = self.km2mi(distance_avg)
 
         data = {
             'data' : (
@@ -95,16 +84,7 @@ class LightningSensorAs3935_SparkFun(SensorBase):
             ),
         }
 
-
-        # store current values
-        self.full_data_list.append(self.current_data_dict)
-
-
-        # data is read every 15s, keep last 20 values (5 minutes) for history
-        self.full_data_list = self.full_data_list[-20:]
-
-
-        # new dict for data
+        # Start a new collection interval.
         self.current_data_dict = {
             'distance_list' : [],
             'energy_list' : [],
@@ -112,9 +92,7 @@ class LightningSensorAs3935_SparkFun(SensorBase):
             'noise_count' : 0,
         }
 
-
         return data
-
 
     def detection_callback(self, channel):
         ### does this need to be thread safe?
