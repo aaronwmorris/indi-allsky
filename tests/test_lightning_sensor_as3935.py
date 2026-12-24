@@ -1,3 +1,4 @@
+import threading
 import unittest
 
 from indi_allsky.devices.sensors.lightningSensorAs3935 import (
@@ -15,6 +16,7 @@ class TestLightningSensorAs3935Update(unittest.TestCase):
         self.sensor.name = 'AS3935 test'
         self.sensor.config = {'TEMP_DISPLAY': 'c'}
         self.sensor.full_data_list = []
+        self.sensor.data_lock = threading.Lock()
         self.sensor.current_data_dict = {
             'distance_list': [],
             'energy_list': [],
@@ -89,6 +91,24 @@ class TestLightningSensorAs3935Update(unittest.TestCase):
 
         self.assertEqual(result['data'], (20, 2, 21, 11.5, 19, 19))
         self.assertEqual(len(self.sensor.full_data_list), 20)
+
+
+    def test_fahrenheit_display_with_no_valid_distances_returns_zero(self):
+        self.sensor.config['TEMP_DISPLAY'] = 'f'
+        self.sensor.current_data_dict['distance_list'] = [0, 63]
+
+        result = self.sensor.update()
+
+        self.assertEqual(result['data'], (2, 0, 0, 0.0, 0, 0))
+
+    def test_new_interval_is_detached_from_rolling_history(self):
+        self.sensor.current_data_dict['distance_list'] = [15]
+
+        self.sensor.update()
+        self.sensor.current_data_dict['distance_list'].append(25)
+
+        self.assertEqual(self.sensor.full_data_list[0]['distance_list'], [15])
+        self.assertEqual(self.sensor.current_data_dict['distance_list'], [25])
 
 
 if __name__ == '__main__':
