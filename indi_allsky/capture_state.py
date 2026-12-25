@@ -479,7 +479,7 @@ def build_effective_capture_state(
             ):
                 # Moon mode has its own gain limit, except with legacy auto-gain.
                 # Night masters with the same binning already cover lower limits.
-                profile_gain_max = max(auto_gain_min, gain_moon)
+                profile_gain_max = max(gain_day, gain_moon)
                 if gain_kind == GAIN_KIND_DISCRETE:
                     profile_gain_values = tuple(
                         value for value in capabilities.gain_values

@@ -3369,6 +3369,16 @@ def test_moon_mode_uses_the_gain_limit_of_its_exposure_controller(moon_gain, moo
     assert limits == {'night': 200, 'day': 200, 'moon': expected}
 
 
+def test_moon_mode_covers_a_day_gain_above_the_other_gains():
+    config = _config(EXPOSURE_MODE_DB_1_10)
+    config['CCD_CONFIG']['NIGHT']['GAIN'] = 100
+    config['CCD_CONFIG']['MOONMODE'].update(GAIN=50, BINNING=2)
+    config['CCD_CONFIG']['DAY']['GAIN'] = 250
+    _, plan = _plan(config, _capabilities())
+    # The day gain is the lower limit of the controller, also in moon mode.
+    assert max(target.gain for target in plan.targets if target.binning == 2) == 250
+
+
 def test_iso_exposure_mode_explains_why_gain_zero_cannot_be_used():
     with pytest.raises(ValueError, match='cannot use a gain of 0'):
         _plan(_config(EXPOSURE_MODE_ISO_1_100), _capabilities())
