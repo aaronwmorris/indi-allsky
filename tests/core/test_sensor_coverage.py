@@ -204,27 +204,28 @@ def test_init_fan_exceptions_and_empty():
 def test_set_fan_hold_and_exceptions():
     worker = create_worker()
     worker.init_fans()
+    fan_entry = worker.fans[0]
 
     # Test hold seconds when not force (lines 410-411)
-    worker.fan_last_change_time = time.time() + 1000
-    worker.fan_hold_seconds = 500
-    worker.set_fan(50, force=False)
-    assert worker.fans[0].state == 0
+    fan_entry['last_change_time'] = time.time() + 1000
+    fan_entry['hold_seconds'] = 500
+    worker.set_fan(fan_entry, 50, force=False)
+    assert fan_entry['device'].state == 0
 
-    worker.fan_last_change_time = 0
+    fan_entry['last_change_time'] = 0
 
     # DeviceControlException (lines 416-418)
-    worker.fans = [StateMock(exc=DeviceControlException("Fan Fail"))]
-    worker.set_fan(10, force=True)
+    fan_entry['device'] = StateMock(exc=DeviceControlException("Fan Fail"))
+    worker.set_fan(fan_entry, 10, force=True)
 
     # OSError (lines 419-421)
-    worker.fans = [StateMock(exc=OSError("Fan OS Fail"))]
-    worker.set_fan(10, force=True)
+    fan_entry['device'] = StateMock(exc=OSError("Fan OS Fail"))
+    worker.set_fan(fan_entry, 10, force=True)
 
     # IOError (lines 422-424)
-    worker.fans = [StateMock(exc=CustomIOError("Fan IO Fail"))]
+    fan_entry['device'] = StateMock(exc=CustomIOError("Fan IO Fail"))
     with patch('indi_allsky.sensor.IOError', CustomIOError):
-        worker.set_fan(10, force=True)
+        worker.set_fan(fan_entry, 10, force=True)
 
 
 def test_init_sensors_empty_a_classname():
