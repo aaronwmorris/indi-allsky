@@ -319,8 +319,8 @@ def build_dark_plan(
     for profile in capture_state.profiles:
         gains = _profile_gains(profile, capabilities, quality_policy, warnings)
         pairs = _profile_gain_exposure_pairs(profile, gains, exposures, capabilities, warnings)
-        width = capabilities.binned_width(profile.binning)
-        height = capabilities.binned_height(profile.binning)
+        width = capabilities.binned_width(profile.binning, profile.planes)
+        height = capabilities.binned_height(profile.binning, profile.planes)
 
         for gain, exposure in pairs:
             target = DarkTarget(

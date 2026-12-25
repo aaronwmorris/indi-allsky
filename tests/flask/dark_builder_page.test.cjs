@@ -44,7 +44,7 @@ function page({groups, exposures, exposureMax = '15', capabilities = {}, bitmax 
         darkFormatDuration: String, darkFormatBytes: String,
         updateDarkPreparedPlanCustomizationNote() {}, updateDarkStartButton() {},
     }, ['parseDarkNumberList', 'parseDarkNumberListStrict', 'darkNumbersEqual', 'darkOptionalNumber',
-        'darkExposureDelayValue', 'darkPlanValidationFailure', 'updateDarkPlanSummary']);
+        'darkExposureDelayValue', 'darkPlanValidationFailure', 'darkGroupDimensions', 'updateDarkPlanSummary']);
     context.updateDarkPlanValidation = () => true;
     return {context, output};
 }
@@ -168,6 +168,20 @@ test('a new temperature reading keeps the rows and the cover confirmation of an 
 test('an empty binning field is reported before the start', () => {
     assert.equal(failure({exposures: '5', binning: ''}), 'Every selected group needs valid binning.');
     assert.equal(failure({exposures: '5', binning: '2'}), null);
+});
+
+test('the storage estimate uses the image size planned by the server', () => {
+    const estimate = binning => {
+        const {context, output} = page({
+            groups: [{...group, binning: 2, width: 200, height: 100}], exposures: '1', binning,
+            capabilities: {frame: {width: 200, height: 100}},
+        });
+        context.updateDarkPlanSummary();
+        return output['#dark-primary-storage'];
+    };
+    // libcamera keeps the full size of JPEG files at every binning.
+    assert.equal(estimate('2'), '84000');
+    assert.equal(estimate('4'), '5250');
 });
 
 test('a refused start scrolls to its message, a failed background refresh does not', () => {

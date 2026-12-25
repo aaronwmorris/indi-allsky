@@ -227,8 +227,9 @@ def test_observed_binned_dimensions_are_reused_for_the_same_source_frame():
     )
     capability_data = record_binning_dimensions(
         capabilities.to_dict(),
-        {'x': 0, 'y': 0, 'width': 3856, 'height': 2180},
+        capabilities.source_frame,
         4,
+        1,
         964,
         544,
     )
@@ -249,6 +250,34 @@ def test_observed_binned_dimensions_are_reused_for_the_same_source_frame():
     other_roi = replace(learned, frame_width=3840, frame_height=2176)
     assert other_roi.binned_width(4) == 960
     assert other_roi.binned_height(4) == 544
+
+
+def test_image_sizes_are_learned_without_a_frame_position():
+    # Camera modules and web cameras report no frame position. libcamera bins
+    # raw files with the sensor mode, JPEG files keep the full size.
+    config = _config()
+    config['CAMERA_INTERFACE'] = 'libcamera_imx462'
+    config['LIBCAMERA'] = {'IMAGE_FILE_TYPE': 'dng', 'IMAGE_FILE_TYPE_DAY': 'jpg'}
+    for profile in ('NIGHT', 'MOONMODE', 'DAY'):
+        config['CCD_CONFIG'][profile]['BINNING'] = 2
+    capabilities = CameraCapabilities.from_camera(SimpleNamespace(data={'camera_capabilities': replace(
+        _capabilities(), width=1920, height=1080, frame_width=1920, frame_height=1080,
+    ).to_dict()}))
+
+    def planned_sizes(capability_data):
+        stored = CameraCapabilities.from_camera(SimpleNamespace(data={'camera_capabilities': capability_data}))
+        assert stored.signature == capabilities.signature
+        plan = build_dark_plan(build_effective_capture_state(config, stored), stored, camera_id=1)
+        return {(target.planes, target.width, target.height) for target in plan.targets}
+
+    data = capabilities.to_dict()
+    assert planned_sizes(data) == {(1, 960, 540), (3, 960, 540)}
+    data = record_binning_dimensions(data, capabilities.source_frame, 2, 1, 1280, 720)
+    assert planned_sizes(data) == {(1, 1280, 720), (3, 960, 540)}
+    data = record_binning_dimensions(data, capabilities.source_frame, 2, 3, 1920, 1080)
+    assert planned_sizes(data) == {(1, 1280, 720), (3, 1920, 1080)}
+    data = record_binning_dimensions(data, capabilities.source_frame, 2, 3, 1600, 900)
+    assert planned_sizes(data) == {(1, 1280, 720), (3, 1600, 900)}
 
 
 def _planned_formats(config, capabilities):

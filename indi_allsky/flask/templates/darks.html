@@ -3634,21 +3634,13 @@ function darkPlanValidationFailure(masterCount, includeGroups) {
         const sourceGroup = (currentDarkPlan.groups || []).find(
             (item) => item.id === row.data('group-id')
         ) || {};
-        const frameCapabilities = capabilities.frame || {};
-        const targetWidth = frameCapabilities.width === null || frameCapabilities.width === undefined
-            ? sourceGroup.width
-            : Math.max(1, Math.floor(Number(frameCapabilities.width) / binning));
-        const targetHeight = frameCapabilities.height === null || frameCapabilities.height === undefined
-            ? sourceGroup.height
-            : Math.max(1, Math.floor(Number(frameCapabilities.height) / binning));
         for (const gain of parsedGains.values) {
             for (const exposure of parsedExposures.values) {
                 const targetKey = [
                     sourceGroup.capture_period,
                     binning,
                     sourceGroup.bit_depth,
-                    targetWidth,
-                    targetHeight,
+                    sourceGroup.planes,
                     Number(gain).toFixed(6),
                     Number(exposure).toFixed(6),
                 ].join('|');
@@ -4437,6 +4429,16 @@ function restoreDarkRecommendedCaptureGroups() {
     refreshDarkPlan();
 }
 
+function darkGroupDimensions(group, frame, binning) {
+    // Some cameras do not divide the size by the binning. The server knows
+    // the size of the received images.
+    return ['width', 'height'].map((side) => (
+        !frame[side] || binning === Number(group.binning)
+            ? group[side]
+            : Math.max(1, Math.floor(Number(frame[side]) / binning))
+    ));
+}
+
 function updateDarkPlanSummary() {
     let masterCount = 0;
     let estimatedSeconds = 0;
@@ -4460,15 +4462,9 @@ function updateDarkPlanSummary() {
         }));
         const group = (currentDarkPlan.groups || []).find((item) => item.id === row.data('group-id')) || {};
         const capabilities = ((currentDarkPlan.analysis || {}).capabilities || {});
-        const frameCapabilities = capabilities.frame || {};
         const selectedBinning = Math.max(1, Number(row.find('.dark-group-binning').val()) || 1);
-        const width = frameCapabilities.width === null || frameCapabilities.width === undefined
-            ? group.width
-            : Math.max(1, Math.floor(Number(frameCapabilities.width) / selectedBinning));
-        const height = frameCapabilities.height === null || frameCapabilities.height === undefined
-            ? group.height
-            : Math.max(1, Math.floor(Number(frameCapabilities.height) / selectedBinning));
-        if (width === null || width === undefined || height === null || height === undefined) {
+        const [width, height] = darkGroupDimensions(group, capabilities.frame || {}, selectedBinning);
+        if (!width || !height) {
             storageKnown = false;
             return;
         }

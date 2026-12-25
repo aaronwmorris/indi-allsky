@@ -15,6 +15,7 @@ from indi_allsky import dark_automation
 from indi_allsky import darks as darks_module
 from indi_allsky import temperature
 from indi_allsky.capture_control import capture_worker_ready
+from indi_allsky.capture_state import CameraCapabilities
 from indi_allsky.dark_validation import InvalidDarkMasterError
 from indi_allsky.dark_validation import validate_dark_master_data
 from indi_allsky.darks import DarkCapturePlanChanged
@@ -22,6 +23,7 @@ from indi_allsky.darks import IndiAllSkyDarks
 from indi_allsky.darks import IndiAllSkyDarksAverage
 from indi_allsky.darks import IndiAllSkyDarksSigmaClip
 from indi_allsky.exceptions import BadImage
+from indi_allsky.flask.models import IndiAllSkyDbCameraTable
 
 
 @pytest.fixture
@@ -215,6 +217,29 @@ def test_camera_that_only_returns_bad_images_stops_the_run(capture):
     with pytest.raises(RuntimeError, match='no usable image 5 times in a row: Invalid frame'):
         _start_exposures(capture, bad_image)
     assert len(attempts) == 5
+
+
+@pytest.mark.parametrize('position', ({}, {'current': 0}))
+def test_received_image_size_is_stored_for_the_next_plan(capture, db, position):
+    # Only INDI cameras report a frame position.
+    capabilities = CameraCapabilities.from_ccd_info({'CCD_FRAME': {
+        'X': position, 'Y': position,
+        'WIDTH': {'current': 4056, 'max': 4056}, 'HEIGHT': {'current': 3040, 'max': 3040},
+    }})
+    camera = IndiAllSkyDbCameraTable(name='size', data={'camera_capabilities': capabilities.to_dict()})
+    db.session.add(camera)
+    db.session.commit()
+    capture.camera_id = camera.id
+    capture._live_capabilities = capabilities
+    capture.indiclient.getCcdBinning.return_value = {'current': 4}
+
+    capture._resolve_automation_geometry(1332, 990, 4, 1)
+    capture._resolve_automation_geometry(4056, 3040, 4, 3)
+    learned = CameraCapabilities.from_camera(camera)
+    assert [(learned.binned_width(4, planes), learned.binned_height(4, planes)) for planes in (1, 3)] == [
+        (1332, 990), (4056, 3040),
+    ]
+    assert learned.binned_width(2) == 2028
 
 
 @pytest.mark.parametrize('content', (None, b''))

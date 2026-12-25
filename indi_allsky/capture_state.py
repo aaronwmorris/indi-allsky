@@ -53,7 +53,8 @@ class CameraCapabilities:
     frame_height: Optional[int] = None
     frame_width_step: Optional[int] = None
     frame_height_step: Optional[int] = None
-    binning_dimensions: Tuple[Tuple[int, int, int, int, int, int, int], ...] = ()
+    # Binning, planes, source frame (x, y, width, height), width and height of received files.
+    binning_dimensions: Tuple[Tuple[int, int, int, int, int, int, int, int], ...] = ()
     # Interface, daytime, expected bit depth, bit depth and planes of received files.
     file_formats: Tuple[Tuple[str, bool, Optional[int], int, int], ...] = ()
 
@@ -67,31 +68,31 @@ class CameraCapabilities:
         """Height of the active camera frame, falling back to the sensor maximum."""
         return self.frame_height if self.frame_height is not None else self.height
 
-    def binned_width(self, binning):
-        learned = self._learned_binning_dimensions(binning)
+    @property
+    def source_frame(self):
+        """Unbinned frame of the received files, camera modules report no position."""
+        return self.frame_x or 0, self.frame_y or 0, self.capture_width, self.capture_height
+
+    def binned_width(self, binning, planes=1):
+        learned = self._learned_binning_dimensions(binning, planes)
         if learned is not None:
             return learned[0]
         return aligned_binned_dimension(self.capture_width, binning, self.frame_width_step)
 
-    def binned_height(self, binning):
-        learned = self._learned_binning_dimensions(binning)
+    def binned_height(self, binning, planes=1):
+        learned = self._learned_binning_dimensions(binning, planes)
         if learned is not None:
             return learned[1]
         return aligned_binned_dimension(self.capture_height, binning, self.frame_height_step)
 
-    def _learned_binning_dimensions(self, binning):
-        """Use a measured FITS size only for the exact ROI that produced it."""
-        source_geometry = (
-            self.frame_x,
-            self.frame_y,
-            self.capture_width,
-            self.capture_height,
-        )
-        if any(value is None for value in source_geometry):
-            return None
+    def _learned_binning_dimensions(self, binning, planes):
+        """Use a measured size only for the ROI and kind of file that produced it.
+
+        libcamera bins raw files, but not JPEG and PNG files.
+        """
         for entry in self.binning_dimensions:
-            if entry[:5] == (int(binning),) + source_geometry:
-                return entry[5], entry[6]
+            if entry[:6] == (int(binning), int(planes)) + self.source_frame:
+                return entry[6:]
         return None
 
     def file_format(self, interface, daytime, bit_depth, planes):
@@ -223,12 +224,13 @@ class CameraCapabilities:
                 'binning_dimensions': [
                     {
                         'binning': entry[0],
-                        'x': entry[1],
-                        'y': entry[2],
-                        'source_width': entry[3],
-                        'source_height': entry[4],
-                        'width': entry[5],
-                        'height': entry[6],
+                        'planes': entry[1],
+                        'x': entry[2],
+                        'y': entry[3],
+                        'source_width': entry[4],
+                        'source_height': entry[5],
+                        'width': entry[6],
+                        'height': entry[7],
                     }
                     for entry in self.binning_dimensions
                 ],
@@ -683,28 +685,23 @@ def validate_captured_geometry(image_width, image_height, requested_binning, fra
     return int(image_width), int(image_height)
 
 
-def record_binning_dimensions(capability_data, geometry, binning, width, height):
+def record_binning_dimensions(capability_data, source_frame, binning, planes, width, height):
     """Return camera capability data with one observed binned output recorded."""
     capability_data = dict(capability_data or {})
     frame_data = dict(capability_data.get('frame') or {})
     entries = list(frame_data.get('binning_dimensions') or ())
-    key = (
-        int(binning),
-        int(geometry['x']),
-        int(geometry['y']),
-        int(geometry['width']),
-        int(geometry['height']),
-    )
+    key = (int(binning), int(planes)) + tuple(int(value) for value in source_frame)
     entries = [
         entry for entry in entries
         if _binning_dimension_key(entry) != key
     ]
     entries.append({
         'binning': key[0],
-        'x': key[1],
-        'y': key[2],
-        'source_width': key[3],
-        'source_height': key[4],
+        'planes': key[1],
+        'x': key[2],
+        'y': key[3],
+        'source_width': key[4],
+        'source_height': key[5],
         'width': int(width),
         'height': int(height),
     })
@@ -903,6 +900,7 @@ def _binning_dimension_key(entry):
     try:
         return (
             int(entry['binning']),
+            int(entry.get('planes') or 1),
             int(entry['x']),
             int(entry['y']),
             int(entry['source_width']),
@@ -923,7 +921,7 @@ def _normalise_binning_dimensions(entries):
             height = int(entry['height'])
         except (KeyError, TypeError, ValueError):
             continue
-        if key[0] < 1 or key[3] < 1 or key[4] < 1 or width < 1 or height < 1:
+        if key[0] < 1 or key[4] < 1 or key[5] < 1 or width < 1 or height < 1:
             continue
         normalised.append(key + (width, height))
     return tuple(sorted(set(normalised)))

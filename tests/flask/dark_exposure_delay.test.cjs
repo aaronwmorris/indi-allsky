@@ -52,7 +52,7 @@ function builder(delay, mode = 'single', delayMode = 'fixed') {
     });
     for (const name of ['darkExposureDelayValue', 'updateDarkExposureDelayControls',
         'darkPlanValidationFailure', 'resolveDarkPreparedPlanCustomization',
-        'updateDarkPlanSummary', 'refreshDarkPlan', 'startDarkCalibration']) {
+        'darkGroupDimensions', 'updateDarkPlanSummary', 'refreshDarkPlan', 'startDarkCalibration']) {
         const source = template.match(new RegExp(`(?:async )?function ${name}\\([^]*?\\n\\}`));
         assert.ok(source, `Missing builder function ${name}`);
         vm.runInContext(source[0], context);

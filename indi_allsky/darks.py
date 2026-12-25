@@ -1585,7 +1585,7 @@ class IndiAllSkyDarks(object):
         restore_camera_geometry(self.indiclient, self._camera_geometry)
 
 
-    def _resolve_automation_geometry(self, image_width, image_height, requested_binning):
+    def _resolve_automation_geometry(self, image_width, image_height, requested_binning, planes):
         frame_info = {}
         get_frame = getattr(self.indiclient, 'getCcdFrame', None)
         if self._camera_geometry is not None and callable(get_frame):
@@ -1602,18 +1602,22 @@ class IndiAllSkyDarks(object):
         self.automation_manifest['height'] = height
         self._progress_resolved_width = width
         self._progress_resolved_height = height
-        self._record_binning_dimensions(requested_binning, width, height)
+        self._record_binning_dimensions(requested_binning, planes, width, height)
 
 
-    def _record_binning_dimensions(self, binning, width, height):
-        if self._camera_geometry is None or self.camera_id is None:
+    def _record_binning_dimensions(self, binning, planes, width, height):
+        if self._live_capabilities is None or self.camera_id is None:
+            return
+        source_frame = self._live_capabilities.source_frame
+        if None in source_frame:
             return
         camera = IndiAllSkyDbCameraTable.query.filter_by(id=int(self.camera_id)).one()
         camera_data = dict(camera.data or {})
         camera_data['camera_capabilities'] = record_binning_dimensions(
             camera_data.get('camera_capabilities'),
-            self._camera_geometry,
+            source_frame,
             binning,
+            planes,
             width,
             height,
         )
@@ -2146,6 +2150,7 @@ class IndiAllSkyDarks(object):
                         image_width,
                         image_height,
                         binning,
+                        3 if len(hdulist[0].data.shape) == 3 else 1,
                     )
                     self._resolve_automation_format(hdulist[0])
             elif current_dimensions != capture_dimensions:

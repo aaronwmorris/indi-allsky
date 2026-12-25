@@ -563,8 +563,9 @@ def normalize_execution_request(analysis, capabilities, capture_state, request_d
 
         normalised_group = dict(source_group)
         normalised_group['binning'] = binning
-        normalised_group['width'] = capabilities.binned_width(binning)
-        normalised_group['height'] = capabilities.binned_height(binning)
+        planes = source_group.get('planes') or 1
+        normalised_group['width'] = capabilities.binned_width(binning, planes)
+        normalised_group['height'] = capabilities.binned_height(binning, planes)
         normalised_group['bitmax'] = bitmax
         normalised_group['gains'] = gains
         normalised_group['exposures'] = exposures
