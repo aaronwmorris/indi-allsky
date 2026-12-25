@@ -22,10 +22,13 @@ from indi_allsky.dark_library import build_dark_exposures
 from indi_allsky.dark_library import build_dark_plan
 from indi_allsky.dark_library import camera_temperature_preferences
 from indi_allsky.dark_library import frame_matches_plan_profile
+from indi_allsky.dark_library import stored_dark_exposure
 from indi_allsky.dark_library import update_camera_temperature_preferences
 from indi_allsky.dark_library import validate_temperature_range
 from indi_allsky.dark_automation import DarkAutomationError
 from indi_allsky.dark_automation import CANCEL_REQUESTED_MESSAGE
+from indi_allsky.dark_automation import _frame_matches_approved_target
+from indi_allsky.dark_automation import _frames_equivalent
 from indi_allsky.dark_automation import _log_error_summary
 from indi_allsky.dark_automation import _mark_task_capture_restored
 from indi_allsky.dark_automation import _overall_progress
@@ -630,7 +633,7 @@ def test_zwo_balanced_plan_uses_three_db_gain_steps():
     assert 'first lengthens exposure at the lowest configured auto-gain' in context['mode_description']
     assert 'spaced gain ladder at maximum exposure' in context['mode_description']
     assert context['temperature_range'] == 5.0
-    assert sorted(set(target.gain for target in plan.targets)) == [
+    assert sorted(set(target.gain for target in plan.targets if target.binning == 1)) == [
         0.0,
         30.0,
         60.0,
@@ -646,12 +649,16 @@ def test_zwo_balanced_plan_uses_three_db_gain_steps():
     assert plan.exposures == (1.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0)
     # At shorter exposures only minimum gain is reachable.  The complete gain
     # ladder is needed only where exposure has already reached its maximum.
-    assert len(plan.targets) == 17 * 2  # two distinct configured binnings
+    # Moon mode uses another binning here and never exceeds its own gain of 200.
+    assert sorted(set(target.gain for target in plan.targets if target.binning == 2)) == [
+        0.0, 30.0, 60.0, 90.0, 120.0, 150.0, 180.0, 200.0,
+    ]
+    assert len(plan.targets) == 17 + 14
     assert sorted(group['target_count'] for group in analysis_context(
         state,
         capabilities,
         analysis,
-    )['groups']) == [7, 7, 10, 10]
+    )['groups']) == [7, 7, 7, 10]
 
 
 def test_exposure_priority_plan_matches_reachable_controller_states_and_existing_library():
@@ -1179,7 +1186,8 @@ def test_partial_continuous_library_is_used_when_filling_gain_gaps():
     assert any(coverage.status == COVERAGE_ACCEPTABLE for coverage in analysis.target_coverages)
     assert analysis.suggested_action == 'complete'
     assert 200.0 not in suggested_gains
-    assert suggested_gains == [0.0, 30.0, 60.0, 90.0, 120.0, 150.0, 180.0, 230.0, 260.0, 290.0, 300.0]
+    # The gaps are filled with planned gains, which respect the camera's gain steps.
+    assert suggested_gains == [0.0, 30.0, 60.0, 90.0, 120.0, 150.0, 180.0, 210.0, 240.0, 270.0, 300.0]
 
 
 def test_dark_exposure_schedule_preserves_existing_script_behaviour():
@@ -2169,6 +2177,7 @@ def test_frame_profile_fit_uses_current_structural_capture_profiles():
         binning=2,
         width=100,
         height=50,
+        origin=(8, 4),
     ),))
     frame = SimpleNamespace(
         camera_id=1,
@@ -2176,11 +2185,20 @@ def test_frame_profile_fit_uses_current_structural_capture_profiles():
         binning=2,
         width=100,
         height=50,
+        origin=None,
         active=False,
         exists=False,
     )
 
     assert frame_matches_plan_profile(plan, frame) is True
+    assert frame_matches_plan_profile(
+        plan,
+        SimpleNamespace(**{**frame.__dict__, 'origin': (8, 4)}),
+    ) is True
+    assert frame_matches_plan_profile(
+        plan,
+        SimpleNamespace(**{**frame.__dict__, 'origin': (0, 0)}),
+    ) is False
     assert frame_matches_plan_profile(
         plan,
         SimpleNamespace(**{**frame.__dict__, 'width': 101}),
@@ -3168,3 +3186,189 @@ def test_error_summary_surfaces_zero_master_validation_failure():
 def test_error_summary_keeps_plain_final_log_line_and_has_a_fallback():
     assert _log_error_summary('setup detail\ncamera process failed') == 'camera process failed'
     assert _log_error_summary('') == 'the camera process returned an error'
+
+
+# Values as cameras and configurations really use them
+
+def _plan(config, capabilities, camera_id=1):
+    state = build_effective_capture_state(config, capabilities)
+    return state, build_dark_plan(state, capabilities, camera_id=camera_id)
+
+
+def _request(config, capabilities, **changes):
+    """Submit the recommended plan the way the page does."""
+    state, plan = _plan(config, capabilities)
+    analysis = analyze_dark_plan(plan, (), temperature=20)
+    groups = [
+        {**group, **changes}
+        for group in execution_preview(analysis, 'rebuild')['groups']
+    ]
+    return normalize_execution_request(analysis, capabilities, state, {
+        'strategy': 'custom', 'config_signature': plan.config_signature, 'groups': groups,
+    })
+
+
+@pytest.mark.parametrize('configured,threshold_bits', ((10, 10), (12, 12), (14, 14), (16, 16), (0, 16)))
+def test_data_with_fewer_bits_is_expected_in_16_bit_files(configured, threshold_bits):
+    config = _config()
+    config['CCD_BIT_DEPTH'] = configured
+    execution = _request(config, _capabilities())
+    assert {group['bit_depth'] for group in execution['groups']} == {16}
+    # Bad pixels are still detected within the configured data range.
+    assert {group['bitmax'] for group in execution['groups']} == {threshold_bits}
+
+
+def test_eight_bit_images_keep_their_depth():
+    config = _config()
+    config['CCD_BIT_DEPTH'] = 8
+    _, plan = _plan(config, _capabilities())
+    assert {target.bit_depth for target in plan.targets} == {8}
+
+
+def test_masters_with_gains_rounded_down_by_capture_complete_the_plan():
+    config = _config(exposure_max=1)
+    for period in ('NIGHT', 'MOONMODE', 'DAY'):
+        config['CCD_CONFIG'][period].update(GAIN=2.01, BINNING=1)
+    _, plan = _plan(config, _capabilities(gain_step=0.01))
+    assert {target.gain for target in plan.targets} == {2.01}
+
+    def analyze(gain):
+        inventory = [frame for target in plan.targets for frame in _inventory_pair(target, gain=gain)]
+        return analyze_dark_plan(plan, inventory, temperature=20)
+
+    assert {coverage.status for coverage in analyze(2.009).target_coverages} == {COVERAGE_EXACT}
+    assert analyze(2.009).suggested_action == 'none'
+    assert analyze(2.0).suggested_action != 'none'
+
+
+def test_rounded_gains_also_close_the_gaps_of_a_gain_ladder():
+    config = _config(EXPOSURE_MODE_ISO_1_100, exposure_max=1)
+    config['CCD_CONFIG'].update(
+        NIGHT={'GAIN': 22, 'BINNING': 1}, MOONMODE={'GAIN': 8, 'BINNING': 1}, DAY={'GAIN': 1, 'BINNING': 1},
+    )
+    _, plan = _plan(config, _capabilities(gain_min=1, gain_max=22.2608, gain_step=0.001))
+    inventory = [
+        frame for target in plan.targets
+        for frame in _inventory_pair(target, gain=round(target.gain - 0.001, 3))
+    ]
+    assert analyze_dark_plan(plan, inventory, temperature=20).suggested_action == 'none'
+
+
+def test_missing_gains_respect_the_camera_gain_step():
+    config = _config(EXPOSURE_MODE_ISO_1_100, exposure_max=1)
+    config['CCD_CONFIG'].update(
+        NIGHT={'GAIN': 16, 'BINNING': 1}, MOONMODE={'GAIN': 16, 'BINNING': 1}, DAY={'GAIN': 1, 'BINNING': 1},
+    )
+    capabilities = _capabilities(gain_min=1, gain_max=16, gain_step=0.5, gain_step_is_quantum=True)
+    state, plan = _plan(config, capabilities)
+    analysis = analyze_dark_plan(plan, _inventory_pair(plan.targets[0], gain=5), temperature=20)
+    assert len(analysis.suggested_targets) > 3
+    assert all((target.gain * 2).is_integer() for target in analysis.suggested_targets)
+    execution = normalize_execution_request(analysis, capabilities, state, {
+        'strategy': 'complete', 'config_signature': plan.config_signature,
+    })
+    assert execution['target_count'] == len(analysis.suggested_targets)
+
+
+@pytest.mark.parametrize('configured', (22.2608, 30))
+def test_gain_limit_with_many_decimals_stays_within_the_camera_range(configured):
+    config = _config(exposure_max=1)
+    config['CCD_CONFIG']['NIGHT']['GAIN'] = configured
+    execution = _request(config, _capabilities(gain_min=1, gain_max=22.2608, gain_step=0.001))
+    assert max(gain for group in execution['groups'] for gain in group['gains']) == 22.26
+
+
+@pytest.mark.parametrize('moon_gain,moon_binning,exposure_mode,expected', (
+    (120, 2, EXPOSURE_MODE_DB_1_10, 120),
+    (120, 1, EXPOSURE_MODE_DB_1_10, 200),  # covered by the night masters
+    (260, 1, EXPOSURE_MODE_DB_1_10, 260),
+    (260, 2, 'exposure_legacy_autogain', 200),  # always uses the night limit
+))
+def test_moon_mode_uses_the_gain_limit_of_its_exposure_controller(moon_gain, moon_binning, exposure_mode, expected):
+    config = _config(exposure_mode)
+    config['CCD_CONFIG']['NIGHT']['GAIN'] = 200
+    config['CCD_CONFIG']['MOONMODE'].update(GAIN=moon_gain, BINNING=moon_binning)
+    state, _ = _plan(config, _capabilities())
+    limits = {profile.name: max(profile.gain_values or (profile.gain_max, )) for profile in state.profiles}
+    assert limits == {'night': 200, 'day': 200, 'moon': expected}
+
+
+def test_iso_exposure_mode_explains_why_gain_zero_cannot_be_used():
+    with pytest.raises(ValueError, match='cannot use a gain of 0'):
+        _plan(_config(EXPOSURE_MODE_ISO_1_100), _capabilities())
+
+
+@pytest.mark.parametrize('exposure,accepted', ((1, True), (8, True), (0.5, False), (7.5, False), (9, False)))
+def test_exposures_that_the_library_cannot_store_are_refused_before_capture(exposure, accepted):
+    config = _config(exposure_max=7.5)
+    if accepted:
+        assert _request(config, _capabilities(), exposures=[exposure])['groups'][0]['exposures'] == [exposure]
+    else:
+        with pytest.raises(DarkAutomationError, match='whole seconds|exceeds'):
+            _request(config, _capabilities(), exposures=[exposure])
+
+
+def test_longest_exposure_of_a_camera_with_a_fractional_limit():
+    config = _config(exposure_max=15)
+    capabilities = replace(_capabilities(), exposure_max=11.76)
+    execution = _request(config, capabilities)
+    group = execution['groups'][0]
+    assert max(group['exposures']) == 11.76
+    # The stored master with 12 seconds is accepted and completes the plan.
+    frame = SimpleNamespace(
+        binmode=group['binning'], bitdepth=16, width=group['width'], height=group['height'],
+        gain=group['gains'][0], exposure=12,
+    )
+    assert _frame_matches_approved_target(frame, group) is True
+    _, plan = _plan(config, capabilities)
+    inventory = [
+        frame for target in plan.targets
+        for frame in _inventory_pair(target, exposure=stored_dark_exposure(target.exposure))
+    ]
+    assert analyze_dark_plan(plan, inventory, temperature=20).suggested_action == 'none'
+
+
+def test_masters_of_another_sensor_position_do_not_count():
+    capabilities = replace(_capabilities(), frame_x=100, frame_y=50)
+    _, plan = _plan(_config(exposure_max=1), capabilities)
+
+    def action(origin):
+        inventory = [
+            replace(frame, origin=origin)
+            for target in plan.targets for frame in _inventory_pair(target)
+        ]
+        return analyze_dark_plan(plan, inventory, temperature=20).suggested_action
+
+    assert action((100, 50)) == 'none'
+    assert action(None) == 'none'  # entries of older versions
+    assert action((0, 0)) == 'rebuild'
+
+
+def test_new_masters_do_not_retire_those_of_another_sensor_position():
+    def master(origin):
+        return SimpleNamespace(
+            bitdepth=16, exposure=10, gain=100, binmode=1, width=8, height=6, temp=10.0,
+            data={'frame_origin': origin and {'x': origin[0], 'y': origin[1]}},
+        )
+
+    assert _frames_equivalent(master((8, 4)), master((8, 4)), 5) is True
+    assert _frames_equivalent(master((8, 4)), master(None), 5) is True
+    assert _frames_equivalent(master((8, 4)), master((0, 0)), 5) is False
+
+
+@pytest.mark.parametrize('interface,image_type,planes', (
+    ('indi', 'jpg', 1),
+    ('libcamera_imx477', 'dng', 1),
+    ('libcamera_imx477', 'jpg', 3),
+    ('mqtt_imx477', 'png', 3),
+    ('pycurl_camera', 'jpg', 3),
+))
+def test_storage_estimate_counts_the_color_planes(interface, image_type, planes):
+    config = _config(exposure_max=1)
+    config.update(CAMERA_INTERFACE=interface, LIBCAMERA={
+        'IMAGE_FILE_TYPE': image_type, 'IMAGE_FILE_TYPE_DAY': image_type,
+    })
+    group = _request(config, _capabilities())['groups'][0]
+    assert group['planes'] == planes
+    size = estimate_execution_storage([group], 10)['library_bytes']
+    assert size == planes * estimate_execution_storage([{**group, 'planes': 1}], 10)['library_bytes']

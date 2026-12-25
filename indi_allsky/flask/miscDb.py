@@ -37,6 +37,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm.exc import NoResultFound
 
 from .. import constants
+from ..dark_library import stored_dark_exposure
 from ..temperature import database_temperature
 #from ..exceptions import BadImage
 
@@ -421,7 +422,7 @@ class miscDb(object):
             createDate = metadata['createDate']
 
 
-        exposure_int = int(metadata['exposure'])
+        exposure_int = stored_dark_exposure(metadata['exposure'])
 
 
         temp_val = database_temperature(
@@ -496,7 +497,7 @@ class miscDb(object):
             createDate = metadata['createDate']
 
 
-        exposure_int = int(metadata['exposure'])
+        exposure_int = stored_dark_exposure(metadata['exposure'])
 
 
         temp_val = database_temperature(

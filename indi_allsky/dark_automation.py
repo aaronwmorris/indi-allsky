@@ -18,6 +18,9 @@ from . import constants
 from .dark_library import DEFAULT_TEMPERATURE_RANGE
 from .dark_library import GAIN_TOLERANCE
 from .dark_library import camera_temperature_preferences
+from .dark_library import frame_origin
+from .dark_library import origins_compatible
+from .dark_library import stored_dark_exposure
 from .temperature import NO_CAMERA_TEMPERATURE
 
 
@@ -280,6 +283,7 @@ def build_execution_groups(analysis, strategy):
             target.height,
             target.temperature,
             target.sources,
+            target.planes,
         )
         gains = grouped_cells.setdefault(group_key, {})
         gains.setdefault(target.gain, set()).add(target.exposure)
@@ -294,6 +298,7 @@ def build_execution_groups(analysis, strategy):
             height,
             temperature,
             sources,
+            planes,
         ) = group_key
         exposure_groups = {}
         for gain, exposures in gains.items():
@@ -327,6 +332,7 @@ def build_execution_groups(analysis, strategy):
                 'width': width,
                 'height': height,
                 'temperature': temperature,
+                'planes': int(planes),
                 'gains': list(gain_values),
                 'exposures': list(exposures),
                 'target_count': len(gain_values) * len(exposures),
@@ -391,7 +397,7 @@ def execution_preview(
         temperature_target = None
         groups = build_execution_groups(analysis, strategy)
     for group in groups:
-        bit_depth = int(group.get('bit_depth') or 0)
+        bit_depth = int(analysis.plan.data_bit_depth or group.get('bit_depth') or 0)
         group['bitmax'] = bit_depth if bit_depth in BITMAX_VALUES else 0
     target_count = sum(group['target_count'] for group in groups)
     temperature_set_count = estimate_temperature_set_count(
@@ -546,10 +552,7 @@ def normalize_execution_request(analysis, capabilities, capture_state, request_d
 
     normalised_groups = []
     seen_group_ids = set()
-    planned_exposure_max = max(
-        (target.exposure for target in analysis.plan.targets),
-        default=capture_state.exposure_max,
-    )
+    planned_exposures = {target.exposure for target in analysis.plan.targets}
     for requested_group in requested_groups:
         if not isinstance(requested_group, dict):
             raise DarkAutomationError('The selected capture groups are invalid')
@@ -583,7 +586,7 @@ def normalize_execution_request(analysis, capabilities, capture_state, request_d
                 exposure,
                 capture_state,
                 capabilities,
-                planned_exposure_max,
+                planned_exposures,
             )
 
         binning = _validate_binning(
@@ -781,7 +784,7 @@ def estimate_execution_storage(groups, frame_count):
         width = max(1, int(group['width']))
         height = max(1, int(group['height']))
         bit_depth = int(group.get('bit_depth') or 16)
-        bytes_per_pixel = max(1, int(math.ceil(bit_depth / 8.0)))
+        bytes_per_pixel = max(1, int(math.ceil(bit_depth / 8.0))) * int(group.get('planes') or 1)
         # FITS headers and alignment are small relative to image data; 5% is
         # a deliberately simple, conservative allowance for the UI estimate.
         image_bytes = int(math.ceil(width * height * bytes_per_pixel * 1.05))
@@ -3257,7 +3260,7 @@ def _frame_matches_approved_target(frame, group):
     ):
         return False
     return any(
-        abs(float(getattr(frame, 'exposure')) - float(value)) <= 0.0001
+        abs(float(getattr(frame, 'exposure')) - stored_dark_exposure(value)) <= 0.0001
         for value in group.get('exposures', ())
     )
 
@@ -3282,6 +3285,8 @@ def _set_frame_eligibility(frame, active, reason, source, changed_utc=None):
 
 def _frames_equivalent(left, right, temperature_range):
     if _frame_structural_key(left) != _frame_structural_key(right):
+        return False
+    if not origins_compatible(frame_origin(left), frame_origin(right)):
         return False
     left_temperature = getattr(left, 'temp', None)
     right_temperature = getattr(right, 'temp', None)
@@ -3511,18 +3516,23 @@ def _validate_gain(gain, capabilities):
             raise DarkAutomationError('A selected gain does not match the camera gain step')
 
 
-def _validate_exposure(exposure, capture_state, capabilities, planned_maximum=None):
+def _validate_exposure(exposure, capture_state, capabilities, planned_exposures=()):
+    if exposure in planned_exposures:
+        return
     if exposure <= 0:
         raise DarkAutomationError('Dark exposure lengths must be greater than zero')
     if capabilities.exposure_min is not None and exposure < capabilities.exposure_min - 0.000001:
         raise DarkAutomationError('A selected exposure is below the camera minimum')
     maximum = float(math.ceil(capture_state.exposure_max))
-    if planned_maximum is not None:
-        maximum = max(maximum, float(planned_maximum))
+    if planned_exposures:
+        maximum = max(maximum, *planned_exposures)
     if capabilities.exposure_max is not None:
         maximum = min(maximum, float(capabilities.exposure_max))
     if exposure > maximum + 0.000001:
         raise DarkAutomationError('A selected exposure exceeds the configured camera maximum')
+    if exposure != stored_dark_exposure(exposure):
+        # The library stores whole seconds, which a run would only notice at its end.
+        raise DarkAutomationError('Dark exposure lengths must use whole seconds')
 
 
 def _validate_binning(value, capabilities):

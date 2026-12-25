@@ -2738,7 +2738,7 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                             <label class="tw:form-control tw:min-w-0">
                                 <span class="tw:label-text tw:text-xs tw:font-semibold tw:mb-1">Longest exposure to include</span>
                                 <div class="tw:join">
-                                    <input id="dark-exposure-max" class="tw:input tw:input-bordered tw:input-sm tw:join-item tw:w-full" type="number" min="1" max="{{ dark_execution_preview.exposure_max }}" step="1" value="{{ dark_execution_preview.exposure_max }}">
+                                    <input id="dark-exposure-max" class="tw:input tw:input-bordered tw:input-sm tw:join-item tw:w-full" type="number" min="1" max="{{ dark_execution_preview.exposure_max }}" step="any" value="{{ dark_execution_preview.exposure_max }}">
                                     <span class="tw:btn tw:btn-sm tw:join-item tw:pointer-events-none">seconds</span>
                                 </div>
                                 <span class="tw:label-text-alt tw:text-base-content/50 tw:mt-1 tw:leading-snug">Sets the top of the generated exposure list. Normally keep the Config → Camera maximum or camera limit.</span>
@@ -3626,6 +3626,7 @@ function showDarkProgressPage() {
 function scheduleDarkBuilderReturn(status) {
     if (darkReturnTimer
             || !status.capture_restored
+            || (status.cleanup_warnings || []).length
             || !['success', 'cancelled'].includes(status.status)) {
         return;
     }
@@ -3864,11 +3865,10 @@ function darkPlanValidationFailure(masterCount, includeGroups) {
     const exposureMaxControl = $('#dark-exposure-max')[0];
     const exposureMax = Number($('#dark-exposure-max').val());
     if (!exposureMaxControl || !exposureMaxControl.checkValidity()
-            || !Number.isFinite(exposureMax) || !Number.isInteger(exposureMax)
-            || exposureMax < 1) {
+            || !Number.isFinite(exposureMax) || exposureMax < 1) {
         return {
             field: $('#dark-exposure-max'),
-            message: 'Choose a whole-second maximum within the camera limit.',
+            message: 'Choose a maximum of at least 1 second within the camera limit.',
         };
     }
 
@@ -3924,6 +3924,7 @@ function darkPlanValidationFailure(masterCount, includeGroups) {
     const gainCapabilities = capabilities.gain || {};
     const exposureCapabilities = capabilities.exposure || {};
     const supportedGains = (gainCapabilities.values || []).map(Number).filter(Number.isFinite);
+    const plannedExposures = (currentDarkPlan.groups || []).flatMap((group) => group.exposures || []).map(Number);
     const seenTargets = new Set();
     let calculatedMasterCount = 0;
     let failure = null;
@@ -4007,12 +4008,20 @@ function darkPlanValidationFailure(masterCount, includeGroups) {
                 failure = {field: exposureField, message: 'A selected exposure is below the camera minimum.'};
                 return false;
             }
+            // Planned exposures can exceed the maximum: it is rounded up to
+            // whole seconds, and camera SQM has an exposure of its own.
+            if (plannedExposures.some((value) => darkNumbersEqual(exposure, value))) continue;
+            const plannedMaximum = Math.max(Math.ceil(exposureMax), ...plannedExposures);
             const effectiveMaximum = Math.min(
-                exposureMax,
+                plannedMaximum,
                 exposureCapabilities.max === null || exposureCapabilities.max === undefined
-                    ? exposureMax
+                    ? plannedMaximum
                     : Number(exposureCapabilities.max),
             );
+            if (!Number.isInteger(exposure)) {
+                failure = {field: exposureField, message: 'Exposures must use whole seconds.'};
+                return false;
+            }
             if (exposure > effectiveMaximum + 0.000001) {
                 failure = {
                     field: exposureField,
@@ -4094,9 +4103,9 @@ function updateDarkPlanValidation(masterCount, includeGroups) {
 
 function updateDarkCaptureModeControls() {
     const temperatureReading = ((currentDarkPlan || {}).analysis || {}).temperature_reading || null;
-    const cameraTemperatureAvailable = Boolean(
-        temperatureReading && temperatureReading.category !== 'unavailable'
-    );
+    const cameraTemperatureAvailable = temperatureReading
+        ? temperatureReading.category !== 'unavailable'
+        : Boolean((((currentDarkPlan || {}).analysis || {}).temperature_series_available));
     const captureMode = $('#dark-capture-mode');
     captureMode.find('option[value="temperature_series"]')
         .prop('disabled', !cameraTemperatureAvailable);
@@ -4535,7 +4544,16 @@ function renderDarkRecommendation(plan) {
     });
 }
 
-function renderDarkPlan(plan, preservedGroupState) {
+function darkPlanGroupsUnchanged(previousPlan, plan) {
+    const signature = (value) => JSON.stringify([
+        (value || {}).config_signature,
+        (value || {}).groups,
+        (((value || {}).analysis || {}).temperature_reading || {}).category === 'unavailable',
+    ]);
+    return signature(previousPlan) === signature(plan);
+}
+
+function renderDarkPlan(plan, preservedGroupState, keepGroups) {
     currentDarkPlan = plan;
     darkTemperaturePlanKey = darkTemperatureKeyFromPlan(plan);
     if (plan.exposure_max !== undefined) $('#dark-exposure-max').val(plan.exposure_max);
@@ -4558,6 +4576,10 @@ function renderDarkPlan(plan, preservedGroupState) {
     updateDarkCaptureModeControls();
     updateDarkOptionGuidance(plan);
     renderDarkRecommendation(plan);
+    if (keepGroups) {
+        syncDarkCaptureGroupStrategy();
+        return;
+    }
     const body = $('#dark-plan-groups');
     body.empty();
 
@@ -4859,11 +4881,8 @@ function updateDarkPlanSummary() {
             storageKnown = false;
             return;
         }
-        const selectedBitmax = Number(row.find('.dark-group-bitmax').val()) || 0;
-        const bytesPerPixel = Math.max(
-            1,
-            Math.ceil((selectedBitmax || Number(group.bit_depth) || 16) / 8),
-        );
+        const bytesPerPixel = Math.max(1, Math.ceil((Number(group.bit_depth) || 16) / 8))
+            * (Number(group.planes) || 1);
         const imageBytes = Math.ceil(width * height * bytesPerPixel * 1.05);
         libraryBytes += count * imageBytes * 2;
         largestTemporaryCell = Math.max(largestTemporaryCell, imageBytes * (frameCount + 2));
@@ -4938,11 +4957,14 @@ async function darkJsonRequest(url, options) {
             'X-CSRFToken': darkCsrfToken,
         },
     }, options || {}));
-    let data = {};
+    let data;
     try {
         data = await response.json();
     } catch (_error) {
-        data = {error: 'The server returned an unreadable response.'};
+        // Sign-in pages and rejected page tokens are sent as web pages.
+        throw new Error(response.redirected || [200, 400, 401, 403].includes(response.status)
+            ? 'This page has expired. Reload it and sign in again if necessary.'
+            : 'The server did not answer correctly (' + response.status + '). Try again in a moment.');
     }
     if (!response.ok) throw new Error(data.error || 'The request could not be completed.');
     return data;
@@ -4982,7 +5004,7 @@ function scheduleDarkTemperatureRefresh(key, immediate) {
         if (document.hidden || activeDarkTaskId || !darkTemperaturePendingKey) return;
         darkTemperaturePendingKey = null;
         darkTemperatureLastRefresh = Date.now();
-        refreshDarkPlan({preserve_group_edits: true});
+        refreshDarkPlan({preserve_group_edits: true, automatic: true});
     }, delay);
 }
 
@@ -5044,12 +5066,6 @@ async function refreshDarkPlan(options) {
     setDarkPlanRefreshing(true);
     updateDarkOptionGuidance(currentDarkPlan);
     $('#dark-refresh-plan').prop('disabled', true).addClass('tw:loading');
-    const preservedGroupState = refreshOptions.preserve_group_edits && darkCaptureGroupsEdited
-        ? {
-            base_strategy: darkCaptureGroupBaseStrategy,
-            groups: readDarkCaptureGroupState(),
-        }
-        : null;
     try {
         const plan = await darkJsonRequest(darkPlanUrl, {
             method: 'POST',
@@ -5072,9 +5088,17 @@ async function refreshDarkPlan(options) {
                 temperature_target: darkOptionalNumber('#dark-temperature-target'),
             }),
         });
-        if (requestRevision !== darkPlanRequestRevision) return;
-        $('#dark-camera-covered').prop('checked', false);
-        renderDarkPlan(plan, preservedGroupState);
+        // Newer input is waiting to request its own plan.
+        if (requestRevision !== darkPlanRequestRevision || darkPlanRefreshTimer) return;
+        const preservedGroupState = refreshOptions.preserve_group_edits && darkCaptureGroupsEdited
+            ? {
+                base_strategy: darkCaptureGroupBaseStrategy,
+                groups: readDarkCaptureGroupState(),
+            }
+            : null;
+        const unchanged = Boolean(refreshOptions.automatic) && darkPlanGroupsUnchanged(currentDarkPlan, plan);
+        if (!unchanged) $('#dark-camera-covered').prop('checked', false);
+        renderDarkPlan(plan, preservedGroupState, unchanged);
     } catch (error) {
         if (requestRevision !== darkPlanRequestRevision) return;
         showDarkActionError(error.message);
@@ -5781,6 +5805,7 @@ function renderDarkProgress(status) {
         ? '—'
         : status.current_frame + ' / ' + status.current_frame_count);
     $('#dark-progress-temperature').text(status.current_temperature === null || status.current_temperature === undefined
+            || Number(status.current_temperature) < -100
         ? 'Not reported'
         : Number(status.current_temperature).toFixed(1) + '°C'
             + (status.temperature_source_label ? ' · ' + status.temperature_source_label : ''));

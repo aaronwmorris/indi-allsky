@@ -3,6 +3,7 @@ import json
 import math
 from dataclasses import asdict
 from dataclasses import dataclass
+from dataclasses import replace
 from typing import Optional
 from typing import Sequence
 from typing import Tuple
@@ -264,7 +265,14 @@ class CameraCapabilities:
             gain = self.gain_min + (step_count * self.gain_step)
             gain = self.clamp_gain(gain)
 
-        return float(round(gain, 3))
+        # Rounding must not leave the camera range, for example at 22.2608.
+        snapped_gain = float(round(gain, 3))
+        if not self.gain_values:
+            if self.gain_max is not None and snapped_gain > self.gain_max:
+                snapped_gain = math.floor((self.gain_max * 1000) + 0.000001) / 1000
+            if self.gain_min is not None and snapped_gain < self.gain_min:
+                snapped_gain = math.ceil((self.gain_min * 1000) - 0.000001) / 1000
+        return snapped_gain
 
     def clamp_binning(self, binning):
         binning = int(binning)
@@ -291,6 +299,7 @@ class EffectiveGainProfile:
     temperature: Optional[float]
     calibration_mode: str = CALIBRATION_MODE_ALL_EXPOSURES
     calibration_exposures: Tuple[float, ...] = ()
+    planes: int = 1
 
     def to_dict(self):
         data = asdict(self)
@@ -308,6 +317,8 @@ class EffectiveCaptureState:
     profiles: Tuple[EffectiveGainProfile, ...]
     warnings: Tuple[str, ...]
     config_signature: str
+    # Data range inside the files if it is configured, for example 12 bits.
+    data_bit_depth: int = 0
 
     def to_dict(self):
         return {
@@ -365,6 +376,9 @@ def build_effective_capture_state(
 
     bit_depth_night = _effective_bit_depth(config, capabilities, daytime=False)
     bit_depth_day = _effective_bit_depth(config, capabilities, daytime=True)
+    data_bit_depth = 0
+    if _libcamera_image_type(config, daytime=False) is None:
+        data_bit_depth = _optional_int(config.get('CCD_BIT_DEPTH')) or 0
     temperature_night = _configured_temperature(config, daytime=False)
     temperature_day = _configured_temperature(config, daytime=True)
     camera_interface = str(config.get('CAMERA_INTERFACE', ''))
@@ -443,6 +457,22 @@ def build_effective_capture_state(
             auto_profiles += (('day', 'Day auto-gain', bin_day, bit_depth_day, temperature_day),)
 
         for profile_name, profile_label, binning, bit_depth, temperature in auto_profiles:
+            profile_gain_max = auto_gain_max
+            profile_gain_values = gain_values
+            if (
+                    profile_name == 'moon'
+                    and capabilities.gain_supported
+                    and exposure_class is not exposure_module.exposure_legacy_autogain
+                    and (binning != bin_night or gain_moon > auto_gain_max)
+            ):
+                # Moon mode has its own gain limit, except with legacy auto-gain.
+                # Night masters with the same binning already cover lower limits.
+                profile_gain_max = max(auto_gain_min, gain_moon)
+                if gain_kind == GAIN_KIND_DISCRETE:
+                    profile_gain_values = tuple(
+                        value for value in capabilities.gain_values
+                        if value >= auto_gain_min and value <= profile_gain_max
+                    ) or (auto_gain_min, profile_gain_max)
             profiles.append(
                 EffectiveGainProfile(
                     name=profile_name,
@@ -450,8 +480,8 @@ def build_effective_capture_state(
                     binning=binning,
                     gain_kind=gain_kind,
                     gain_min=auto_gain_min,
-                    gain_max=auto_gain_max,
-                    gain_values=gain_values,
+                    gain_max=profile_gain_max,
+                    gain_values=profile_gain_values,
                     exposure_mode=exposure_mode,
                     bit_depth=bit_depth,
                     temperature=temperature,
@@ -480,8 +510,17 @@ def build_effective_capture_state(
             calibration_exposures=sqm_exposure,
         ))
 
+    profiles = [
+        replace(
+            profile,
+            planes=_image_planes(config, daytime=profile.name in ('day', 'sqm_day')),
+        )
+        for profile in profiles
+    ]
+
     signature_data = {
         'exposure_mode': exposure_mode,
+        'data_bit_depth': data_bit_depth,
         'exposure_max': exposure_max,
         'exposure_step': float(exposure_step),
         'profiles': [profile.to_dict() for profile in profiles],
@@ -499,6 +538,7 @@ def build_effective_capture_state(
         profiles=tuple(profiles),
         warnings=tuple(warnings),
         config_signature=config_signature,
+        data_bit_depth=data_bit_depth,
     )
 
 
@@ -728,18 +768,35 @@ def _effective_binning(capabilities, value, label, warnings):
     return effective_binning
 
 
-def _effective_bit_depth(config, capabilities, daytime):
+def _libcamera_image_type(config, daytime):
+    """Return the image type of libcamera style interfaces, otherwise None."""
     camera_interface = str(config.get('CAMERA_INTERFACE', ''))
-    if camera_interface.startswith('libcamera_') or camera_interface.startswith('mqtt_'):
-        libcamera_config = config.get('LIBCAMERA', {}) or {}
-        image_type_key = 'IMAGE_FILE_TYPE_DAY' if daytime else 'IMAGE_FILE_TYPE'
-        return 16 if libcamera_config.get(image_type_key, 'jpg') == 'dng' else 8
+    if not camera_interface.startswith(('libcamera_', 'mqtt_')):
+        return None
+    libcamera_config = config.get('LIBCAMERA', {}) or {}
+    image_type_key = 'IMAGE_FILE_TYPE_DAY' if daytime else 'IMAGE_FILE_TYPE'
+    return libcamera_config.get(image_type_key, 'jpg')
 
-    configured_bit_depth = _optional_int(config.get('CCD_BIT_DEPTH'))
-    if configured_bit_depth:
-        return configured_bit_depth
 
-    return capabilities.bit_depth
+def _effective_bit_depth(config, capabilities, daytime):
+    """Return the bit depth of the image files, which masters are matched by."""
+    image_type = _libcamera_image_type(config, daytime)
+    if image_type is not None:
+        return 16 if image_type == 'dng' else 8
+
+    bit_depth = _optional_int(config.get('CCD_BIT_DEPTH')) or capabilities.bit_depth
+    if bit_depth is not None and 8 < bit_depth < 16:
+        # Cameras with 10, 12 or 14 bit data deliver 16 bit files.
+        return 16
+    return bit_depth
+
+
+def _image_planes(config, daytime):
+    """Compressed images keep their three color planes, raw images have one."""
+    image_type = _libcamera_image_type(config, daytime)
+    if image_type is not None:
+        return 1 if image_type == 'dng' else 3
+    return 3 if config.get('CAMERA_INTERFACE') == 'pycurl_camera' else 1
 
 
 def _configured_temperature(config, daytime):
@@ -754,11 +811,12 @@ def _configured_temperature(config, daytime):
 
 
 def _floor_precision(value, factor):
-    return math.floor(float(value) * factor) / factor
+    # 2.01 * 1000 is 2009.9999999999998
+    return math.floor((float(value) * factor) + 0.000001) / factor
 
 
 def _ceil_precision(value, factor):
-    return math.ceil(float(value) * factor) / factor
+    return math.ceil((float(value) * factor) - 0.000001) / factor
 
 
 def _optional_float(value):

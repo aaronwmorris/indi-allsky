@@ -67,7 +67,7 @@ Open **Info → Dark Library → Library Builder** with your local camera select
 
 #### 1. Temperature
 
-Choose the temperature sensor and the allowed difference for matching existing masters.
+Choose the allowed difference for matching existing masters. The temperature comes from the camera sensor. If the camera has none, the script set in the configuration is used.
 
 - Readings update after camera exposures.
 - Cooler targets come from **Config → Camera**.
@@ -234,7 +234,7 @@ The tool generates darks in 5-second increments at the configured gains for nigh
 | `average` | Capture and stack darks using average values |
 | `tempaverage` | Capture a set at each 5°C temperature drop, using average stacking |
 | `tempsigmaclip` | Capture a set at each 5°C temperature drop, using sigma clipping |
-| `flush` | Delete all existing dark frames |
+| `flush` | Delete the dark frames and bad pixel maps of one camera (see `--flush_id`) |
 
 ### Overrides
 
@@ -244,9 +244,10 @@ The tool generates darks in 5-second increments at the configured gains for nigh
 | `--Time_delta` | Step between exposure lengths | 5 seconds |
 | `--temp_delta` | Temperature drop between sets | 5°C |
 | `--no-daytime` | Disable daytime dark capture | — |
-| `--reverse` | Take images in reverse order | — |
-| `--bitmax` | Maximum camera bit depth | 16 |
+| `--no-reverse` | Start with the shortest exposure instead of the longest | — |
+| `--bitmax` | Bits the camera really delivers, if fewer than the image file uses (for example 12-bit data in a 16-bit file). Used to find bad pixels. | 0 (use the image depth) |
 | `--gains` | Use a list of gains instead of those in the configuration | — |
+| `--flush_id` | ID of the camera whose files `flush` deletes | 1 |
 
 ### Temperature calibrated darks
 
@@ -271,7 +272,7 @@ If cooling was too fast, use the [cooling guidance](#temperature-and-cooling) ab
 
 ### Removing dark frames
 
-The `flush` command deletes all existing dark frames:
+The `flush` command deletes all dark frames and bad pixel maps of one camera. It uses camera ID 1 unless you add `--flush_id`. To remove files of several cameras, use **Library Maintenance** in the web interface.
 
 **Debian Package Installations:**
 ```bash

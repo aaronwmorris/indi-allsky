@@ -51,6 +51,7 @@ from .temperature import resolve_temperature
 from .temperature import usable_temperature
 from .temperature import wait_for_cooling
 from .dark_library import DEFAULT_TEMPERATURE_RANGE
+from .dark_library import capability_origin
 
 from .flask import create_app
 from .flask import db
@@ -2266,6 +2267,7 @@ class IndiAllSkyDarks(object):
             'hot_pixels' : int(bpm_hot_pixel_count),
             'count'      : self.count,
             'method'     : str(s),
+            'frame_origin' : self._frame_origin(),
         }
 
 
@@ -2288,6 +2290,7 @@ class IndiAllSkyDarks(object):
             'hot_pixels' : int(dark_hot_pixel_count),
             #'method'     : stacking_class.__name__,
             'method'     : str(s),
+            'frame_origin' : self._frame_origin(),
         }
 
         automation_data = self._automation_frame_data(
@@ -2395,6 +2398,12 @@ class IndiAllSkyDarks(object):
             tmp_fit_dir.cleanup()
 
         return activation
+
+
+    def _frame_origin(self):
+        """Record which part of the sensor the masters belong to."""
+        origin = capability_origin(CameraCapabilities.from_ccd_info(self.ccd_info or {}))
+        return None if origin is None else {'x': origin[0], 'y': origin[1]}
 
 
     def _automation_frame_data(

@@ -58,6 +58,7 @@ def acquisition(tmp_path, monkeypatch):
     capture._wait_for_image = lambda exposure: Image([
         SimpleNamespace(data=numpy.ones((2, 2)), header={'BITPIX': 16}),
     ])
+    capture._frame_origin = lambda: None
     capture._automation_frame_data = lambda *args: {'automation': True} if capture.automation_manifest.get('automation') else {}
     capture._miscDb = SimpleNamespace(
         addBadPixelMap=lambda *args, **kwargs: SimpleNamespace(),

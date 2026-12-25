@@ -45,6 +45,7 @@ from ..dark_library import analyze_dark_plan
 from ..dark_library import build_dark_plan
 from ..dark_library import camera_temperature_preferences
 from ..dark_library import frame_matches_plan_profile
+from ..dark_library import frame_origin
 from ..dark_library import update_camera_temperature_preferences
 from ..dark_library import validate_temperature_range
 from ..capture_state import CameraCapabilities
@@ -997,14 +998,15 @@ def _dark_inventory_for_camera(camera_id):
                 width=frame.width,
                 height=frame.height,
                 create_date=frame.createDate,
+                origin=frame_origin(frame),
             ))
     return inventory
 
 
-def _dark_temperature_reading(camera_id, config, source='auto'):
+def _dark_temperature_reading(camera_id, config, source='auto', max_age=timedelta(minutes=15)):
     latest_image = IndiAllSkyDbImageTable.query\
         .filter(IndiAllSkyDbImageTable.camera_id == int(camera_id))\
-        .filter(IndiAllSkyDbImageTable.createDate > (datetime.now() - timedelta(minutes=15)))\
+        .filter(IndiAllSkyDbImageTable.createDate > (datetime.now() - max_age))\
         .order_by(IndiAllSkyDbImageTable.createDate.desc())\
         .first()
     if latest_image is None:
@@ -1028,10 +1030,25 @@ def _dark_current_temperature(camera_id, config, source='auto'):
     return reading.value if reading is not None else None
 
 
-def _dark_validate_temperature_series(options, reading):
+def _dark_temperature_series_available(camera_id, config, reading, source='auto'):
+    """Report whether the camera has a temperature sensor.
+
+    A series measures the temperature itself. After a pause an older image is
+    enough to know that the camera reports one.
+    """
+    if reading is None:
+        reading = _dark_temperature_reading(
+            camera_id, config, source=source, max_age=timedelta(days=30),
+        )
+    return reading is not None and reading.source.category != 'unavailable'
+
+
+def _dark_validate_temperature_series(options, reading, camera_id, config):
     if options['capture_mode'] != dark_automation.CAPTURE_MODE_TEMPERATURE_SERIES:
         return
-    if reading is None or reading.source.category == 'unavailable':
+    if not _dark_temperature_series_available(
+            camera_id, config, reading, source=options['temperature_source'],
+    ):
         raise dark_automation.DarkAutomationError(
             'Temperature-series capture needs a camera temperature reading. '
             'Wait for the next exposure and try again.'
@@ -1071,8 +1088,6 @@ def _dark_capture_options(
         raise dark_automation.DarkAutomationError('Enter valid exposure maximum and step values')
     if not math.isfinite(exposure_max) or exposure_max < 1.0:
         raise dark_automation.DarkAutomationError('The exposure maximum must be at least 1 second')
-    if abs(exposure_max - round(exposure_max)) > 0.000001:
-        raise dark_automation.DarkAutomationError('The exposure maximum must use whole seconds')
     if exposure_max > configured_maximum + 0.000001:
         raise dark_automation.DarkAutomationError(
             'The dark exposure maximum cannot exceed the current configured camera maximum'
@@ -1629,6 +1644,7 @@ class DarkFramesView(TemplateView):
                 width=d.width,
                 height=d.height,
                 create_date=d.createDate,
+                origin=frame_origin(d),
             )
             dark_inventory.append(inventory_frame)
             inventory_index[('dark', int(d.id))] = inventory_frame
@@ -1695,6 +1711,7 @@ class DarkFramesView(TemplateView):
                 width=b.width,
                 height=b.height,
                 create_date=b.createDate,
+                origin=frame_origin(b),
             )
             dark_inventory.append(inventory_frame)
             inventory_index[('bpm', int(b.id))] = inventory_frame
@@ -1765,6 +1782,9 @@ class DarkFramesView(TemplateView):
             )
             dark_analysis['temperature_reading'] = (
                 temperature_reading.to_dict() if temperature_reading is not None else None
+            )
+            dark_analysis['temperature_series_available'] = _dark_temperature_series_available(
+                self.camera.id, self.indi_allsky_config, temperature_reading,
             )
             initial_strategy = (
                 dark_coverage.suggested_action
@@ -1929,7 +1949,9 @@ class AjaxDarkAutomationPlanView(BaseView):
                 self.indi_allsky_config,
                 source=options['temperature_source'],
             )
-            _dark_validate_temperature_series(options, temperature_reading)
+            _dark_validate_temperature_series(
+                options, temperature_reading, self.camera.id, self.indi_allsky_config,
+            )
             analysis_temperature = (
                 (
                     temperature_reading.value
@@ -1979,6 +2001,9 @@ class AjaxDarkAutomationPlanView(BaseView):
         preview['analysis']['temperature_reading'] = (
             temperature_reading.to_dict() if temperature_reading is not None else None
         )
+        preview['analysis']['temperature_series_available'] = _dark_temperature_series_available(
+            self.camera.id, self.indi_allsky_config, temperature_reading,
+        )
         preview['temperature_sources'] = temperature_source_choices(
             self.indi_allsky_config,
         )
@@ -2021,7 +2046,9 @@ class AjaxDarkAutomationStartView(BaseView):
                 self.indi_allsky_config,
                 source=options['temperature_source'],
             )
-            _dark_validate_temperature_series(options, temperature_reading)
+            _dark_validate_temperature_series(
+                options, temperature_reading, self.camera.id, self.indi_allsky_config,
+            )
             analysis_temperature = (
                 (
                     temperature_reading.value

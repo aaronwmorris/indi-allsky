@@ -46,7 +46,8 @@ def main(argv=None):
     locale.setlocale(locale.LC_ALL, '')
     try:
         multiprocessing.set_start_method('fork', force=True)
-    except RuntimeError:
+    except (RuntimeError, ValueError):
+        # already set, or not available on this platform
         pass
 
     parser = argparse.ArgumentParser()
