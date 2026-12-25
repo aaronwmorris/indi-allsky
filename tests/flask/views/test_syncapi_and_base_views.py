@@ -1206,8 +1206,10 @@ class TestBaseViewsCoverage:
         def throwing_bus():
             raise dbus.exceptions.DBusException('bus err')
 
-        # getSystemdUnitStatus: DBusException on bus
-        s1, s2 = bv.getSystemdUnitStatus('test.service', bus_type=throwing_bus)
+        # getSystemdUnitStatus: DBusException on bus (and fallback buses unavailable)
+        with patch('dbus.SessionBus', side_effect=dbus.exceptions.DBusException('no session bus')):
+            with patch('dbus.SystemBus', side_effect=dbus.exceptions.DBusException('no system bus')):
+                s1, s2 = bv.getSystemdUnitStatus('test.service', bus_type=throwing_bus)
         assert s1 == 'D-Bus Unavailable'
 
         # DBusException on LoadUnit

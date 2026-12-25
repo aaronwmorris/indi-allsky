@@ -174,6 +174,10 @@ def reset_rate_limiter():
 @pytest.fixture(autouse=True)
 def clean_database_tables(flask_app):
     """Ensure a clean, isolated database state across tests."""
+    if 'sqlalchemy' not in flask_app.extensions:
+        yield
+        return
+
     with flask_app.app_context():
         yield
         _db.session.rollback()

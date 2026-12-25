@@ -46,9 +46,17 @@ def test_system_info_view_additional_branches(flask_app, system_db):
     with flask_app.test_request_context():
         view = SystemInfoView(template_name='system_info.html')
         login_user(mock_user)
+        import importlib.metadata
+        real_version = importlib.metadata.version
+
+        def mock_version(name):
+            if name == 'skyfield':
+                raise importlib.metadata.PackageNotFoundError(name)
+            return real_version(name)
+
         with patch('sys.maxsize', 1000000):
             with patch.object(view, 'getSystemdTimeDate', return_value={'Timezone': 'UTC'}):
-                with patch.dict('sys.modules', {'skyfield': None}):
+                with patch('importlib.metadata.version', side_effect=mock_version):
                     context = view.get_context()
                     assert context['cpu_bits'] == 32
                     assert context['skyfield_version'] == 'Not installed'
