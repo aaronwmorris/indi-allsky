@@ -54,3 +54,4 @@ pytest-mock
 pytest-sugar
 pytest-asyncio
 pytest-xdist
+Markdown >= 3.5
