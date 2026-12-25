@@ -26,6 +26,11 @@ METADATA_SOURCES = ('kpindex', 'ovation_max', 'aurora_mag_bt', 'aurora_mag_gsm_b
 
 
 def validate_custom_charts(definitions):
+    """Validate and normalize user-defined chart sources before they are used.
+
+    Keeping identifiers, source names and limits constrained here means both the
+    browser views and capture process work from the same safe chart definitions.
+    """
     if not isinstance(definitions, list) or len(definitions) > MAX_CUSTOM_CHARTS:
         raise ValueError('Configure no more than {0} custom charts'.format(MAX_CUSTOM_CHARTS))
     result = []
@@ -117,6 +122,11 @@ def _legacy_chart_definition(index, definition):
 
 
 def migrate_chart_configuration(config):
+    """Convert legacy per-slot chart settings into the current definition list.
+
+    Old keys are removed from the returned settings only after their values have
+    been carried forward, allowing existing installations to retain their choices.
+    """
     settings = dict(config.get('CHARTS', {}))
     if settings.get('CUSTOM') is None:
         settings['CUSTOM'] = validate_custom_charts([
@@ -151,6 +161,11 @@ def chart_definitions(config, camera_data=None, is_local=False):
 
 
 def chart_value(value):
+    """Return finite numeric chart data, treating invalid values as gaps.
+
+    A missing point should break the plotted line rather than introduce misleading
+    zeroes or non-finite values into the chart renderer.
+    """
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         return None
     return value
@@ -290,6 +305,11 @@ def chart_editor_context(config, camera_data, source_choices):
 
 
 def build_chart_data(readings, definitions, temperature_display='c', selected_ids=None, include_timestamp=False):
+    """Build renderer-ready series from database readings and selected definitions.
+
+    Source identifiers stay attached to their series so the same definitions can
+    drive both the history page and image overlays without separate data mappings.
+    """
     definitions = [
         definition for definition in definitions
         if selected_ids is None or definition['id'] in selected_ids
@@ -324,6 +344,11 @@ def build_chart_data(readings, definitions, temperature_display='c', selected_id
 
 
 def capture_chart_metadata(config, i_ref, camera_sqm_raw_mag, sensors_temp, sensors_user):
+    """Expose the current capture's values using the same keys as history data.
+
+    The final point on a saved-image chart must use the same source names and display
+    units as earlier database points to avoid a discontinuity at the live edge.
+    """
     metadata = {source: getattr(i_ref, source) for source in METADATA_SOURCES if source != 'camera_sqm_raw_mag'}
     metadata.update(uptime=i_ref.uptime, camera_sqm_raw_mag=camera_sqm_raw_mag)
     for index, temperature in enumerate(sensors_temp):
@@ -338,6 +363,12 @@ def capture_chart_metadata(config, i_ref, camera_sqm_raw_mag, sensors_temp, sens
 
 def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_temp, sensors_user,
                           image_model, label_bounds=()):
+    """Overlay configured history charts on the current capture when enabled.
+
+    Focus mode and an empty chart selection skip the database/rendering work. If a
+    chart fails, the capture image is retained so an optional overlay cannot stop
+    normal image processing.
+    """
     if not config.get('CHARTS', {}).get('SAVED_IMAGE_IDS') or config.get('FOCUS_MODE', False):
         return image_processor.image
     from datetime import timedelta
@@ -457,6 +488,11 @@ def _format_saved_chart_y_axis(axes, chart_id, bounds):
 
 
 def render_saved_charts(image, config, readings, camera_data=None, label_bounds=()):
+    """Render selected chart series into an image without changing its source data.
+
+    Chart layout is bounded by the available image area and supplied label regions
+    so overlays remain readable without covering important image annotations.
+    """
     if not config.get('CHARTS', {}).get('SAVED_IMAGE_IDS'):
         return image
 
