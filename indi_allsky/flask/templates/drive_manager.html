@@ -52,8 +52,8 @@ var camera_id = {{ camera_id }};
                     <form id="form_drives" onSubmit="return false;" autocomplete="off">
                         
                         <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-4">
-                            <div class="tw:form-control tw:flex-1 tw:min-w-[200px]">
-                                <label class="tw:label tw:pb-1">
+                            <div class="tw:fieldset tw:flex-1 tw:min-w-[200px]">
+                                <label for="{{ form_drives.DRIVES_SELECT.id }}" class="tw:label tw:pb-1">
                                     <span class="tw:label-text tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-widest tw:text-base-content/60">{{ form_drives.DRIVES_SELECT.label.text }}</span>
                                 </label>
                                 {{ form_drives.DRIVES_SELECT(class='tw:select tw:select-bordered tw:select-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
@@ -94,8 +94,8 @@ var camera_id = {{ camera_id }};
             <div class="tw:card tw:bg-base-200 tw:border tw:border-base-300 tw:rounded-[var(--radius-box)] tw:shadow-sm">
                 <div class="tw:card-body tw:p-6">
                     <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-4">
-                        <div class="tw:form-control tw:flex-1 tw:min-w-[200px]">
-                            <label class="tw:label tw:pb-1">
+                        <div class="tw:fieldset tw:flex-1 tw:min-w-[200px]">
+                            <label for="{{ form_drives.DEVICES_SELECT.id }}" class="tw:label tw:pb-1">
                                 <span class="tw:label-text tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-widest tw:text-base-content/60">{{ form_drives.DEVICES_SELECT.label.text }}</span>
                             </label>
                             {{ form_drives.DEVICES_SELECT(class='tw:select tw:select-bordered tw:select-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
@@ -241,7 +241,7 @@ $('#poweroff-button').on('click', function() {
             $("#poweroff-button").attr("class", "tw:btn tw:btn-sm tw:btn-error tw:btn-outline tw:h-11 tw:rounded-[var(--radius-box)] tw:px-6");
             $("#poweroff-button").html('<i class="tw:icon-[lucide--power] tw:w-4 tw:h-4 tw:block"></i> Power Off');
 
-            $('#success-message').html(rdata['success-message']).show();
+            $('#success-message').text(rdata['success-message']).show();
             setTimeout(function() { $('#success-message').fadeOut(); }, 15000);
 
         },
@@ -250,7 +250,7 @@ $('#poweroff-button').on('click', function() {
             $("#poweroff-button").html('<i class="tw:icon-[lucide--power] tw:w-4 tw:h-4 tw:block"></i> Power Off');
 
             var errors = JSON.parse(rdata.responseText);
-            $('#failure-message').html(errors['failure-message']).show();
+            $('#failure-message').text(errors['failure-message']).show();
         },
     });
 });
@@ -293,7 +293,7 @@ $('#unmount-button').on('click', function() {
             $("#unmount-button").attr("class", "tw:btn tw:btn-sm tw:btn-warning tw:h-11 tw:rounded-[var(--radius-box)] tw:px-6");
             $("#unmount-button").html('<i class="tw:icon-[lucide--folder-closed] tw:w-4 tw:h-4 tw:block"></i> Unmount');
 
-            $('#success-message').html(rdata['success-message']).show();
+            $('#success-message').text(rdata['success-message']).show();
             setTimeout(function() { $('#success-message').fadeOut(); }, 15000);
 
         },
@@ -302,7 +302,7 @@ $('#unmount-button').on('click', function() {
             $("#unmount-button").html('<i class="tw:icon-[lucide--folder-closed] tw:w-4 tw:h-4 tw:block"></i> Unmount');
 
             var errors = JSON.parse(rdata.responseText);
-            $('#failure-message').html(errors['failure-message']).show();
+            $('#failure-message').text(errors['failure-message']).show();
         },
     });
 });
@@ -345,7 +345,7 @@ $('#mount-button').on('click', function() {
             $("#mount-button").attr("class", "tw:btn tw:btn-sm tw:btn-success tw:h-11 tw:rounded-[var(--radius-box)] tw:px-6");
             $("#mount-button").html('<i class="tw:icon-[lucide--folder-symlink] tw:w-4 tw:h-4 tw:block"></i> Mount');
 
-            $('#success-message').html(rdata['success-message']).show();
+            $('#success-message').text(rdata['success-message']).show();
             setTimeout(function() { $('#success-message').fadeOut(); }, 15000);
 
         },
@@ -354,7 +354,7 @@ $('#mount-button').on('click', function() {
             $("#mount-button").html('<i class="tw:icon-[lucide--folder-symlink] tw:w-4 tw:h-4 tw:block"></i> Mount');
 
             var errors = JSON.parse(rdata.responseText);
-            $('#failure-message').html(errors['failure-message']).show();
+            $('#failure-message').text(errors['failure-message']).show();
         },
     });
 });
