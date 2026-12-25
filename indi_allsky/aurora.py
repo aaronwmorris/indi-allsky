@@ -358,11 +358,14 @@ class IndiAllskyAuroraUpdate(object):
         The feed can contain measurements from multiple spacecraft, so only
         records matching solar_wind_mag_source are used. Entries with null
         timestamps or magnetic-field values are ignored, and the remaining
-        readings are restricted to the last 20 minutes. Averaging this window
-        smooths individual measurements while keeping the result responsive
-        to current solar-wind conditions.
+        readings are restricted to the last 20 minutes. Non-null timestamps
+        and field values are converted directly, so malformed values can raise
+        conversion errors. If no valid readings remain in the time window,
+        calculating the mean raises ValueError.
 
-        The returned pair is (mean_Bt, mean_gsm_Bz).
+        Averaging this window smooths individual measurements while keeping
+        the result responsive to current solar-wind conditions. The returned
+        pair is (mean_Bt, mean_gsm_Bz).
         """
         # Only entries from the correct source
         solar_wing_mag_source_filtered = filter(lambda x: x['source'] == self.solar_wind_mag_source, json_data)
