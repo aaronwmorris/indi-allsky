@@ -12,7 +12,7 @@ class IndiAllskyStacker(object):
     def __init__(self, config, mask=None):
         self.config = config
 
-        self._sqm_mask_dict = mask  # sqm mask is not used
+        self._sqm_mask_dict = mask  # SQM mask data is not applied during registration
 
         self._stack_mask_dict = dict()
         for binning in self._sqm_mask_dict.keys():
