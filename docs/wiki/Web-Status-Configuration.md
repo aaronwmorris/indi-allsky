@@ -81,7 +81,7 @@ Aurora: {ovation_max:d}% {aurora_data_status:s}
 | camera_friendly_name | str    |            | Camera friendly name (configured in DB) |
 
 ## Image Variables
-These values are populated from image data.  Will only be populated if the capture process is running within the last 15 minute.
+These values are populated from image data. These values are populated only if the capture process has been running within the last 15 minutes.
 
 | Name           | Type         | Add Date   | Info |
 | -------------- | ------------ | ---------- | ---- |
