@@ -805,7 +805,7 @@ class IndiAllSkyDarks(object):
         # do *NOT* start workers inside of a flask context
         # doing so will cause TLS/SSL problems connecting to databases
 
-        # sensor worker only need to stop the fan and dew heater
+        # sensor worker only needs to stop the fan and dew heater
         self._startSensorWorker()
 
 
@@ -832,7 +832,7 @@ class IndiAllSkyDarks(object):
         # do *NOT* start workers inside of a flask context
         # doing so will cause TLS/SSL problems connecting to databases
 
-        # sensor worker only need to stop the fan and dew heater
+        # sensor worker only needs to stop the fan and dew heater
         self._startSensorWorker()
 
 
@@ -887,7 +887,7 @@ class IndiAllSkyDarks(object):
         # do *NOT* start workers inside of a flask context
         # doing so will cause TLS/SSL problems connecting to databases
 
-        # sensor worker only need to stop the fan and dew heater
+        # sensor worker only needs to stop the fan and dew heater
         self._startSensorWorker()
 
 
@@ -914,7 +914,7 @@ class IndiAllSkyDarks(object):
         # do *NOT* start workers inside of a flask context
         # doing so will cause TLS/SSL problems connecting to databases
 
-        # sensor worker only need to stop the fan and dew heater
+        # sensor worker only needs to stop the fan and dew heater
         self._startSensorWorker()
 
 
@@ -1666,7 +1666,7 @@ class IndiAllSkyDarks(object):
 
 
         # turn off dew heater
-        # an inverted dew heater will be ACTIVE by default, initilize dew heater and then turn it off
+        # an inverted dew heater will be ACTIVE by default, initialize dew heater and then turn it off
         if self.config['DEW_HEATER']['CLASSNAME']:
             logger.warning('Disabling DEW HEATER')
 

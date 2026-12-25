@@ -4650,7 +4650,7 @@ class AjaxSetTimeView(BaseView):
 
         app.logger.warning('Disabling NTP time sync')
         manager.SetNTP(False, False)  # disable time sync
-        time.sleep(5.0)  # give enough time for time sync to diable
+        time.sleep(5.0)  # give enough time for time sync to disable
 
         r2 = manager.SetTime(epoch_msec, False, False)
 
@@ -5193,7 +5193,7 @@ class Fits2JpegView(BaseView):
         image_processor.convert_16bit_to_8bit()
 
 
-        # verticle flip
+        # vertical flip
         if p_config.get('IMAGE_FLIP_V'):
             image_processor.flip_v()
 
@@ -9825,7 +9825,7 @@ class JsonImageProcessingView(JsonView):
             image_processor.rotate_angle()
 
 
-            # verticle flip
+            # vertical flip
             image_processor.flip_v()
 
             # horizontal flip
@@ -9936,7 +9936,7 @@ class JsonImageProcessingView(JsonView):
                 image_processor.rotate_angle()
 
 
-            # verticle flip
+            # vertical flip
             if p_config.get('IMAGE_FLIP_V'):
                 image_processor.flip_v()
 
