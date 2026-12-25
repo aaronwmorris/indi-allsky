@@ -2369,7 +2369,7 @@ class CaptureWorker(Process):
 
         logger.warning('Disabling NTP time sync')
         manager.SetNTP(False, False)  # disable time sync
-        time.sleep(5.0)  # give enough time for time sync to diable
+        time.sleep(5.0)  # give enough time for time sync to disable
 
         r2 = manager.SetTime(epoch_msec, False, False)
 
