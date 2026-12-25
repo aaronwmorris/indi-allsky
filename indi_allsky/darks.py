@@ -2919,10 +2919,10 @@ class IndiAllSkyDarksSigmaClip(IndiAllSkyDarksProcessor):
             master_temperature,
         )
 
-        validate_dark_master_data(combined_dark[0].data)
+        validate_dark_master_data(combined_dark.data)
 
 
-        dark_adu_avg = numpy.mean(combined_dark[0].data)
+        dark_adu_avg = numpy.mean(combined_dark.data)
         logger.info('Master Dark average adu: %0.2f', dark_adu_avg)
 
 
