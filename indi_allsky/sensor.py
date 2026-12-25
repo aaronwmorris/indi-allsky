@@ -724,6 +724,9 @@ class SensorWorker(Process):
 
 
     def update_sensors(self):
+        # Older callers and test doubles may not provide the optional freshness buffer.
+        sensor_read_times = getattr(self, 'sensors_user_read_time_av', None)
+
         # update sensor readings
         for sensor in self.sensors:
             read_times_recorded = False
@@ -735,9 +738,9 @@ class SensorWorker(Process):
                     try:
                         read_count = _write_sensor_data(self.sensors_user_av, sensor, sensor_data)
                     finally:
-                        if self.sensors_user_read_time_av is not None:
+                        if sensor_read_times is not None:
                             # Same lock acquisition as the values, so snapshots never pair a new value with a stale timestamp.
-                            _record_sensor_read_times(self.sensors_user_read_time_av, sensor, read_count)
+                            _record_sensor_read_times(sensor_read_times, sensor, read_count)
                             read_times_recorded = True
             except SensorReadException as e:
                 logger.error('SensorReadException: {0:s}'.format(str(e)))
@@ -745,8 +748,8 @@ class SensorWorker(Process):
                     slot_count = sensor.METADATA.get('count', 1)
                     for i in range(slot_count):
                         self.sensors_user_av[sensor.slot + i] = float('nan')
-                    if self.sensors_user_read_time_av is not None:
-                        _record_sensor_read_times(self.sensors_user_read_time_av, sensor, 0)
+                    if sensor_read_times is not None:
+                        _record_sensor_read_times(sensor_read_times, sensor, 0)
                         read_times_recorded = True
             except OSError as e:
                 logger.error('Sensor OSError: {0:s}'.format(str(e)))
@@ -759,10 +762,10 @@ class SensorWorker(Process):
             except Exception as e:
                 logger.exception('Sensor update exception on %s: %s', getattr(sensor, 'name', 'unknown'), str(e))
             finally:
-                if not read_times_recorded and self.sensors_user_read_time_av is not None:
+                if not read_times_recorded and sensor_read_times is not None:
                     # sensor.update() failed before any value was written; only invalidate.
                     with self.sensors_user_av.get_lock():
-                        _record_sensor_read_times(self.sensors_user_read_time_av, sensor, 0)
+                        _record_sensor_read_times(sensor_read_times, sensor, 0)
 
 
     def check_dew_heater_thresholds(self):
