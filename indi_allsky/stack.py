@@ -24,7 +24,7 @@ class IndiAllskyStacker(object):
         self._min_area = 10
 
         self.hist_rotation = list()
-        self._rotation_dev = 3  # multiplier for the allowed rotation standard deviation
+        self._rotation_dev = 3  # multiplier applied to rotation standard deviation
         self._scale_limit = 0.97  # minimum acceptable absolute scale
         self._history_min_vals = 15
 
