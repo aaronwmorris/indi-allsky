@@ -194,7 +194,7 @@ class MqttBrokerSensor(SensorBase):
             logger.error('Failed to connect: %s', reason_code)
         else:
             # we should always subscribe from on_connect callback to be sure
-            # our subscribed is persisted across reconnections.
+            # our subscription is persisted across reconnections.
             for topic in self.topic_list:
                 logger.info('Subscribing to topic %s', topic)
                 client.subscribe(topic)

@@ -449,7 +449,7 @@ class MqttRemoteLibcamera(object):
             logger.error('Failed to connect: %s', reason_code)
         else:
             # we should always subscribe from on_connect callback to be sure
-            # our subscribed is persisted across reconnections.
+            # our subscription is persisted across reconnections.
             logger.info('Subscribing to topic %s', MQTT_EXPOSURE_TOPIC)
             client.subscribe(MQTT_EXPOSURE_TOPIC)
 
