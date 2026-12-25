@@ -15,6 +15,8 @@ from indi_allsky.dark_validation import validate_dark_master_data
         (0, 32, 65535),
         (12, 16, 4095),
         (12, -32, 4095),
+        (16, 8, 255),
+        (16, 32, 65535),
     ),
 )
 def test_dark_adu_maximum_uses_explicit_or_sensor_container_depth(

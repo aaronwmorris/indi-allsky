@@ -31,6 +31,7 @@ def acquisition(tmp_path, monkeypatch):
     capture = SimpleNamespace(
         automation_manifest={'automation': True}, count=3, _shutdown=False,
         _pre_shoot_reconfigure=lambda: None, _resolve_automation_geometry=lambda *args: None,
+        _resolve_automation_format=lambda *args: None,
         getCcdTemperature=lambda: 20.0,
         camera_id=1, capture_profile='night', image_dir=tmp_path, darks_dir=tmp_path,
         config={}, exposure_av=None, gain_av=None, binning_av=None, bitmax=16, hotpixel_adu_percent=90,

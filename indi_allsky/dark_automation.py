@@ -748,7 +748,8 @@ def estimate_library_bytes(groups):
         width = max(1, int(group['width']))
         height = max(1, int(group['height']))
         bit_depth = int(group.get('bit_depth') or 16)
-        bytes_per_pixel = max(1, int(math.ceil(bit_depth / 8.0))) * int(group.get('planes') or 1)
+        # Floating point files have a negative bit depth.
+        bytes_per_pixel = max(1, int(math.ceil(abs(bit_depth) / 8.0))) * int(group.get('planes') or 1)
         # FITS headers and alignment are small relative to image data; 5% is
         # a deliberately simple, conservative allowance for the UI estimate.
         image_bytes = int(math.ceil(width * height * bytes_per_pixel * 1.05))
@@ -2184,6 +2185,7 @@ def run_task(app, task_id, repository_root, stop_requested=None):
                     )
                 group['width'] = int(resolved_width)
                 group['height'] = int(resolved_height)
+                group['bit_depth'] = int(last_progress['resolved_bit_depth'])
                 task_data['groups'] = groups
 
                 completed_offset += group_count
@@ -2604,6 +2606,7 @@ def _overall_progress(
         'current_binning': child_progress.get('current_binning'),
         'resolved_width': child_progress.get('resolved_width'),
         'resolved_height': child_progress.get('resolved_height'),
+        'resolved_bit_depth': child_progress.get('resolved_bit_depth'),
         'current_temperature': child_progress.get('current_temperature'),
         'temperature_source': child_progress.get('temperature_source'),
         'next_temperature': child_progress.get('next_temperature'),

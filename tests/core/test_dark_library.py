@@ -68,6 +68,7 @@ from indi_allsky.capture_state import GAIN_KIND_NONE
 from indi_allsky.capture_state import build_effective_capture_state
 from indi_allsky.capture_state import camera_geometry_from_ccd_info
 from indi_allsky.capture_state import record_binning_dimensions
+from indi_allsky.capture_state import record_file_format
 from indi_allsky.capture_state import validate_captured_geometry
 
 
@@ -248,6 +249,45 @@ def test_observed_binned_dimensions_are_reused_for_the_same_source_frame():
     other_roi = replace(learned, frame_width=3840, frame_height=2176)
     assert other_roi.binned_width(4) == 960
     assert other_roi.binned_height(4) == 544
+
+
+def _planned_formats(config, capabilities):
+    plan = build_dark_plan(build_effective_capture_state(config, capabilities), capabilities, camera_id=1)
+    return {(target.capture_profile, target.bit_depth, target.planes) for target in plan.targets}
+
+
+def test_plan_follows_the_format_of_received_files():
+    # The driver reports 16 bit, but delivers 8 bit color images during the day.
+    config = _config()
+    reported = CameraCapabilities.from_camera(SimpleNamespace(data={
+        'camera_capabilities': replace(_capabilities(), bit_depth=16).to_dict(),
+    }))
+    learned = CameraCapabilities.from_camera(SimpleNamespace(data={
+        'camera_capabilities': record_file_format(reported.to_dict(), 'indi', True, 16, 8, 3),
+    }))
+
+    assert _planned_formats(config, reported) == {('day', 16, 1), ('moon', 16, 1), ('night', 16, 1)}
+    assert _planned_formats(config, learned) == {('day', 8, 3), ('moon', 16, 1), ('night', 16, 1)}
+    # Learning the format must not invalidate the plan of a run in progress.
+    assert learned.signature == reported.signature
+    assert (
+        build_effective_capture_state(config, learned).config_signature
+        == build_effective_capture_state(config, reported).config_signature
+    )
+    # A newer observation replaces the old one, other camera settings ignore it.
+    again = CameraCapabilities.from_camera(SimpleNamespace(data={
+        'camera_capabilities': record_file_format(learned.to_dict(), 'indi', True, 16, 16, 1),
+    }))
+    assert again.file_formats == (('indi', True, 16, 16, 1),)
+    assert learned.file_format('indi_passive', True, 16, 1) == (16, 1)
+    assert learned.file_format('indi', True, 8, 1) == (8, 1)
+
+
+@pytest.mark.parametrize('clamp,bit_depth', ((False, 32), (True, 16)))
+def test_accumulator_plans_the_format_of_its_summed_images(clamp, bit_depth):
+    config = dict(_config(), CAMERA_INTERFACE='indi_accumulator', ACCUM_CAMERA={'CLAMP_16BIT': clamp})
+    formats = _planned_formats(config, replace(_capabilities(), bit_depth=16))
+    assert {entry[1] for entry in formats} == {bit_depth}
 
 
 def test_dark_plan_uses_the_active_camera_frame_instead_of_sensor_maximum():

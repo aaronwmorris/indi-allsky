@@ -54,6 +54,8 @@ class CameraCapabilities:
     frame_width_step: Optional[int] = None
     frame_height_step: Optional[int] = None
     binning_dimensions: Tuple[Tuple[int, int, int, int, int, int, int], ...] = ()
+    # Interface, daytime, expected bit depth, bit depth and planes of received files.
+    file_formats: Tuple[Tuple[str, bool, Optional[int], int, int], ...] = ()
 
     @property
     def capture_width(self):
@@ -91,6 +93,13 @@ class CameraCapabilities:
             if entry[:5] == (int(binning),) + source_geometry:
                 return entry[5], entry[6]
         return None
+
+    def file_format(self, interface, daytime, bit_depth, planes):
+        """Prefer the format of received files over the expected format."""
+        for entry in self.file_formats:
+            if entry[:3] == (str(interface), bool(daytime), bit_depth):
+                return entry[3:]
+        return bit_depth, planes
 
     @property
     def gain_supported(self):
@@ -166,6 +175,7 @@ class CameraCapabilities:
                 binning_dimensions=_normalise_binning_dimensions(
                     frame_data.get('binning_dimensions', ()),
                 ),
+                file_formats=_normalise_file_formats(frame_data.get('file_formats', ())),
             )
 
         return cls(
@@ -222,6 +232,16 @@ class CameraCapabilities:
                     }
                     for entry in self.binning_dimensions
                 ],
+                'file_formats': [
+                    {
+                        'interface': entry[0],
+                        'daytime': entry[1],
+                        'expected_bit_depth': entry[2],
+                        'bit_depth': entry[3],
+                        'planes': entry[4],
+                    }
+                    for entry in self.file_formats
+                ],
             },
         }
 
@@ -229,8 +249,9 @@ class CameraCapabilities:
         """Capability data that can invalidate an approved capture plan."""
         data = self.to_dict()
         # Measurements refine planning but do not describe a camera/config
-        # change, so learning a size must not invalidate an accepted plan.
+        # change, so learning them must not invalidate an accepted plan.
         data['frame'].pop('binning_dimensions', None)
+        data['frame'].pop('file_formats', None)
         return data
 
     @property
@@ -363,8 +384,8 @@ def build_effective_capture_state(
     bin_day = _effective_binning(capabilities, day_config.get('BINNING', 1), 'day', warnings)
     bin_sqm = _effective_binning(capabilities, sqm_config.get('BINNING', 1), 'SQM', warnings)
 
-    bit_depth_night = _effective_bit_depth(config, capabilities, daytime=False)
-    bit_depth_day = _effective_bit_depth(config, capabilities, daytime=True)
+    bit_depth_night = expected_bit_depth(config, capabilities, daytime=False)
+    bit_depth_day = expected_bit_depth(config, capabilities, daytime=True)
     data_bit_depth = 0
     if _libcamera_image_type(config, daytime=False) is None:
         data_bit_depth = _optional_int(config.get('CCD_BIT_DEPTH')) or 0
@@ -518,6 +539,16 @@ def build_effective_capture_state(
     config_signature = hashlib.sha256(
         json.dumps(signature_data, sort_keys=True, separators=(',', ':')).encode('utf-8')
     ).hexdigest()
+
+    # The signature covers the expected format only, see configuration_dict().
+    for index, profile in enumerate(profiles):
+        bit_depth, planes = capabilities.file_format(
+            camera_interface,
+            profile.name in ('day', 'sqm_day'),
+            profile.bit_depth,
+            profile.planes,
+        )
+        profiles[index] = replace(profile, bit_depth=bit_depth, planes=planes)
 
     return EffectiveCaptureState(
         exposure_mode=exposure_mode,
@@ -682,6 +713,26 @@ def record_binning_dimensions(capability_data, geometry, binning, width, height)
     return capability_data
 
 
+def record_file_format(capability_data, interface, daytime, expected, bit_depth, planes):
+    """Return camera capability data with the format of a received file recorded."""
+    capability_data = dict(capability_data or {})
+    frame_data = dict(capability_data.get('frame') or {})
+    entry = {
+        'interface': str(interface),
+        'daytime': bool(daytime),
+        'expected_bit_depth': expected,
+        'bit_depth': int(bit_depth),
+        'planes': int(planes),
+    }
+    key = ('interface', 'daytime', 'expected_bit_depth')
+    frame_data['file_formats'] = [
+        old for old in frame_data.get('file_formats') or ()
+        if any(old.get(name) != entry[name] for name in key)
+    ] + [entry]
+    capability_data['frame'] = frame_data
+    return capability_data
+
+
 def _fixed_profile(
         name,
         label,
@@ -767,11 +818,14 @@ def _libcamera_image_type(config, daytime):
     return libcamera_config.get(image_type_key, 'jpg')
 
 
-def _effective_bit_depth(config, capabilities, daytime):
-    """Return the bit depth of the image files, which masters are matched by."""
+def expected_bit_depth(config, capabilities, daytime):
+    """Return the expected bit depth of the image files, which masters are matched by."""
     image_type = _libcamera_image_type(config, daytime)
     if image_type is not None:
         return 16 if image_type == 'dng' else 8
+    if config.get('CAMERA_INTERFACE') == 'indi_accumulator':
+        # The sum of several exposures does not fit into the camera's own format.
+        return 16 if (config.get('ACCUM_CAMERA') or {}).get('CLAMP_16BIT') else 32
 
     bit_depth = _optional_int(config.get('CCD_BIT_DEPTH')) or capabilities.bit_depth
     if bit_depth is not None and 8 < bit_depth < 16:
@@ -873,6 +927,19 @@ def _normalise_binning_dimensions(entries):
             continue
         normalised.append(key + (width, height))
     return tuple(sorted(set(normalised)))
+
+
+def _normalise_file_formats(entries):
+    return tuple(
+        (
+            str(entry['interface']),
+            bool(entry['daytime']),
+            _optional_int(entry['expected_bit_depth']),
+            int(entry['bit_depth']),
+            int(entry['planes']),
+        )
+        for entry in entries or ()
+    )
 
 
 def _optional_string(value):

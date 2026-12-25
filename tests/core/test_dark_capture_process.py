@@ -10,6 +10,7 @@ import pytest
 from astropy.io import fits
 
 import darks_automation
+from indi_allsky import dark_automation
 from indi_allsky import darks as darks_module
 from indi_allsky import temperature
 from indi_allsky.capture_control import capture_worker_ready
@@ -243,6 +244,30 @@ def test_a_finished_group_does_not_report_the_end_of_the_run(capture):
     capture._run_targeted(object)
 
     assert messages[-1] == ('capturing', 'Completed gain 0, exposure 1s.')
+
+
+@pytest.mark.parametrize('planned', (16, None))
+def test_dark_run_follows_the_bit_depth_of_the_received_files(capture, planned):
+    capture.automation_manifest['bit_depth'] = planned
+    capture._resolve_automation_format(fits.PrimaryHDU(numpy.ones((4, 4), dtype=numpy.uint8)))
+    assert capture.automation_manifest['bit_depth'] == 8
+    capture._publish_progress('capturing', '')
+    assert _progress(capture)['resolved_bit_depth'] == 8
+
+
+def test_temperature_series_checks_the_masters_against_the_received_files(capture, monkeypatch):
+    checked = []
+    monkeypatch.setattr(dark_automation, '_activate_generation', lambda db, models, task: checked.append(task))
+    capture._run_targeted = lambda *args, **kwargs: capture.automation_manifest.update(
+        width=1280, height=960, bit_depth=8,
+    )
+    capture.automation_manifest.update(task_id=1, groups=[{
+        'id': 'night', 'capture_profile': 'night', 'capture_period': 'night', 'binning': 1,
+        'bit_depth': 16, 'width': 1284, 'height': 964, 'gains': [0], 'exposures': [1], 'target_count': 1,
+    }])
+    capture._run_automation_temperature_set(object, 1)
+    group = checked[0]['groups'][0]
+    assert (group['width'], group['height'], group['bit_depth']) == (1280, 960, 8)
 
 
 def test_color_images_are_averaged_and_recorded_as_such(capture, monkeypatch, tmp_path):

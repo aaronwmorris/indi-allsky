@@ -36,7 +36,9 @@ from .utils import IndiAllSkyExposureUtils
 from .capture_state import CameraCapabilities
 from .capture_state import build_effective_capture_state
 from .capture_state import camera_geometry_from_ccd_info
+from .capture_state import expected_bit_depth
 from .capture_state import record_binning_dimensions
+from .capture_state import record_file_format
 from .capture_state import restore_camera_geometry
 from .capture_state import validate_captured_geometry
 from .dark_validation import dark_adu_maximum
@@ -159,6 +161,8 @@ class IndiAllSkyDarks(object):
         self._progress_retired_master_files = 0
         self._progress_resolved_width = None
         self._progress_resolved_height = None
+        self._progress_resolved_bit_depth = None
+        self._live_capabilities = None
 
         # this is used to set a max value of data returned by the camera
         self._bitmax = 0
@@ -594,6 +598,7 @@ class IndiAllSkyDarks(object):
         self.ccd_info = ccd_info
         self._camera_geometry = camera_geometry_from_ccd_info(ccd_info)
         live_capabilities = CameraCapabilities.from_ccd_info(ccd_info)
+        self._live_capabilities = live_capabilities
 
 
         if self.config.get('CFA_PATTERN'):
@@ -1369,6 +1374,7 @@ class IndiAllSkyDarks(object):
             )
             group['width'] = self.automation_manifest.get('width')
             group['height'] = self.automation_manifest.get('height')
+            group['bit_depth'] = self.automation_manifest.get('bit_depth')
             completed_offset += int(group['target_count'])
             self._publish_progress(
                 'capturing',
@@ -1542,6 +1548,7 @@ class IndiAllSkyDarks(object):
             'retired_master_files': self._progress_retired_master_files,
             'resolved_width': self._progress_resolved_width,
             'resolved_height': self._progress_resolved_height,
+            'resolved_bit_depth': self._progress_resolved_bit_depth,
             'capture_profile': self.capture_profile,
             'current_frame': current_frame,
             'current_frame_count': self.count,
@@ -1608,6 +1615,32 @@ class IndiAllSkyDarks(object):
             binning,
             width,
             height,
+        )
+        camera.data = camera_data
+        db.session.commit()
+
+
+    def _resolve_automation_format(self, hdu):
+        """Follow the format of the received files, as normal images do."""
+        bit_depth = int(hdu.header['BITPIX'])
+        planned = self.automation_manifest.get('bit_depth')
+        if planned is not None and int(planned) != bit_depth:
+            logger.warning('The camera delivers %d bit files instead of %d bit', bit_depth, int(planned))
+        self.automation_manifest['bit_depth'] = bit_depth
+        self._progress_resolved_bit_depth = bit_depth
+        if self._live_capabilities is None or self.camera_id is None:
+            return
+
+        daytime = self.capture_profile == 'day'
+        camera = IndiAllSkyDbCameraTable.query.filter_by(id=int(self.camera_id)).one()
+        camera_data = dict(camera.data or {})
+        camera_data['camera_capabilities'] = record_file_format(
+            camera_data.get('camera_capabilities'),
+            self.config.get('CAMERA_INTERFACE', ''),
+            daytime,
+            expected_bit_depth(self.config, self._live_capabilities, daytime),
+            bit_depth,
+            3 if len(hdu.data.shape) == 3 else 1,
         )
         camera.data = camera_data
         db.session.commit()
@@ -2113,6 +2146,7 @@ class IndiAllSkyDarks(object):
                         image_height,
                         binning,
                     )
+                    self._resolve_automation_format(hdulist[0])
             elif current_dimensions != capture_dimensions:
                 raise RuntimeError(
                     'Camera frame dimensions changed during one dark master: '
