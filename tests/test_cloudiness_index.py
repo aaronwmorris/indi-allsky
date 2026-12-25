@@ -1464,8 +1464,10 @@ def test_mqtt_cloudiness_topic_follows_feature_setting(config, value, expected):
     assert messages['message_list'] == expected_messages
 
 
-@pytest.mark.parametrize('value', [50.0, 0.0, None])
-def test_status_json_includes_numeric_or_null_cloudiness(value, tmp_path):
+@pytest.mark.parametrize('value, expected', [
+    (50.0, 50.0), (0.0, 0.0), (None, None), (MagicMock(), None),
+])
+def test_status_json_includes_numeric_or_null_cloudiness(value, expected, tmp_path):
     function = _source_member('image.py', 'ImageWorker', 'write_status_json')
     namespace = {'constants': constants, 'io': io, 'json': json, 'math': math}
     _exec_source('image.py', [function], namespace)
@@ -1485,7 +1487,7 @@ def test_status_json_includes_numeric_or_null_cloudiness(value, tmp_path):
     )
     namespace['write_status_json'](worker, SimpleNamespace(**attributes), 100, 100)
     status = json.loads((tmp_path / 'indi_allsky_status.json').read_text(encoding='utf-8'))
-    assert status['cloudiness_index'] == value
+    assert status['cloudiness_index'] == expected
 
 
 
