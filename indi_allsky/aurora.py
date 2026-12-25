@@ -173,8 +173,8 @@ class IndiAllskyAuroraUpdate(object):
     def processOvationLocationData(self, json_data, latitude, longitude):
         """Return the maximum and mean OVATION scores around an observing site.
 
-        The NOAA grid is searched over the 15-degree latitude by 19-degree
-        longitude neighbourhood. The feed uses longitudes in the 0–360 range,
+        The NOAA grid is searched over a 15-by-19 coordinate grid centred on the
+        observing site (15 latitude values and 19 longitude values). The feed uses longitudes in the 0–360 range,
         so the supplied observing longitude is converted when it is negative.
         Returning both values gives callers a peak score and a broader
         indication of nearby auroral activity.
@@ -182,7 +182,7 @@ class IndiAllskyAuroraUpdate(object):
         The input is expected to contain NOAA coordinate records; the result
         is a (maximum_score, mean_score) pair.
         """
-        # this checks a 15-degree latitude by 19-degree longitude grid and aggregates the available OVATION scores
+        # Check a 15-by-19 coordinate grid and aggregate the available OVATION scores.
 
         logger.warning('Looking up data for %0.1f, %0.1f', latitude, longitude)
 
