@@ -190,11 +190,11 @@ class AdsbAircraftHttpWorker(Thread):
             # "great circle" distance
             aircraft_distance_m = self.haversine(self.position_av[constants.POSITION_LONGITUDE], self.position_av[constants.POSITION_LATITUDE], aircraft_lon, aircraft_lat)
 
-            # calculate dropoff of earths curvature
+            # calculate dropoff of Earth's curvature
             elevation_dropoff_m = self.dropoff(aircraft_distance_m)
             #logger.info('Dropoff: %0.3fm', elevation_dropoff_m)
 
-            # this is still only approximate since the aircraft is offset at an angle due to earths curvature
+            # this is still only approximate since the aircraft is offset at an angle due to Earth's curvature
             aircraft_elevation_m_rel = aircraft_elevation_m - elevation_dropoff_m
 
 
