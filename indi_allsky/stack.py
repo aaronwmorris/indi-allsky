@@ -160,7 +160,7 @@ class IndiAllskyStacker(object):
 
             # detection_sigma default = 5
             # max_control_points default = 50
-            # min_area default = 5
+            # min_area default = 10
 
             try:
                 ### Find transform using a crop of the image
