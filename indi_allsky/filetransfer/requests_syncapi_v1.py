@@ -95,7 +95,7 @@ class requests_syncapi_v1(GenericFileTransfer):
 
     def put(self, *args, **kwargs):
         # Quiet archive logging is specific to SyncAPI, not other protocols.
-        if self.quiet and not self.delete:
+        if self.quiet and not self.delete_mode:
             logger.debug('Uploading %s', kwargs['local_file'])
         else:
             super(requests_syncapi_v1, self).put(*args, **kwargs)
@@ -218,6 +218,9 @@ class requests_syncapi_v1(GenericFileTransfer):
             raise ConnectionFailure(str(e)) from e
         except requests.exceptions.ConnectTimeout as e:
             raise ConnectionFailure(str(e)) from e
+        except ssl.SSLCertVerificationError as e:
+            logger.debug('SyncAPI certificate verification failed', exc_info=True)
+            raise CertificateValidationFailure(str(e)) from e
         except requests.exceptions.SSLError as e:
             logger.debug('SyncAPI TLS request failed', exc_info=True)
             if _certificate_validation_error(e):
@@ -231,9 +234,6 @@ class requests_syncapi_v1(GenericFileTransfer):
             raise ConnectionFailure(str(e)) from e
         except requests.exceptions.ReadTimeout as e:
             raise ConnectionFailure(str(e)) from e
-        except ssl.SSLCertVerificationError as e:
-            logger.debug('SyncAPI certificate verification failed', exc_info=True)
-            raise CertificateValidationFailure(str(e)) from e
         finally:
             f_metadata.close()
             f_media.close()
