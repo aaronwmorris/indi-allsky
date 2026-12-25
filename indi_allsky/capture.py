@@ -1693,7 +1693,9 @@ class CaptureWorker(Process):
         can be converted to a float. A three-second timeout prevents a
         misbehaving script from blocking the capture process indefinitely.
         Script execution, timeout, file and JSON errors are reported as a
-        TemperatureException rather than being treated as a valid reading.
+        TemperatureException. Missing "temp" keys and values that raise
+        ValueError during float conversion are also reported that way; other
+        unsupported value types may raise TypeError.
         """
         temp_script_p = Path(script_path)
 
