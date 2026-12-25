@@ -130,6 +130,19 @@ class AdsbAircraftHttpWorker(Thread):
 
 
     def adsb_calculate(self, adsb_data):
+        """Build a list of aircraft that are above the observer's horizon.
+
+        Dump1090 can report several altitude fields, so geometric altitude is
+        preferred, followed by barometric altitude and then the generic
+        altitude field. Records without usable altitude or coordinates are
+        ignored. Earth-curvature drop-off is subtracted before calculating
+        apparent altitude; this avoids treating distant aircraft below the
+        geometric horizon as visible. The configured minimum apparent altitude
+        is then applied to keep low aircraft out of the overlay.
+
+        Results include identifying, position, distance, elevation, altitude
+        and azimuth fields, and are sorted by apparent altitude (highest first).
+        """
         alt_min_deg = self.config.get('ADSB', {}).get('ALT_DEG_MIN', 20.0)
 
 
