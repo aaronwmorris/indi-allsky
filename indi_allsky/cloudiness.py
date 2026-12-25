@@ -7,6 +7,11 @@ class CloudinessTracker:
     """Track sensor freshness and smoothing for each camera's cloudiness index."""
 
     def __init__(self, config, sensor_values, sensor_read_times):
+        """Keep shared sensor buffers and per-camera smoothing history together.
+
+        Sensor values are read from the worker's shared arrays; timestamps let the
+        calculation reject readings that stopped updating while a device was offline.
+        """
         self.config = config
         self.sensor_values = sensor_values
         self.sensor_read_times = sensor_read_times
@@ -33,6 +38,12 @@ class CloudinessTracker:
         }
 
     def calculate(self, camera_id):
+        """Calculate one camera's index, or return None when inputs are unavailable.
+
+        Smoothing is kept per camera so one camera's readings cannot influence
+        another's result. Missing channels clear that camera's history rather than
+        allowing old values to make a stale result look current.
+        """
         settings = self.config.get('TEMP_SENSOR', {})
         if not settings.get('CLOUDINESS_INDEX_ENABLE', False):
             return None
