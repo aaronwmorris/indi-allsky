@@ -190,9 +190,13 @@ def get_last_star_profile() -> dict:
     return dict(_last_profile)
 
 
-# Async helper to compute star mask without blocking caller; returns a Future. FWHM and other parameters can be passed via kwargs. See `star_mask` for details.
 def async_star_mask(img: np.ndarray, percentile: float = DEFAULT_PERCENTILE, threshold_sigma: float = DEFAULT_THRESHOLD_SIGMA, fwhm: float = DEFAULT_FWHM, expand_radius: int = 0):
-    """Return a future computing ``star_mask(img,...)``."""
+    """Submit star-mask generation to the shared executor.
+
+    The returned future lets callers continue without waiting for the
+    CPU-intensive mask calculation to finish. Its result is the mask returned
+    by :func:`star_mask`.
+    """
     return _executor.submit(star_mask, img, percentile=percentile,
                             threshold_sigma=threshold_sigma, fwhm=fwhm, expand_radius=expand_radius)
 
