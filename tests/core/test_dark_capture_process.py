@@ -294,6 +294,8 @@ def test_sigma_clipping_rejects_a_single_outlier(tmp_path, dtype):
 
     stacker.stack(source, output, 1.0, {'f': -32}.get(numpy.dtype(dtype).kind, 8 * numpy.dtype(dtype).itemsize))
 
+    with fits.open(output) as hdulist:
+        assert len(hdulist) == 1  # a mask or uncertainty would not fit the storage estimate
     master = fits.getdata(output)
     assert master.dtype.newbyteorder('=') == numpy.dtype(dtype)
     assert 99 <= master[2, 3] <= 101  # the average is 115

@@ -3023,7 +3023,8 @@ class IndiAllSkyDarksSigmaClip(IndiAllSkyDarksProcessor):
         logger.info('Master Dark average adu: %0.2f', dark_adu_avg)
 
 
-        combined_dark.write(filename_p)
+        # Only the dark is used later, its mask and uncertainty would more than triple the file size
+        combined_dark.write(filename_p, hdu_mask=None, hdu_uncertainty=None)
 
 
         # counting hot pixels does not work on the data before being written to the file, I have no idea why
