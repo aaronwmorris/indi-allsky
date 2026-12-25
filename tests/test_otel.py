@@ -138,10 +138,10 @@ if __name__ == '__main__':
 
 
 def test_flask_instrumentation_no_errors(flask_app, monkeypatch):
-    from indi_allsky.otel import instrument_flask
+    from indi_allsky.otel import instrument_flask_app
 
     monkeypatch.setenv('OTEL_EXPORTER_OTLP_ENDPOINT', 'http://127.0.0.1:4318')
-    instrument_flask(flask_app)
+    instrument_flask_app(flask_app)
     assert getattr(flask_app, '_otel_instrumented', False) is True
     with flask_app.test_client() as client:
         res = client.get('/indi-allsky/static/css/app.css')
