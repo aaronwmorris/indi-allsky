@@ -63,8 +63,8 @@ de421.bsp
 content/
 docs/
 examples/
-testing/
 tests/
+tools/
 service/
 html/
 setup.sh

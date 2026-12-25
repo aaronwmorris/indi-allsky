@@ -15,6 +15,7 @@ from flask_login import login_required
 from sqlalchemy.orm.exc import NoResultFound
 
 from .base_views import BaseView
+from .misc import admin_required
 
 
 SCOPES = ['https://www.googleapis.com/auth/youtube.upload']
@@ -23,7 +24,7 @@ API_VERSION = 'v3'
 
 
 class YoutubeAuthorizeView(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
 
     def dispatch_request(self):
@@ -59,7 +60,7 @@ class YoutubeAuthorizeView(BaseView):
 
 
 class YoutubeCallbackView(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
 
     def dispatch_request(self):
@@ -123,7 +124,7 @@ class YoutubeCallbackView(BaseView):
 
 
 class YoutubeRefreshAuthView(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
 
     def dispatch_request(self):
@@ -172,7 +173,7 @@ class YoutubeRefreshAuthView(BaseView):
 
 
 class YoutubeRevokeAuthView(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
 
     def dispatch_request(self):

@@ -160,7 +160,13 @@ class IndiClient(PyIndi.BaseClient):
         logger.info('INDI version: %s', libindi_version)
 
 
-        pyindi_client_version = importlib.metadata.version('pyindi-client')
+        try:
+            pyindi_client_version = importlib.metadata.version('pyindi-client')
+        except importlib.metadata.PackageNotFoundError:
+            pyindi_client_version = 'Info not available'
+        except Exception:
+            pyindi_client_version = 'Info not available'
+
         logger.info('PyIndi version: %s', pyindi_client_version)
 
 
@@ -1432,8 +1438,8 @@ class IndiClient(PyIndi.BaseClient):
         ]:
             logger.warning('indi_gphoto_ccd does not support bin settings')
             return fake_binning_info
-        elif indi_exec in ['indi_webcam_ccd']:
-            logger.warning('indi_webcam_ccd does not support bin settings')
+        elif indi_exec in ['indi_webcam_ccd', 'indi_v4l2_ccd']:
+            logger.warning('%s does not support bin settings', indi_exec)
             return fake_binning_info
 
 
@@ -1481,8 +1487,8 @@ class IndiClient(PyIndi.BaseClient):
             self.binning = new_bin_value[0]
 
             return
-        elif indi_exec in ['indi_webcam_ccd']:
-            logger.warning('indi_webcam_ccd does not support bin settings')
+        elif indi_exec in ['indi_webcam_ccd', 'indi_v4l2_ccd']:
+            logger.warning('%s does not support bin settings', indi_exec)
 
             # Update shared bin value
             self._expUtils.BINNING_CURRENT = new_bin_value[0]
@@ -1783,7 +1789,7 @@ class IndiClient(PyIndi.BaseClient):
 
 
     def number_values(self, device, name, ctl=None):
-        return self.__control2dict(device, name, 'text', lambda c: {'value': c.getValue(), 'min': c.min, 'max': c.max, 'step': c.step, 'format': c.format}, ctl)
+        return self.__control2dict(device, name, 'number', lambda c: {'value': c.getValue(), 'min': c.min, 'max': c.max, 'step': c.step, 'format': c.format}, ctl)
 
 
     def light_values(self, device, name, ctl=None):
