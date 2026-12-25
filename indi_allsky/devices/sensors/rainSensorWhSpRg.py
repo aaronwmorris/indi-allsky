@@ -119,8 +119,11 @@ class RainSensorWhSpRg(SensorBase):
 
 
     def _flush_and_read(self):
-        """Store pending tips, expire old ones and return (last hour mm, last 24 h mm)."""
-        # Only the sensor thread accesses SQLite; GPIO callbacks enqueue tips.
+        """Store pending tips, expire old ones and return rolling totals in mm.
+
+        GPIO callbacks only enqueue timestamps; keeping SQLite access in the sensor
+        thread avoids sharing a database connection with the GPIO event thread.
+        """
         with self._pulse_lock:
             now = time.time()
             pending = self._pending_tips
