@@ -1330,7 +1330,7 @@ class ImageWorker(Process):
         The history window is deliberately limited to sqm_history_minutes so
         the displayed values describe recent sky conditions rather than the
         camera's entire archive. Aggregating in the database avoids loading
-        every matching image record into the capture process.
+        every matching image record into the image worker process.
         """
         now_minus_minutes = datetime.now() - timedelta(minutes=self.sqm_history_minutes)
 
