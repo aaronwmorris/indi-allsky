@@ -58,8 +58,7 @@ class TestExpireNonDetectionImages:
         worker._getFolderFolders = lambda *args, **kwargs: None
         return worker
 
-    def test_purges_only_non_detection_images_older_than_cutoff(self):
-        flask_app = create_app()
+    def test_purges_only_non_detection_images_older_than_cutoff(self, flask_app):
         now = datetime.now()
         with flask_app.app_context():
             db.create_all()
