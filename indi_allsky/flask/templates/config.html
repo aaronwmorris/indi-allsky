@@ -900,6 +900,8 @@ checkbox_field_names.forEach(item => {
     };
 });
 
+// Validation can fail for controls hidden by the current selections; reveal them
+// before focusing the first error so the user can see and correct the offending value.
 function revealErroredFields(errors) {
     Object.keys(errors).forEach((key) => {
         if (key === 'form_global' || !fields[key]) return;
