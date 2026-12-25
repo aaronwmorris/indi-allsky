@@ -674,7 +674,7 @@ class CaptureWorker(Process):
                         if frame_delta < -1:
 
                             if self.config['CAMERA_INTERFACE'].startswith('pycurl'):
-                                ### camera does not obey expsoure values
+                                ### camera does not obey exposure values
                                 pass
                             elif self.config['CAMERA_INTERFACE'] == 'indi_passive':
                                 ### camera does not obey expsoure values
