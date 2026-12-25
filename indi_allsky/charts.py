@@ -140,6 +140,11 @@ def migrate_chart_configuration(config):
 
 
 def chart_metadata(config):
+    """Build the camera metadata keys used to retain chart choices.
+
+    The structured definition list is stored alongside legacy slot keys so older
+    camera records and configuration readers can continue to resolve chart sources.
+    """
     definitions = custom_charts(config)
     metadata = {'chart_definitions': definitions}
     for index in range(1, 10):
@@ -151,6 +156,11 @@ def chart_metadata(config):
 
 
 def chart_definitions(config, camera_data=None, is_local=False):
+    """Combine built-in and custom charts with labels suitable for the current view.
+
+    Local views use the shared configuration, while camera views can use their saved
+    chart choices; this keeps per-camera selections from leaking into other cameras.
+    """
     metadata = camera_data or {}
     definitions = [dict(definition) for definition in BUILTIN_CHARTS]
     for definition in custom_charts(config, None if is_local else metadata):
@@ -172,6 +182,11 @@ def chart_value(value):
 
 
 def validate_chart_configuration(settings):
+    """Validate chart definitions and per-chart axis limits as one configuration.
+
+    Axis limits are accepted only for known chart identifiers, preventing stale or
+    misspelled settings from silently attaching limits to a different series.
+    """
     if not isinstance(settings, dict):
         raise ValueError('Invalid chart configuration')
     definitions = validate_custom_charts(settings.get('CUSTOM', []))
@@ -244,6 +259,7 @@ def validate_chart_configuration(settings):
 
 
 def chart_configuration(config, camera_data=None, is_local=True):
+    """Resolve global or camera-specific chart settings into a normalized structure."""
     settings = dict(config.get('CHARTS', {}))
     local_definitions = custom_charts(config)
     settings['CUSTOM'] = custom_charts(config, None if is_local else camera_data)
