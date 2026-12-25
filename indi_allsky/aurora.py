@@ -486,7 +486,7 @@ class IndiAllskyAuroraUpdate(object):
         temperature; temperature is converted to an integer.
         """
         # Only entries from the correct source
-        solar_wind_plasma_source_filtered = filter(lambda x: x['source'] == self.solar_wind_plasma_source, json_data)
+        solar_wind_plasma_source_filtered = filter(lambda x: x['source'] == self.solar_wind_mag_source, json_data)
 
         plasma_data_list = list()
         for entry in solar_wind_plasma_source_filtered:
