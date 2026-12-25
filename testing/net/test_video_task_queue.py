@@ -149,6 +149,23 @@ class TestVideoTaskQueue(unittest.TestCase):
         db.session.commit()
         return task
 
+    def test_video_worker_fails_task_without_action(self):
+        worker = self._make_video_worker()
+        task = IndiAllSkyDbTaskQueueTable(
+            queue=TaskQueueQueue.VIDEO,
+            state=TaskQueueState.QUEUED,
+            data={'kwargs': {}},
+        )
+
+        with app.app_context():
+            db.session.add(task)
+            db.session.commit()
+            worker.processTask({'task_id': task.id})
+
+            db.session.refresh(task)
+            self.assertEqual(task.state, TaskQueueState.FAILED)
+            self.assertEqual(task.result, 'Unknown action: None')
+
     def test_video_worker_fails_unknown_action(self):
         worker = self._make_video_worker()
 
