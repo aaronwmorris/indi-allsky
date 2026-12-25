@@ -105,7 +105,7 @@ class LightningSensorAs3935_SparkFun(SensorBase):
             distance_km = int(self.as3935.distance_to_storm)
             energy = int(self.as3935.lightning_energy)  # energy is meaningless
 
-            logger.info('AS3935 [%s] - Lighting detected - %dkm @ energy %d', self.name, distance_km, energy)
+            logger.info('AS3935 [%s] - Lightning detected - %dkm @ energy %d', self.name, distance_km, energy)
 
             with self.data_lock:
                 self.current_data_dict['distance_list'].append(distance_km)
@@ -135,7 +135,7 @@ class LightningSensorAs3935_SparkFun_I2C(LightningSensorAs3935_SparkFun):
         'description' : 'AS3935 i2c Lightning Sensor',
         'count' : 6,
         'labels' : (
-            'Stike Count',
+            'Strike Count',
             'Minimum Distance',
             'Maximum Distance',
             'Average Distance',
@@ -236,7 +236,7 @@ class LightningSensorAs3935_SparkFun_SPI(LightningSensorAs3935_SparkFun):
 
     METADATA = {
         'name' : 'AS3935 (SPI)',
-        'description' : 'AS3935 SPI Ligntning Sensor',
+        'description' : 'AS3935 SPI Lightning Sensor',
         'count' : 6,
         'labels' : (
             'Strike Count',
