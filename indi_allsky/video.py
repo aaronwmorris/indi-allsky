@@ -274,9 +274,6 @@ class VideoWorker(Process):
             return
 
 
-        task.setRunning()
-
-
         action = task.data['action']
         kwargs = task.data.get('kwargs', {})
 
@@ -285,7 +282,11 @@ class VideoWorker(Process):
             action_method = getattr(self, action)
         except AttributeError:
             logger.error('Unknown action: %s', action)
+            task.setFailed('Unknown action: {0}'.format(action))
             return
+
+
+        task.setRunning()
 
 
         # perform the action
