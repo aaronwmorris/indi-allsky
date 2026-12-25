@@ -6347,6 +6347,9 @@
   .tw\:pt-3 {
     padding-top: calc(var(--tw-spacing) * 3);
   }
+  .tw\:pt-4 {
+    padding-top: calc(var(--tw-spacing) * 4);
+  }
   .tw\:pt-5 {
     padding-top: calc(var(--tw-spacing) * 5);
   }
