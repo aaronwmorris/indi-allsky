@@ -3464,6 +3464,10 @@ def CLOUDINESS_INDEX_TEMP_validator(form, field):
 
 
 def CLOUDINESS_INDEX_TEMP_UNIT_validator(form, field):
+    if not field.data and not form.TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE.data:
+        field.data = 'c'
+        return
+
     if field.data not in list(zip(*form.TEMP_DISPLAY_choices))[0]:
         raise ValidationError('Invalid selection')
 
@@ -5336,10 +5340,10 @@ class IndiAllskyConfigForm(FlaskForm):
     TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE      = BooleanField('Enable Cloudiness Index')
     TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING = BooleanField('Optional Index Tuning')
     TEMP_SENSOR__CLOUDINESS_INDEX_SMOOTHING  = BooleanField('Index Smoothing (20% History)')
-    TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR      = SelectField('Cloudiness Sensor', choices=[], validators=[CLOUDINESS_INDEX_SENSOR_validator])
+    TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR      = SelectField('Cloudiness Sensor', choices=[], validate_choice=False, validators=[CLOUDINESS_INDEX_SENSOR_validator])
     TEMP_SENSOR__CLOUDINESS_INDEX_USE_GROUND_SENSOR = BooleanField('Use External Ambient Sensor')
     TEMP_SENSOR__CLOUDINESS_INDEX_GROUND_SENSOR = SelectField('Ground Temperature Sensor', choices=[], validate_choice=False, validators=[CLOUDINESS_INDEX_GROUND_SENSOR_validator])
-    TEMP_SENSOR__CLOUDINESS_INDEX_TEMP_UNIT   = SelectField('Reference Reading Units', choices=TEMP_DISPLAY_choices, validators=[DataRequired(), CLOUDINESS_INDEX_TEMP_UNIT_validator])
+    TEMP_SENSOR__CLOUDINESS_INDEX_TEMP_UNIT   = SelectField('Reference Reading Units', choices=TEMP_DISPLAY_choices, validators=[CLOUDINESS_INDEX_TEMP_UNIT_validator])
     TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_TEMP  = FloatField('Clear-Sky Reference: Raw MLX Sky Reading', validators=[CLOUDINESS_INDEX_TEMP_validator], widget=NumberInput(step=0.1))
     TEMP_SENSOR__CLOUDINESS_INDEX_CLOUDY_TEMP = FloatField('Cloudy-Sky Reference: Raw MLX Sky Reading', validators=[CLOUDINESS_INDEX_TEMP_validator], widget=NumberInput(step=0.1))
     TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_GROUND_TEMP = FloatField('Clear-Sky Reference: Ground Reading', validators=[CLOUDINESS_INDEX_TEMP_validator], widget=NumberInput(step=0.1))
