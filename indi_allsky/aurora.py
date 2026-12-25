@@ -190,12 +190,8 @@ class IndiAllskyAuroraUpdate(object):
         long_list = [long_int + x for x in range(-9, 10)]  # expand a bit
 
 
-        # fix longitudes that cross 0/360
-        for i in long_list:
-            if i < 0:
-                i = 360 + i  # i is negative
-            elif i > 360:
-                i = i - 360
+        # Wrap longitudes that cross the 0/360 boundary.
+        long_list = [longitude % 360 for longitude in long_list]
 
 
         data_list = list()
