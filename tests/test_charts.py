@@ -131,6 +131,7 @@ def test_production_config_load_and_save_migrate_legacy_charts():
 def test_legacy_migration_replaces_only_unusable_slot_values(caplog, monkeypatch):
     import indi_allsky.charts as charts_module
 
+    monkeypatch.setattr(logging.getLogger('indi_allsky'), 'propagate', True)
     monkeypatch.setattr(charts_module, '_reported_legacy_problems', set())
     legacy = {'CUSTOM_SLOT_1': 'sensor_user_25', 'CUSTOM_SLOT_1_MIN': -20,
               'CUSTOM_SLOT_2': 'removed_sensor', 'CUSTOM_SLOT_3_MIN': 'cold',
@@ -151,6 +152,7 @@ def test_legacy_migration_replaces_only_unusable_slot_values(caplog, monkeypatch
 def test_unsaved_bad_legacy_slot_warns_once_across_config_reloads_until_saved(caplog, monkeypatch):
     import indi_allsky.charts as charts_module
 
+    monkeypatch.setattr(logging.getLogger('indi_allsky'), 'propagate', True)
     monkeypatch.setattr(charts_module, '_reported_legacy_problems', set())
     tree = ast.parse((ROOT / 'indi_allsky/config.py').read_text(encoding='utf-8'))
     owner = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'IndiAllSkyConfig')
