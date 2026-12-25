@@ -4269,13 +4269,13 @@ class AjaxConfigView(BaseView):
         self.indi_allsky_config['TEMP_SENSOR']['F_I2C_ADDRESS']         = str(request.json['TEMP_SENSOR__F_I2C_ADDRESS'])
         self.indi_allsky_config['TEMP_SENSOR']['F_TITLE_TEMPLATE']      = str(request.json['TEMP_SENSOR__F_TITLE_TEMPLATE'])
         self.indi_allsky_config['TEMP_SENSOR']['FC37_ACTIVE_LOW']       = bool(request.json['TEMP_SENSOR__FC37_ACTIVE_LOW'])
-        self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_ENABLE']       = bool(request.json.get('TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE', False))
-        self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_SHOW_TUNING']  = bool(request.json.get('TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING', False))
-        self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_SMOOTHING']    = bool(request.json.get('TEMP_SENSOR__CLOUDINESS_INDEX_SMOOTHING', False))
-        self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_SENSOR']       = str(request.json['TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR'])
-        self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_USE_GROUND_SENSOR'] = bool(request.json['TEMP_SENSOR__CLOUDINESS_INDEX_USE_GROUND_SENSOR'])
-        self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_GROUND_SENSOR'] = str(request.json['TEMP_SENSOR__CLOUDINESS_INDEX_GROUND_SENSOR'])
-        self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_TEMP_UNIT']    = str(request.json['TEMP_SENSOR__CLOUDINESS_INDEX_TEMP_UNIT'])
+        self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_ENABLE']       = bool(request.json.get('TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE', self.indi_allsky_config['TEMP_SENSOR'].get('CLOUDINESS_INDEX_ENABLE', False)))
+        self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_SHOW_TUNING']  = bool(request.json.get('TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING', self.indi_allsky_config['TEMP_SENSOR'].get('CLOUDINESS_INDEX_SHOW_TUNING', False)))
+        self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_SMOOTHING']    = bool(request.json.get('TEMP_SENSOR__CLOUDINESS_INDEX_SMOOTHING', self.indi_allsky_config['TEMP_SENSOR'].get('CLOUDINESS_INDEX_SMOOTHING', False)))
+        self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_SENSOR']       = str(request.json.get('TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR', self.indi_allsky_config['TEMP_SENSOR'].get('CLOUDINESS_INDEX_SENSOR', '')))
+        self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_USE_GROUND_SENSOR'] = bool(request.json.get('TEMP_SENSOR__CLOUDINESS_INDEX_USE_GROUND_SENSOR', self.indi_allsky_config['TEMP_SENSOR'].get('CLOUDINESS_INDEX_USE_GROUND_SENSOR', False)))
+        self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_GROUND_SENSOR'] = str(request.json.get('TEMP_SENSOR__CLOUDINESS_INDEX_GROUND_SENSOR', self.indi_allsky_config['TEMP_SENSOR'].get('CLOUDINESS_INDEX_GROUND_SENSOR', '')))
+        self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_TEMP_UNIT']    = str(request.json.get('TEMP_SENSOR__CLOUDINESS_INDEX_TEMP_UNIT', self.indi_allsky_config['TEMP_SENSOR'].get('CLOUDINESS_INDEX_TEMP_UNIT', 'c')))
         for key in (
             'CLOUDINESS_INDEX_CLEAR_TEMP', 'CLOUDINESS_INDEX_CLOUDY_TEMP',
             'CLOUDINESS_INDEX_CLEAR_GROUND_TEMP', 'CLOUDINESS_INDEX_CLOUDY_GROUND_TEMP',
