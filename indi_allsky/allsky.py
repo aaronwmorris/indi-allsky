@@ -1355,9 +1355,10 @@ class IndiAllSky(object):
         """Append matching files from a directory tree to an existing list.
 
         The scan is recursive because images and generated products are stored
-        in date-based subdirectories. Passing an explicit extension list lets
-        callers reuse the same traversal for other file types; when omitted,
-        the configured image format is used. The list is updated in place so
+        in date-based subdirectories. Passing a non-empty extension list
+        lets callers reuse the same traversal for other file types; when the
+        list is omitted or empty, the configured image format is used. The
+        list is updated in place so
         callers can collect results across the entire tree without creating
         intermediate lists.
         """
