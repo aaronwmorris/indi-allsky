@@ -47,7 +47,7 @@ class IndiAllskyDetectLines(object):
         are returned and optionally drawn on the original image.
         """
         if isinstance(self._line_mask_dict[binning], type(None)):
-            # This only needs to be done once if a mask is not provided
+            # Generate and cache the line mask when it is missing for this binning.
             self._generateLineMask(original_img, binning)
 
         if isinstance(self._gradient_mask_dict[binning], type(None)):
