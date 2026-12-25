@@ -51,7 +51,11 @@ jobs:
         run: npm ci
 
       - name: Set up Python Test Virtualenv
-        run: npm run setup:venv
+        run: |
+          python -m venv .venv --system-site-packages
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -r requirements/requirements_testing.txt
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
 
       - name: Verify CSS Build
         run: |
