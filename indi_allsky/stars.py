@@ -53,6 +53,13 @@ class IndiAllSkyStars(object):
 
 
     def detectObjects(self, original_data, binning):
+        """Find star-like sources within the configured observing region.
+
+        A small blurred template is matched against the masked image. Nearby
+        threshold matches are treated as the same source so a single star does
+        not produce several detections; optional circles are drawn on the
+        original image before the detected positions are returned.
+        """
         if isinstance(self._star_mask_dict[binning], type(None)):
             # This only needs to be done once if a mask is not provided
             self._generateStarMask(original_data, binning)
