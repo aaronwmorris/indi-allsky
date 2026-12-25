@@ -269,7 +269,7 @@ class TestSyncApiViewsCoverage:
         meta_thumb = json.dumps({
             'camera_uuid': cam_uuid,
             'file_size': len(media_data),
-            'uuid': 'thumb-sync-uuid-1',
+            'uuid': '00000000-0000-4000-8000-000000000001',
             'origin': constants.IMAGE,
             'dayDate': now.strftime('%Y%m%d'),
             'createDate': now.timestamp(),
@@ -290,7 +290,7 @@ class TestSyncApiViewsCoverage:
         meta_pano_thumb = json.dumps({
             'camera_uuid': cam_uuid,
             'file_size': len(media_data),
-            'uuid': 'thumb-sync-pano-1',
+            'uuid': '00000000-0000-4000-8000-000000000002',
             'origin': constants.PANORAMA_IMAGE,
             'dayDate': now.strftime('%Y%m%d'),
             'createDate': now.timestamp(),
@@ -423,6 +423,8 @@ class TestSyncApiViewsCoverage:
             for orphan_file in day_dir.glob('*'):
                 orphan_file.unlink()
 
+            media_name = 'file.jpg' if endpoint.endswith(('/keogram', '/startrail')) else 'file.mp4'
+
             # 1. Post daytime (night=False)
             meta_day = json.dumps({
                 'camera_uuid': cam_uuid,
@@ -439,7 +441,7 @@ class TestSyncApiViewsCoverage:
             headers = make_auth_header(username, raw_key, meta_day)
             resp = client.post(
                 endpoint,
-                data={'metadata': (io.BytesIO(meta_day), 'meta.json'), 'media': (io.BytesIO(media_data), 'file.mp4')},
+                data={'metadata': (io.BytesIO(meta_day), 'meta.json'), 'media': (io.BytesIO(media_data), media_name)},
                 headers=headers,
             )
             assert resp.status_code in (200, 201)
@@ -460,7 +462,7 @@ class TestSyncApiViewsCoverage:
             headers_night = make_auth_header(username, raw_key, meta_night)
             resp_night = client.post(
                 endpoint,
-                data={'metadata': (io.BytesIO(meta_night), 'meta.json'), 'media': (io.BytesIO(media_data), 'file.mp4')},
+                data={'metadata': (io.BytesIO(meta_night), 'meta.json'), 'media': (io.BytesIO(media_data), media_name)},
                 headers=headers_night,
             )
             assert resp_night.status_code in (200, 201)
@@ -468,7 +470,7 @@ class TestSyncApiViewsCoverage:
             # 3. Post again with overwrite=False -> file_exists (lines 120-122, 211)
             resp_exists = client.post(
                 endpoint,
-                data={'metadata': (io.BytesIO(meta_night), 'meta.json'), 'media': (io.BytesIO(media_data), 'file.mp4')},
+                data={'metadata': (io.BytesIO(meta_night), 'meta.json'), 'media': (io.BytesIO(media_data), media_name)},
                 headers=headers_night,
             )
             assert resp_exists.status_code == 400
@@ -477,7 +479,7 @@ class TestSyncApiViewsCoverage:
             # 4. Put with overwrite=True -> replaces existing entry and unlinks file (lines 214-217, 235-237)
             resp_put = client.put(
                 endpoint,
-                data={'metadata': (io.BytesIO(meta_night), 'meta.json'), 'media': (io.BytesIO(media_data), 'file.mp4')},
+                data={'metadata': (io.BytesIO(meta_night), 'meta.json'), 'media': (io.BytesIO(media_data), media_name)},
                 headers=headers_night,
             )
             assert resp_put.status_code in (200, 201)
@@ -498,7 +500,7 @@ class TestSyncApiViewsCoverage:
             headers_empty = make_auth_header(username, raw_key, meta_empty)
             resp_empty = client.post(
                 endpoint,
-                data={'metadata': (io.BytesIO(meta_empty), 'meta.json'), 'media': (io.BytesIO(b''), 'empty.mp4')},
+                data={'metadata': (io.BytesIO(meta_empty), 'meta.json'), 'media': (io.BytesIO(b''), 'empty.jpg' if endpoint.endswith(('/keogram', '/startrail')) else 'empty.mp4')},
                 headers=headers_empty,
             )
             assert resp_empty.status_code in (200, 201)
@@ -677,7 +679,7 @@ class TestSyncApiViewsCoverage:
         meta_keo = json.dumps({
             'camera_uuid': cam_uuid,
             'file_size': len(media_data),
-            'uuid': 'thumb-keo-uuid-1',
+            'uuid': '00000000-0000-4000-8000-000000000003',
             'origin': constants.KEOGRAM,
             'dayDate': now.strftime('%Y%m%d'),
             'createDate': now.timestamp(),
@@ -698,7 +700,7 @@ class TestSyncApiViewsCoverage:
         meta_st = json.dumps({
             'camera_uuid': cam_uuid,
             'file_size': len(media_data),
-            'uuid': 'thumb-st-uuid-1',
+            'uuid': '00000000-0000-4000-8000-000000000004',
             'origin': constants.STARTRAIL,
             'dayDate': now.strftime('%Y%m%d'),
             'createDate': now.timestamp(),
@@ -751,7 +753,7 @@ class TestSyncApiViewsCoverage:
             tmp_media.write_bytes(media_data)
             meta_orphan = {
                 'camera_uuid': cam_uuid,
-                'uuid': 'orphan_thumb',
+                'uuid': '00000000-0000-4000-8000-000000000005',
                 'origin': constants.KEOGRAM,
                 'dayDate': now.strftime('%Y%m%d'),
                 'createDate': now.timestamp(),
@@ -767,7 +769,7 @@ class TestSyncApiViewsCoverage:
             cam = IndiAllSkyDbCameraTable.query.filter_by(uuid=cam_uuid).first()
             existing_disk_dir = tmp_path / f'ccd_{cam_uuid}' / 'timelapse' / now.strftime('%Y%m%d') / 'thumbnails'
             existing_disk_dir.mkdir(parents=True, exist_ok=True)
-            existing_disk_file = existing_disk_dir / 'nodb_thumb.jpg'
+            existing_disk_file = existing_disk_dir / '00000000-0000-4000-8000-000000000006.jpg'
             existing_disk_file.write_bytes(media_data)
 
             v_thumb = SyncApiThumbnailView()
@@ -775,7 +777,7 @@ class TestSyncApiViewsCoverage:
             tmp_media2.write_bytes(media_data)
             meta_nodb = {
                 'camera_uuid': cam_uuid,
-                'uuid': 'nodb_thumb',
+                'uuid': '00000000-0000-4000-8000-000000000006',
                 'origin': constants.KEOGRAM,
                 'dayDate': now.strftime('%Y%m%d'),
                 'createDate': now.timestamp(),
@@ -884,9 +886,10 @@ class TestBaseViewsCoverage:
             bv = BaseView()
             assert bv.verify_admin_network() is False
 
+        # Spoofed X-Forwarded-For is ignored; only request.remote_addr is trusted
         with flask_app.test_request_context('/', headers={'X-Forwarded-For': '127.0.0.1'}):
             bv = BaseView()
-            assert bv.verify_admin_network() is True
+            assert bv.verify_admin_network() is False
 
     def test_base_view_systemd_methods(self, flask_app):
         """Covers systemd unit operations with dbus mocked."""

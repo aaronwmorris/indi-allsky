@@ -90,7 +90,7 @@ def test_dng_processing_rawpy_unavailable(proc_fixture, tmp_path, dummy_camera):
     dng_file = tmp_path / 'test.dng'
     dng_file.write_bytes(b'dummy dng content')
 
-    with patch('indi_allsky.processing.rawpy', None):
+    with patch.dict('sys.modules', {'rawpy': None}):
         with pytest.raises(Exception, match='rawpy module not available'):
             proc_fixture.add(
                 dng_file,

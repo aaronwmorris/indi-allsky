@@ -43,12 +43,13 @@ def test_ws_control_message_handling(flask_app, system_db):
     ]
     mock_ws.receive.side_effect = messages
 
-    with flask_app.test_request_context("/indi-allsky/ws/control"):
+    with flask_app.test_request_context("/indi-allsky/ws/control", environ_base={"REMOTE_ADDR": "127.0.0.1"}):
         with patch.object(view, "rebootSystemd", side_effect=Exception("DBus reboot error")), \
              patch.object(view, "poweroffSystemd", side_effect=Exception("DBus poweroff error")), \
              patch.object(view, "startSystemdUnit", return_value=True), \
              patch.object(view, "stopSystemdUnit", side_effect=Exception("DBus stop error")), \
              patch.object(view, "restartSystemdUnit", return_value=True), \
+             patch.object(view, "verify_admin_network", return_value=True), \
              patch("indi_allsky.events.event_manager"):
             
             with patch("simple_websocket.Server.accept", return_value=mock_ws):
@@ -72,9 +73,10 @@ def test_ws_control_connection_closed(flask_app, system_db):
     mock_ws = MagicMock()
     mock_ws.receive.side_effect = simple_websocket.ConnectionClosed(1000, "Closed")
 
-    with flask_app.test_request_context("/indi-allsky/ws/control"):
+    with flask_app.test_request_context("/indi-allsky/ws/control", environ_base={"REMOTE_ADDR": "127.0.0.1"}):
         with patch("simple_websocket.Server.accept", return_value=mock_ws), \
              patch("indi_allsky.events.event_manager"), \
+             patch.object(view, "verify_admin_network", return_value=True), \
              patch("indi_allsky.flask.views.current_user") as mock_user:
             mock_user.is_authenticated = True
             mock_user.is_admin = True

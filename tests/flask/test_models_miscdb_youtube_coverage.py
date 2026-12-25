@@ -1193,7 +1193,8 @@ def test_models_100_coverage_additional(flask_app, tmp_path):
 
         # 187-190, 219-226: s3_prefix + s3_key fallback & successful download
         img.s3_key = 'folder/test_download.jpg'
-        with patch('requests.get') as mock_req:
+        with patch('socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 443))]), \
+             patch('requests.get') as mock_req:
             mock_resp = MagicMock()
             mock_resp.__enter__.return_value = mock_resp
             mock_resp.iter_content.return_value = [b"chunk1", b"chunk2"]

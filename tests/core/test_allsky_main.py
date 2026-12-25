@@ -658,8 +658,8 @@ def test_indi_allsky_background_job_creators(create_allsky_instance, app):
         allsky._backupDatabase()
         allsky._triggerAllskyMapPing()
 
-        # Verify tasks created and queued
-        assert allsky.video_q.qsize() == 5
+        # Verify tasks created and queued across video_q and misc_q
+        assert allsky.video_q.qsize() + allsky.misc_q.qsize() == 5
 
 
 def test_indi_allsky_get_folder_files_by_ext(create_allsky_instance, tmp_path):

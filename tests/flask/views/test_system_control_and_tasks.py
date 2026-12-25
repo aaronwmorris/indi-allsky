@@ -268,7 +268,7 @@ def test_ajax_system_info_view_upgrade_service(flask_app, system_db):
 
             # Case 1: Enough space (> 1000MB)
             mock_u = MagicMock()
-            mock_u.total = 2000 * 1024 * 1024
+            mock_u.free = 2000 * 1024 * 1024
             mock_usage.return_value = mock_u
 
             payload = {"CAMERA_ID": "1", "SERVICE_HIDDEN": flask_app.config["UPGRADE_ALLSKY_SERVICE_NAME"], "COMMAND_HIDDEN": "start"}
@@ -276,7 +276,7 @@ def test_ajax_system_info_view_upgrade_service(flask_app, system_db):
             assert res.status_code == 200
 
             # Case 2: Not enough space (< 1000MB)
-            mock_u.total = 500 * 1024 * 1024
+            mock_u.free = 500 * 1024 * 1024
             mock_usage.return_value = mock_u
             res = client.post("/indi-allsky/ajax/system", json=payload)
             assert res.status_code == 400

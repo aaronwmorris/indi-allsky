@@ -33,7 +33,7 @@ def test_checkAvailableSpace_pass(flask_app, db, mocker):
     mocker.patch('psutil.disk_partitions', return_value=[mock_partition, mock_partition2])
     
     mock_usage = mocker.MagicMock()
-    mock_usage.total = 2000 * 1024 * 1024 # 2000 MB
+    mock_usage.free = 2000 * 1024 * 1024 # 2000 MB
     mocker.patch('psutil.disk_usage', return_value=mock_usage)
     
     # Should not raise
@@ -59,7 +59,7 @@ def test_checkAvailableSpace_fail(flask_app, db, mocker):
     mocker.patch('psutil.disk_partitions', return_value=[mock_partition])
     
     mock_usage = mocker.MagicMock()
-    mock_usage.total = 500 * 1024 * 1024 # 500 MB (less than 1000)
+    mock_usage.free = 500 * 1024 * 1024 # 500 MB (less than 1000)
     mocker.patch('psutil.disk_usage', return_value=mock_usage)
     
     with pytest.raises(BackupFailure) as excinfo:

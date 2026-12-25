@@ -131,25 +131,7 @@ def darks_instance(base_config, tmp_path):
 # 1. Initialization and Properties
 # ============================================================================
 
-def test_rawpy_import_error():
-    import importlib
-    orig_import = __builtins__['__import__'] if isinstance(__builtins__, dict) else getattr(__builtins__, '__import__')
-
-    def fake_import(name, *args, **kwargs):
-        if name == 'rawpy':
-            raise ImportError("No module named 'rawpy'")
-        return orig_import(name, *args, **kwargs)
-
-    import indi_allsky.darks as darks_mod
-    with patch('builtins.__import__', side_effect=fake_import):
-        importlib.reload(darks_mod)
-        assert darks_mod.rawpy is None
-
-    # Reload with real or mock rawpy
-    mock_rawpy = MagicMock()
-    with patch.dict('sys.modules', {'rawpy': mock_rawpy}):
-        importlib.reload(darks_mod)
-        assert darks_mod.rawpy is not None
+# (rawpy is now imported lazily inside _wait_for_image to avoid OpenMP init before fork)
 
 
 
@@ -556,8 +538,8 @@ def test_wait_for_image_dng(darks_instance, tmp_path):
     dng_file = tmp_path / "frame.dng"
     dng_file.write_bytes(b"DUMMY_DNG")
 
-    # When rawpy is None
-    with patch('indi_allsky.darks.rawpy', None):
+    # When rawpy is unavailable
+    with patch.dict('sys.modules', {'rawpy': None}):
         darks_instance.image_q.put({'filename': str(dng_file)})
         with pytest.raises(Exception) as exc_info:
             darks_instance._wait_for_image(1.0)
@@ -571,7 +553,7 @@ def test_wait_for_image_dng(darks_instance, tmp_path):
     mock_rawpy._rawpy.LibRawIOError = mock_libraw_err
     mock_rawpy.imread.side_effect = mock_libraw_err("Corrupt DNG")
 
-    with patch('indi_allsky.darks.rawpy', mock_rawpy):
+    with patch.dict('sys.modules', {'rawpy': mock_rawpy}):
         darks_instance.image_q.put({'filename': str(dng_file2)})
         with pytest.raises(BadImage):
             darks_instance._wait_for_image(1.0)
@@ -586,7 +568,7 @@ def test_wait_for_image_dng(darks_instance, tmp_path):
     mock_rawpy.imread.return_value = mock_raw
 
     darks_instance.config['CFA_PATTERN'] = 'GRBG'
-    with patch('indi_allsky.darks.rawpy', mock_rawpy):
+    with patch.dict('sys.modules', {'rawpy': mock_rawpy}):
         darks_instance.image_q.put({'filename': str(dng_file3)})
         hdulist = darks_instance._wait_for_image(3.0)
         assert hdulist[0].header['INSTRUME'] == 'libcamera'
@@ -598,7 +580,7 @@ def test_wait_for_image_dng(darks_instance, tmp_path):
     dng_file4.write_bytes(b"DUMMY_DNG")
     darks_instance.config.pop('CFA_PATTERN', None)
     darks_instance.ccd_info = {'CCD_CFA': {'CFA_TYPE': {'text': 'BGGR'}}}
-    with patch('indi_allsky.darks.rawpy', mock_rawpy):
+    with patch.dict('sys.modules', {'rawpy': mock_rawpy}):
         darks_instance.image_q.put({'filename': str(dng_file4)})
         hdulist = darks_instance._wait_for_image(3.0)
         assert hdulist[0].header['BAYERPAT'] == 'BGGR'
@@ -850,7 +832,7 @@ def test_check_available_space(darks_instance):
 
     # Low space (< 600MB) triggers sleep
     low_usage = MagicMock()
-    low_usage.total = 500 * 1024 * 1024  # 500MB
+    low_usage.free = 500 * 1024 * 1024  # 500MB
     with patch('psutil.disk_partitions', return_value=[mock_part_other, mock_part_tmp]), \
          patch('psutil.disk_usage', return_value=low_usage), \
          patch('time.sleep') as mock_sleep:

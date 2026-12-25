@@ -333,16 +333,16 @@ def test_config_util_edit_variations(flask_app, db):
         iacu.save("system", "Edit test initial config")
 
         # 2. File mtime unchanged -> logs "Config not updated" (lines 1676-1679)
-        with patch("os.system", return_value=0):
+        with patch("subprocess.run", return_value=MagicMock(returncode=0)):
             iacu.edit()
 
         # 3. File updated with invalid JSON then valid JSON (lines 1671-1673 and 1682-1687)
         attempts = 0
 
-        def fake_editor(cmd):
+        def fake_editor(cmd, **kwargs):
             nonlocal attempts
             attempts += 1
-            filename = cmd.split("editor ")[1]
+            filename = cmd[1]
             if attempts == 1:
                 # write invalid JSON first to trigger JSONDecodeError
                 with open(filename, "w") as f:
@@ -356,7 +356,7 @@ def test_config_util_edit_variations(flask_app, db):
                 new_time = time.time() + 100
                 os.utime(filename, (new_time, new_time))
 
-        with patch("os.system", side_effect=fake_editor), patch("time.sleep", return_value=None):
+        with patch("subprocess.run", side_effect=fake_editor), patch("time.sleep", return_value=None):
             iacu.edit()
 
         latest = iacu._getConfigEntry()

@@ -190,16 +190,15 @@ def test_send_allsky_map_ping_image_size_limit_and_read_error(tmp_path):
     fake_response.__enter__.return_value = fake_response
     fake_response.__exit__.return_value = None
 
-    # Test image larger than 5MB
-    with patch('builtins.open', patch('builtins.open', mock_open_data=b'a' * (5 * 1024 * 1024 + 1))):
-        with patch('urllib.request.urlopen', return_value=fake_response):
-            with patch('os.path.exists', return_value=True):
-                mock_file = MagicMock()
-                mock_file.read.return_value = b'a' * (5 * 1024 * 1024 + 1)
-                mock_file.__enter__.return_value = mock_file
-                with patch('builtins.open', return_value=mock_file):
-                    send_allsky_map_ping(config, mock_logger)
-                    mock_logger.warning.assert_called_with('Allsky Map Ping: latest.jpg is larger than 5MB limit')
+    # Test image larger than 10MB
+    with patch('urllib.request.urlopen', return_value=fake_response):
+        with patch('os.path.exists', return_value=True):
+            mock_file = MagicMock()
+            mock_file.read.return_value = b'a' * (10 * 1024 * 1024 + 1)
+            mock_file.__enter__.return_value = mock_file
+            with patch('builtins.open', return_value=mock_file):
+                send_allsky_map_ping(config, mock_logger)
+                mock_logger.warning.assert_called_with('Allsky Map Ping: %s is larger than 10MB limit', 'latest.jpg')
 
     # Test file read exception
     with patch('os.path.exists', return_value=True):

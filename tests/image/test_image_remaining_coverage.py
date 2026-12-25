@@ -76,6 +76,19 @@ def worker(app, base_config, tmp_path):
             night_av=Array('i', [1, 0]),
             astro_av=Array('f', [0.0] * 10),
         )
+        from indi_allsky.processing import ImageProcessor
+        from indi_allsky import exposure as exposure_module
+        from indi_allsky.flask.miscDb import miscDb
+        from indi_allsky.miscUpload import miscUpload
+        w.image_processor = ImageProcessor(
+            w.config, w.position_av, w.exposure_av, w.gain_av,
+            w.binning_av, w.sensors_temp_av, w.sensors_user_av,
+            w.night_av, w.astro_av,
+        )
+        exposure_class = getattr(exposure_module, w.config.get('CCD_CONFIG', {}).get('EXPOSURE_CLASSNAME', 'exposure_basic'), exposure_module.exposure_basic)
+        w.exposure_o = exposure_class(w.config, w.exposure_av, w.gain_av, w.binning_av, w.night_av)
+        w._miscDb = miscDb(w.config)
+        w._miscUpload = miscUpload(w.config, w.upload_q, w.night_av)
         return w
 
 

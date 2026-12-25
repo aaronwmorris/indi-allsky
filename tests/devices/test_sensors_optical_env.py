@@ -1,3 +1,4 @@
+import math
 import sys
 from multiprocessing import Array
 from unittest.mock import MagicMock, patch, PropertyMock
@@ -184,8 +185,8 @@ def test_tsl2561_i2c():
             sensor.update()
 
         type(mock_dev).lux = PropertyMock(side_effect=TypeError("Type err"))
-        with pytest.raises(SensorReadException):
-            sensor.update()
+        data_type_err = sensor.update()
+        assert math.isnan(data_type_err['sqm_mag'])
 
 
 def test_tsl2561_init_exception():

@@ -265,14 +265,15 @@ def test_get_local_or_cached_path_remote_download_and_cache(flask_app, db):
         mock_response.iter_content.return_value = [dummy_fits_data]
         mock_response.raise_for_status = MagicMock()
 
-        with patch('requests.get', return_value=mock_response) as mock_get:
+        with patch('socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 443))]), \
+             patch('requests.get', return_value=mock_response) as mock_get:
             cached_path = fits_img.getLocalOrCachedPath()
 
             assert cached_path is not None
             assert cached_path.is_file()
             assert cached_path.name.endswith('.fits')
             assert cached_path.read_bytes() == dummy_fits_data
-            mock_get.assert_called_once_with(remote_url, stream=True, timeout=30.0)
+            mock_get.assert_called_once_with(remote_url, stream=True, timeout=30.0, allow_redirects=False)
 
             # Subsequent call should hit cache without calling requests.get again
             mock_get.reset_mock()
@@ -309,7 +310,8 @@ def test_get_local_or_cached_path_s3_key_fallback(flask_app, db):
         mock_response.iter_content.return_value = [dummy_fits_data]
         mock_response.raise_for_status = MagicMock()
 
-        with patch('requests.get', return_value=mock_response) as mock_get:
+        with patch('socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 443))]), \
+             patch('requests.get', return_value=mock_response) as mock_get:
             cached_path = fits_img.getLocalOrCachedPath(s3_prefix=s3_prefix)
 
             assert cached_path is not None
@@ -319,6 +321,7 @@ def test_get_local_or_cached_path_s3_key_fallback(flask_app, db):
                 'https://mybucket.s3.amazonaws.com/allsky/cam_1/fits/20260908/image.fits',
                 stream=True,
                 timeout=30.0,
+                allow_redirects=False,
             )
 
         if cached_path and cached_path.is_file():

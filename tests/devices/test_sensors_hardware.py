@@ -602,7 +602,11 @@ def test_tsl2591_update_and_modes():
         infrared=50,
         visible=120,
         full_spectrum=170,
+        gain=25,
+        integration_time=100,
+        raw_luminosity=(170, 50),
     )
+    sensor.gain_levels = (1, 25, 428, 9876)
     sensor.gain_night = 25
     sensor.gain_day = 1
     sensor.integration_night = 100
@@ -621,6 +625,7 @@ def test_tsl2591_update_and_modes():
 
         # 2. Day update with disable_day=True
         sensor.disable_day = True
+        astro_av[constants.ASTRO_SUN_ALT] = 10.0
         data_disabled = sensor.update()
         assert data_disabled['data'] == (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 

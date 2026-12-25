@@ -188,7 +188,7 @@ def test_fits2jpeg_view(flask_app, gallery_db):
             mock_hdulist = MagicMock()
             mock_hdulist.__getitem__.return_value = mock_hdu
             with patch('astropy.io.fits.open', return_value=mock_hdulist):
-                with patch('indi_allsky.flask.views.ImageProcessor') as mock_proc_cls:
+                with patch('indi_allsky.processing.ImageProcessor') as mock_proc_cls:
                     mock_proc = MagicMock()
                     mock_proc.image = np.zeros((100, 100, 3), dtype=np.uint8)
                     mock_proc_cls.return_value = mock_proc

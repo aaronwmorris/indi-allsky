@@ -155,13 +155,14 @@ def test_ws_events_and_control_views_messages(flask_app, system_db):
     ]
 
     mock_admin = MagicMock(is_authenticated=True, is_admin=True)
-    with flask_app.test_request_context():
+    with flask_app.test_request_context(environ_base={"REMOTE_ADDR": "127.0.0.1"}):
         with patch("indi_allsky.flask.views.current_user", mock_admin):
-            with patch("simple_websocket.Server.accept", return_value=mock_control_ws):
-                with patch("indi_allsky.events.event_manager.register"):
-                    with patch("indi_allsky.events.event_manager.unregister"):
-                        with patch.object(control_view, "rebootSystemd", side_effect=Exception("DBus unavailable")):
-                            with patch.object(control_view, "restartSystemdUnit", side_effect=Exception("DBus unavailable")):
-                                res = control_view.dispatch_request()
-                                assert res == ""
-                                assert mock_control_ws.send.call_count >= 3
+            with patch.object(control_view, "verify_admin_network", return_value=True):
+                with patch("simple_websocket.Server.accept", return_value=mock_control_ws):
+                    with patch("indi_allsky.events.event_manager.register"):
+                        with patch("indi_allsky.events.event_manager.unregister"):
+                            with patch.object(control_view, "rebootSystemd", side_effect=Exception("DBus unavailable")):
+                                with patch.object(control_view, "restartSystemdUnit", side_effect=Exception("DBus unavailable")):
+                                    res = control_view.dispatch_request()
+                                    assert res == ""
+                                    assert mock_control_ws.send.call_count >= 3

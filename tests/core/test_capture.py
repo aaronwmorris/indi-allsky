@@ -861,8 +861,8 @@ def test_capture_worker_saferun_inner_loop_exposures(capture_worker_setup, app):
         worker.moonmode = False
         worker.detectNight = MagicMock()
         worker.indiclient = make_mock_indiclient()
-        worker.shoot = MagicMock()
-        worker.setTimeSystemd = MagicMock()
+        worker.shoot = MagicMock(side_effect=lambda *a, **kw: setattr(worker, 'update_time_offset', 60))
+        worker.setTimeSystemd = MagicMock(side_effect=lambda *a, **kw: setattr(worker, '_shutdown', True))
 
         # Configure transitions and queue depths
         worker.generate_timelapse_flag = True
@@ -880,18 +880,22 @@ def test_capture_worker_saferun_inner_loop_exposures(capture_worker_setup, app):
 
         iterations = 0
 
+        fake_now = [time.time()]
+
+        def fake_time():
+            return fake_now[0]
+
         def fake_sleep(secs):
             nonlocal iterations
             iterations += 1
+            fake_now[0] += secs
             if iterations == 1:
                 # Camera ready with frame delta < -1 warning
                 worker._expUtils.EXPOSURE_CURRENT = 10.0
-            elif iterations == 2:
-                worker.update_time_offset = 60
-            elif iterations >= 3:
+            elif iterations >= 50:
                 worker._shutdown = True
 
-        with patch('time.sleep', side_effect=fake_sleep):
+        with patch('time.time', side_effect=fake_time), patch('time.sleep', side_effect=fake_sleep):
             worker.saferun()
 
         assert worker.shoot.called

@@ -478,7 +478,7 @@ def test_requests_syncapi_v1_status_error(tmp_path):
     (requests.exceptions.ConnectionError('connection error'), ConnectionFailure),
     (requests.exceptions.ReadTimeout('read timeout'), ConnectionFailure),
     (ssl.SSLCertVerificationError('ssl verification failed'), CertificateValidationFailure),
-    (requests.exceptions.SSLError('ssl error'), CertificateValidationFailure),
+    (requests.exceptions.SSLError('ssl error'), ConnectionFailure),
 ])
 def test_requests_syncapi_v1_exceptions(tmp_path, raised_exc, expected_wrapped):
     transfer = requests_syncapi_v1({})

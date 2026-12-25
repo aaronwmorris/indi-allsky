@@ -493,6 +493,7 @@ class TestAuthViewsCoverage:
             'expires_at': time.time() + 3600,
             'access_token': 'acc_tok',
             'userinfo': {
+                'sub': 'sub-oidc-new-user',
                 'preferred_username': 'oidc_new_user_test',
                 'email': 'oidcnew@example.com',
                 'name': 'OIDC New User',
@@ -501,9 +502,11 @@ class TestAuthViewsCoverage:
         }
         mock_oidc = MagicMock()
         mock_oidc.authorize_access_token.return_value = mock_token
+        mock_oidc.parse_id_token.return_value = None
         mock_oauth = MagicMock()
         mock_oauth.oidc = mock_oidc
         av.oauth = mock_oauth
+        flask_app.config['OIDC_ALLOWED_GROUPS'] = ['allsky-users']
         try:
             client = flask_app.test_client()
             resp = client.get('/indi-allsky/oidc/callback?code=abc&state=xyz', follow_redirects=False)
@@ -515,6 +518,7 @@ class TestAuthViewsCoverage:
                 assert u.data.get('idp') == 'oidc'
         finally:
             av.oauth = original_oauth
+            flask_app.config.pop('OIDC_ALLOWED_GROUPS', None)
 
     def test_oidc_callback_allowed_groups_check_list(self, flask_app, db):
         """OIDC callback with OIDC_ALLOWED_GROUPS list check - user not in group.
@@ -561,6 +565,7 @@ class TestAuthViewsCoverage:
             'expires_at': time.time() + 3600,
             'access_token': 'acc_tok',
             'userinfo': {
+                'sub': 'sub-group-str-user',
                 'preferred_username': 'group_string_user',
                 'email': 'grpstr@example.com',
                 'groups': 'allsky-users other-group',  # space-separated string
@@ -568,6 +573,7 @@ class TestAuthViewsCoverage:
         }
         mock_oidc = MagicMock()
         mock_oidc.authorize_access_token.return_value = mock_token
+        mock_oidc.parse_id_token.return_value = None
         mock_oauth = MagicMock()
         mock_oauth.oidc = mock_oidc
         av.oauth = mock_oauth
@@ -812,6 +818,7 @@ class TestAuthViewsCoverage:
         }
         mock_oidc = MagicMock()
         mock_oidc.authorize_access_token.return_value = mock_token
+        mock_oidc.parse_id_token.return_value = None
         mock_oauth = MagicMock()
         mock_oauth.oidc = mock_oidc
         av.oauth = mock_oauth
@@ -1019,17 +1026,20 @@ class TestAuthViewsCoverage:
             'id_token': 'tok',
             'expires_at': time.time() + 3600,
             'userinfo': {
+                'sub': 'sub-admin-by-user-list',
                 'preferred_username': 'admin_by_user_list',
                 'groups': 12345,  # Non-list, non-string
             },
         }
         mock_oidc = MagicMock()
         mock_oidc.authorize_access_token.return_value = mock_token
+        mock_oidc.parse_id_token.return_value = None
         mock_oauth = MagicMock()
         mock_oauth.oidc = mock_oidc
         av.oauth = mock_oauth
         flask_app.config['OIDC_ADMIN_GROUPS'] = ['admin_group']
         flask_app.config['OIDC_ADMIN_USERS'] = ['admin_by_user_list']
+        flask_app.config['OIDC_ALLOWED_USERS'] = ['admin_by_user_list']
         try:
             client = flask_app.test_client()
             resp = client.get('/indi-allsky/oidc/callback?code=abc&state=xyz',
@@ -1045,6 +1055,7 @@ class TestAuthViewsCoverage:
             av.oauth = original_oauth
             flask_app.config.pop('OIDC_ADMIN_GROUPS', None)
             flask_app.config.pop('OIDC_ADMIN_USERS', None)
+            flask_app.config.pop('OIDC_ALLOWED_USERS', None)
 
     def test_logout_user_with_no_data(self, flask_app, db):
         """Covers auth_views.py line 350 (logout with user having no data)."""
