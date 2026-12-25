@@ -27,6 +27,11 @@ class WindSpeedSensorWhSpWs01(SensorBase):
 
 
     def __init__(self, *args, **kwargs):
+        """Initialize the pulse input and start the first measurement window.
+
+        The callback only counts edges; elapsed time is measured later by update(),
+        keeping GPIO handling independent of the sensor polling interval.
+        """
         super(WindSpeedSensorWhSpWs01, self).__init__(*args, **kwargs)
 
         pin_1_name = kwargs.get('pin_1_name')
@@ -80,11 +85,21 @@ class WindSpeedSensorWhSpWs01(SensorBase):
 
 
     def _count_pulse(self):
+        """Count one debounced anemometer pulse under the shared lock.
+
+        The same lock protects the update-time snapshot and reset, ensuring each
+        pulse belongs to exactly one measurement interval.
+        """
         with self._pulse_lock:
             self._pulse_count += 1
 
 
     def _convert_wind_speed(self, wind_speed_mps):
+        """Convert metres per second to the configured display unit when requested.
+
+        The sensor calculation remains in SI units; conversion happens only at the
+        output boundary so the pulse-frequency formula is independent of preferences.
+        """
         convert = {
             'mph': self.mps2miph,
             'knots': self.mps2knots,
@@ -94,6 +109,12 @@ class WindSpeedSensorWhSpWs01(SensorBase):
 
 
     def update(self):
+        """Calculate wind speed from pulses received since the previous update.
+
+        A monotonic interval avoids wall-clock adjustments affecting the result, and
+        taking the count and resetting it under one lock prevents lost or double-counted
+        pulses at the boundary between measurement windows.
+        """
         # The pulse window is timed with a monotonic clock because the wall clock can
         # jump (NTP sync after boot on a Pi without an RTC, manual changes), which would
         # inflate the speed or produce a negative interval.
@@ -124,6 +145,7 @@ class WindSpeedSensorWhSpWs01(SensorBase):
 
 
     def deinit(self):
+        """Close the GPIO input when the sensor worker shuts down or setup fails."""
         if self.input_device is not None:
             try:
                 self.input_device.close()
