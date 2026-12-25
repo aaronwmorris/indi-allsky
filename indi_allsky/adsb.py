@@ -143,7 +143,7 @@ class AdsbAircraftHttpWorker(Thread):
         applied to keep low aircraft out of the overlay.
 
         Results include identifying, position, distance, elevation, altitude
-        and azimuth fields, and are sorted by apparent altitude (highest first).
+        and azimuth fields, sorted by apparent altitude (highest first).
         """
         alt_min_deg = self.config.get('ADSB', {}).get('ALT_DEG_MIN', 20.0)
 
@@ -349,8 +349,8 @@ class AdsbAircraftHttpWorker(Thread):
         """Return the Earth's surface drop-off over a ground distance in metres.
 
         This approximates the Earth's curvature drop below the observer's
-        local tangent using a spherical-Earth model and the class's Earth-radius
-        constant. adsb_calculate() uses the result to account for curvature
+        local tangent using a spherical-Earth model and the class's
+        Earth-radius constant. adsb_calculate() uses the result to account for curvature
         when judging aircraft visibility.
         """
         return self.R_EARTH_m - (self.R_EARTH_m * math.cos(c_m / self.R_EARTH_m))
