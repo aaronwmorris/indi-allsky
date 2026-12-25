@@ -1692,6 +1692,11 @@ class DarkFramesView(TemplateView):
                     self.indi_allsky_config,
                 ),
             )
+            # The shortest dark is one second, also for a shorter maximum exposure.
+            dark_execution_preview['exposure_max'] = max(
+                1.0,
+                dark_execution_preview['exposure_max'],
+            )
             dark_execution_preview['analysis'] = dark_analysis
             dark_execution_preview['temperature_range_source'] = temperature_preferences[
                 'range_source'

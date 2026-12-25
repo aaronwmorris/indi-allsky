@@ -1976,19 +1976,19 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                             </h5>
                             <p id="dark-recommendation-description" class="tw:text-sm tw:text-base-content/70 tw:mt-1 tw:max-w-3xl">
                                 {% if dark_analysis.suggested_action == 'none' %}
-                                All {{ dark_analysis.target_count }} recommended master sets have a matching dark and map at the required temperature. Nothing needs capturing.
+                                {% if dark_analysis.target_count == 1 %}The recommended master set has{% else %}All {{ dark_analysis.target_count }} recommended master sets have{% endif %} a matching dark and map at the required temperature. Nothing needs capturing.
                                 {% elif dark_analysis.suggested_action == 'temperature' %}
                                 The library already works. Capturing {{ dark_analysis.suggested_target_count }} set{% if dark_analysis.suggested_target_count != 1 %}s{% endif %} at the cooler target (Config → Camera) or current temperature would improve matching.
                                 {% elif dark_analysis.suggested_action == 'complete' %}
                                 {% if dark_analysis.temperature_checked %}
                                 {{ dark_analysis.structural_ready_target_count }} of {{ dark_analysis.target_count }} recommended sets match across all temperatures; {{ dark_analysis.temperature_ready_target_count }} match here. The plan adds the {{ dark_analysis.suggested_target_count }} missing set{% if dark_analysis.suggested_target_count != 1 %}s{% endif %} and keeps every stored master.
                                 {% else %}
-                                {{ dark_analysis.structural_ready_target_count }} of {{ dark_analysis.target_count }} recommended sets already match. The plan adds only the {{ dark_analysis.suggested_target_count }} missing sets and keeps every stored master.
+                                {{ dark_analysis.structural_ready_target_count }} of {{ dark_analysis.target_count }} recommended sets already match. The plan adds only the {{ dark_analysis.suggested_target_count }} missing set{% if dark_analysis.suggested_target_count != 1 %}s{% endif %} and keeps every stored master.
                                 {% endif %}
                                 {% elif dark_library_empty %}
-                                No complete dark-and-map pairs are stored for this camera. The plan captures all {{ dark_analysis.target_count }} recommended sets.
+                                No complete dark-and-map pairs are stored for this camera. The plan captures {% if dark_analysis.target_count == 1 %}the recommended set{% else %}all {{ dark_analysis.target_count }} recommended sets{% endif %}.
                                 {% else %}
-                                Stored files do not match the current camera setup. The plan captures {{ dark_analysis.target_count }} compatible sets and keeps the old files.
+                                Stored files do not match the current camera setup. The plan captures {{ dark_analysis.target_count }} compatible set{% if dark_analysis.target_count != 1 %}s{% endif %} and keeps the old files.
                                 {% endif %}
                             </p>
                         </div>
@@ -2121,14 +2121,14 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                     </div>
                     <div id="dark-refresh-option" class="dark-update-option{% if dark_execution_preview.strategy == 'refresh' %} dark-update-option--selected{% endif %} tw:p-3">
                         <div class="tw:font-semibold tw:text-sm">Replace recommended sets</div>
-                        <div id="dark-refresh-option-description" class="tw:text-xs tw:text-base-content/60 tw:mt-1">Capture all {{ dark_analysis.refresh_target_count }} recommended sets. Each new pair becomes active and deactivates its older equivalent. Other sets stay active.</div>
+                        <div id="dark-refresh-option-description" class="tw:text-xs tw:text-base-content/60 tw:mt-1">Capture {% if dark_analysis.refresh_target_count == 1 %}the recommended set{% else %}all {{ dark_analysis.refresh_target_count }} recommended sets{% endif %}. Each new pair becomes active and deactivates its older equivalent. Other sets stay active.</div>
                     </div>
                     <div id="dark-rebuild-option" class="dark-update-option{% if dark_execution_preview.strategy == 'rebuild' %} dark-update-option--selected{% endif %} tw:p-3">
                         <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
                             <div class="tw:font-semibold tw:text-sm">Build or rebuild profiles</div>
                             <span id="dark-rebuild-option-badge" class="tw:badge tw:badge-primary tw:badge-sm{% if dark_analysis.suggested_action != 'rebuild' %} tw:hidden{% endif %}">Recommended</span>
                         </div>
-                        <div id="dark-rebuild-option-description" class="tw:text-xs tw:text-base-content/60 tw:mt-1">Capture all {{ dark_analysis.rebuild_target_count }} recommended sets. Each new pair replaces its older equivalent. After a successful run, extra sets in the selected profiles and temperature range become inactive.</div>
+                        <div id="dark-rebuild-option-description" class="tw:text-xs tw:text-base-content/60 tw:mt-1">Capture {% if dark_analysis.rebuild_target_count == 1 %}the recommended set{% else %}all {{ dark_analysis.rebuild_target_count }} recommended sets{% endif %}. Each new pair replaces its older equivalent. After a successful run, extra sets in the selected profiles and temperature range become inactive.</div>
                     </div>
                     <div id="dark-custom-option" class="dark-update-option{% if dark_execution_preview.strategy == 'custom' %} dark-update-option--selected{% endif %} tw:p-3">
                         <div class="tw:font-semibold tw:text-sm">Edit the plan manually</div>
@@ -2480,7 +2480,7 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                 </div>
                 <div class="dark-library-storage-summary-cell">
                     <div class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/50">Stored darks and maps</div>
-                    <div class="tw:font-semibold tw:text-sm tw:mt-1">{{ dark_library_catalog.entry_count }} files</div>
+                    <div class="tw:font-semibold tw:text-sm tw:mt-1">{{ dark_library_catalog.entry_count }} file{% if dark_library_catalog.entry_count != 1 %}s{% endif %}</div>
                 </div>
                 <div class="dark-library-storage-summary-cell">
                     <div class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/50">Storage used</div>
@@ -2525,7 +2525,7 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                                 {% if dark_library_task_active %}disabled{% endif %}>
                             <button type="button" class="dark-library-scope-nav" data-scope-kind="Camera library"
                                 data-scope-title="{{ library.friendly_name }}"
-                                data-scope-summary="{{ library.master_set_count }} master set{% if library.master_set_count != 1 %}s{% endif %} · {{ library.entry_count }} files · {{ library.size }}"
+                                data-scope-summary="{{ library.master_set_count }} master set{% if library.master_set_count != 1 %}s{% endif %} · {{ library.entry_count }} file{% if library.entry_count != 1 %}s{% endif %} · {{ library.size }}"
                                 data-camera-id="{{ library.id }}"
                                 data-camera-target="{{ library.id }}"
                                 data-label="camera library {{ library.friendly_name }}"
@@ -2534,7 +2534,7 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                                 data-activate-selection='{{ library.activatable_selection | tojson | forceescape }}'
                                 data-deactivate-selection='{{ library.active_selection | tojson | forceescape }}'>
                                 <span class="dark-library-scope-nav-main"><strong>{{ library.friendly_name }}</strong>{% if library.current %}<span class="tw:badge tw:badge-ghost tw:badge-sm">Current</span>{% endif %}<span class="dark-library-scope-role-badge dark-library-action-scope-badge tw:badge tw:badge-neutral">Actions</span></span>
-                                <span class="dark-library-scope-nav-meta"><span>{{ library.master_set_count }} sets · temperature groups ±{{ "%g"|format(library.temperature_range) }}°C</span><span>{{ library.size }}</span></span>
+                                <span class="dark-library-scope-nav-meta"><span>{{ library.master_set_count }} set{% if library.master_set_count != 1 %}s{% endif %} · temperature groups ±{{ "%g"|format(library.temperature_range) }}°C</span><span>{{ library.size }}</span></span>
                             </button>
                         </div>
                     {% endfor %}
@@ -2558,7 +2558,7 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                                 {% if dark_library_task_active %}disabled{% endif %}>
                             <button type="button" class="dark-library-scope-nav" data-scope-kind="Image profile"
                                 data-scope-title="{{ profile.width if profile.width is not none else '?' }}×{{ profile.height if profile.height is not none else '?' }} · bin {{ profile.binning }} · {{ profile.bit_depth if profile.bit_depth is not none else 'unknown' }} bit"
-                                data-scope-summary="{{ profile.master_set_count }} master set{% if profile.master_set_count != 1 %}s{% endif %} · {{ profile.entry_count }} files · {{ profile.size }}"
+                                data-scope-summary="{{ profile.master_set_count }} master set{% if profile.master_set_count != 1 %}s{% endif %} · {{ profile.entry_count }} file{% if profile.entry_count != 1 %}s{% endif %} · {{ profile.size }}"
                                 data-camera-id="{{ library.id }}"
                                 data-profile-target="{{ profile_key }}"
                                 data-label="this image profile for {{ library.friendly_name }}"
@@ -2567,7 +2567,7 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                                 data-activate-selection='{{ profile.activatable_selection | tojson | forceescape }}'
                                 data-deactivate-selection='{{ profile.active_selection | tojson | forceescape }}'>
                                 <span class="dark-library-scope-nav-main"><strong>{{ profile.width if profile.width is not none else '?' }}×{{ profile.height if profile.height is not none else '?' }}</strong><span class="dark-library-scope-role-badge dark-library-action-scope-badge tw:badge tw:badge-neutral">Actions</span></span>
-                                <span class="dark-library-scope-nav-meta"><span>bin {{ profile.binning }} · {{ profile.bit_depth if profile.bit_depth is not none else 'unknown' }} bit</span><span>{{ profile.master_set_count }} sets</span></span>
+                                <span class="dark-library-scope-nav-meta"><span>bin {{ profile.binning }} · {{ profile.bit_depth if profile.bit_depth is not none else 'unknown' }} bit</span><span>{{ profile.master_set_count }} set{% if profile.master_set_count != 1 %}s{% endif %}</span></span>
                             </button>
                         </div>
                         {% endfor %}
@@ -2595,7 +2595,7 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                                 {% if dark_library_task_active %}disabled{% endif %}>
                             <button type="button" class="dark-library-scope-nav" data-scope-kind="Temperature group"
                                 data-scope-title="{{ layer.temperature_label }}"
-                                data-scope-summary="{{ layer.master_set_count }} master set{% if layer.master_set_count != 1 %}s{% endif %} · {{ layer.entry_count }} files · {{ layer.size }}"
+                                data-scope-summary="{{ layer.master_set_count }} master set{% if layer.master_set_count != 1 %}s{% endif %} · {{ layer.entry_count }} file{% if layer.entry_count != 1 %}s{% endif %} · {{ layer.size }}"
                                 data-camera-id="{{ library.id }}"
                                 data-layer-target="{{ layer_key }}"
                                 data-label="the {{ layer.temperature_label }} temperature group for {{ library.friendly_name }}"
@@ -2643,9 +2643,9 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                         <div>
                             <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/50">Listed below · Temperature group</span>
                             <div class="tw:font-semibold tw:text-sm tw:mt-1">{{ layer.temperature_label }}</div>
-                            <div class="tw:text-xs tw:text-base-content/60 tw:mt-0.5">{{ layer.entry_count }} files from this temperature group only · {{ library.friendly_name }} · {{ profile.width if profile.width is not none else '?' }}×{{ profile.height if profile.height is not none else '?' }} · bin {{ profile.binning }} · {{ profile.bit_depth if profile.bit_depth is not none else 'unknown' }} bit</div>
+                            <div class="tw:text-xs tw:text-base-content/60 tw:mt-0.5">{{ layer.entry_count }} file{% if layer.entry_count != 1 %}s{% endif %} from this temperature group only · {{ library.friendly_name }} · {{ profile.width if profile.width is not none else '?' }}×{{ profile.height if profile.height is not none else '?' }} · bin {{ profile.binning }} · {{ profile.bit_depth if profile.bit_depth is not none else 'unknown' }} bit</div>
                         </div>
-                        <span class="tw:badge tw:badge-ghost tw:badge-sm">{{ layer.master_set_count }} sets</span>
+                        <span class="tw:badge tw:badge-ghost tw:badge-sm">{{ layer.master_set_count }} set{% if layer.master_set_count != 1 %}s{% endif %}</span>
                     </div>
                     <div class="tw:overflow-x-auto">
                         <table class="dark-library-master-table tw:table tw:table-sm tw:w-full">
@@ -2827,7 +2827,7 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                                         {% endif %}
                                         {% if dark.eligibility_reason_label %}<span class="tw:block tw:text-[0.625rem] tw:text-base-content/50 tw:mt-1">{{ dark.eligibility_reason_label }}</span>{% endif %}
                                     </td>
-                                    <td data-search="{% if dark.partner_id is none %}unpaired{% else %}paired{% endif %}">
+                                    <td data-order="{{ dark.partner_id or 0 }}" data-search="{% if dark.partner_id is none %}unpaired{% else %}paired{% endif %}">
                                         {% if dark.partner_id is none %}
                                         <span class="tw:badge tw:badge-warning tw:badge-sm">Missing map</span>
                                         {% else %}
@@ -2848,8 +2848,8 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                                     </td>
                                     <td class="dark-col-image-profile tw:font-mono tw:whitespace-nowrap">{{ dark.width }}×{{ dark.height }} · bin {{ dark.binmode }} · {{ dark.bitdepth }} bit</td>
                                     <td class="tw:font-mono">{{ "%0.2f"|format(dark.gain | float) }}</td>
-                                    <td class="tw:font-mono">{{ dark.exposure }}s</td>
-                                    <td class="tw:font-mono tw:whitespace-nowrap">
+                                    <td class="tw:font-mono" data-order="{{ dark.exposure }}">{{ dark.exposure }}s</td>
+                                    <td class="tw:font-mono tw:whitespace-nowrap" data-order="{{ -1000 if dark.temp is none else dark.temp }}">
                                         {% if dark.temp is none %}
                                         <span class="tw:text-warning">Not recorded</span>
                                         {% elif dark.temp < -100 %}
@@ -2862,9 +2862,11 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                                     <td class="dark-col-diagnostic tw:font-mono">{{ "%0.1f"|format(dark.adu | float) }}</td>
                                     <td class="dark-col-diagnostic tw:font-mono tw:text-warning">{{ dark.hot_pixels }}</td>
                                     <td class="dark-col-process">
+                                        {% if dark.exists %}
                                         <a href="{{ url_for('indi_allsky.image_processing_view', type='dark', id=dark.id) }}" class="tw:btn tw:btn-xs tw:btn-neutral tw:btn-outline tw:gap-1 tw:no-underline">
                                             <i class="tw:icon-[lucide--play] tw:w-3 tw:h-3"></i> Inspect
                                         </a>
+                                        {% endif %}
                                     </td>
                                     <td class="dark-col-file" data-search="{% if dark.exists %}present{% else %}missing-file{% endif %}">
                                         {% if dark.exists %}
@@ -2875,7 +2877,7 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                                         <span class="tw:badge tw:badge-error tw:badge-sm">Missing file</span>
                                         {% endif %}
                                     </td>
-                                    <td class="dark-col-diagnostic tw:font-mono">{{ "%0.1f"|format(dark.size_mb | float) }} MB</td>
+                                    <td class="dark-col-diagnostic tw:font-mono" data-order="{{ dark.size_mb }}">{{ "%0.1f"|format(dark.size_mb | float) }} MB</td>
                                     <td class="dark-col-diagnostic tw:pr-4 tw:text-base-content/70">{{ dark.method }}</td>
                                 </tr>
                                 {% endfor %}
@@ -2964,7 +2966,7 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                                         {% endif %}
                                         {% if bpm.eligibility_reason_label %}<span class="tw:block tw:text-[0.625rem] tw:text-base-content/50 tw:mt-1">{{ bpm.eligibility_reason_label }}</span>{% endif %}
                                     </td>
-                                    <td data-search="{% if bpm.partner_id is none %}unpaired{% else %}paired{% endif %}">
+                                    <td data-order="{{ bpm.partner_id or 0 }}" data-search="{% if bpm.partner_id is none %}unpaired{% else %}paired{% endif %}">
                                         {% if bpm.partner_id is none %}
                                         <span class="tw:badge tw:badge-warning tw:badge-sm">Missing dark</span>
                                         {% else %}
@@ -2985,8 +2987,8 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                                     </td>
                                     <td class="dark-col-image-profile tw:font-mono tw:whitespace-nowrap">{{ bpm.width }}×{{ bpm.height }} · bin {{ bpm.binmode }} · {{ bpm.bitdepth }} bit</td>
                                     <td class="tw:font-mono">{{ "%0.2f"|format(bpm.gain | float) }}</td>
-                                    <td class="tw:font-mono">{{ bpm.exposure }}s</td>
-                                    <td class="tw:font-mono tw:whitespace-nowrap">
+                                    <td class="tw:font-mono" data-order="{{ bpm.exposure }}">{{ bpm.exposure }}s</td>
+                                    <td class="tw:font-mono tw:whitespace-nowrap" data-order="{{ -1000 if bpm.temp is none else bpm.temp }}">
                                         {% if bpm.temp is none %}
                                         <span class="tw:text-warning">Not recorded</span>
                                         {% elif bpm.temp < -100 %}
@@ -2999,9 +3001,11 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                                     <td class="dark-col-diagnostic tw:font-mono">{{ "%0.1f"|format(bpm.adu | float) }}</td>
                                     <td class="dark-col-diagnostic tw:font-mono tw:text-warning">{{ bpm.hot_pixels }}</td>
                                     <td class="dark-col-process">
+                                        {% if bpm.exists %}
                                         <a href="{{ url_for('indi_allsky.image_processing_view', type='bpm', id=bpm.id) }}" class="tw:btn tw:btn-xs tw:btn-neutral tw:btn-outline tw:gap-1 tw:no-underline">
                                             <i class="tw:icon-[lucide--play] tw:w-3 tw:h-3"></i> Inspect
                                         </a>
+                                        {% endif %}
                                     </td>
                                     <td class="dark-col-file" data-search="{% if bpm.exists %}present{% else %}missing-file{% endif %}">
                                         {% if bpm.exists %}
@@ -3012,7 +3016,7 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                                         <span class="tw:badge tw:badge-error tw:badge-sm">Missing file</span>
                                         {% endif %}
                                     </td>
-                                    <td class="dark-col-diagnostic tw:font-mono">{{ "%0.1f"|format(bpm.size_mb | float) }} MB</td>
+                                    <td class="dark-col-diagnostic tw:font-mono" data-order="{{ bpm.size_mb }}">{{ "%0.1f"|format(bpm.size_mb | float) }} MB</td>
                                     <td class="dark-col-diagnostic tw:pr-4 tw:text-base-content/70">{{ bpm.method }}</td>
                                 </tr>
                                 {% endfor %}
@@ -3977,14 +3981,19 @@ function renderDarkRecommendation(plan) {
     const action = analysis.suggested_action || 'rebuild';
     const libraryEmpty = $('#dark-recommendation-card').attr('data-library-empty') === 'true';
     const masterSetText = (count) => count + ' master set' + (count === 1 ? '' : 's');
+    const recommendedSetsText = (count) => (
+        count === 1 ? 'the recommended set' : 'all ' + count + ' recommended sets'
+    );
 
     let title;
     let description;
     let badgeText;
     if (action === 'none') {
         title = 'No library update needed';
-        description = 'All ' + targetCount
-            + ' recommended master sets have a matching dark and map at the required temperature. Nothing needs capturing.';
+        description = (targetCount === 1
+            ? 'The recommended master set has'
+            : 'All ' + targetCount + ' recommended master sets have')
+            + ' a matching dark and map at the required temperature. Nothing needs capturing.';
         badgeText = 'Nothing to capture';
     } else if (action === 'temperature') {
         title = 'Add missing sets';
@@ -4004,13 +4013,13 @@ function renderDarkRecommendation(plan) {
         badgeText = 'Capture ' + suggestedCount + ' set' + (suggestedCount === 1 ? '' : 's');
     } else if (libraryEmpty) {
         title = 'Build or rebuild profiles';
-        description = 'No complete dark-and-map pairs are stored for this camera. The plan captures all '
-            + targetCount + ' recommended sets.';
+        description = 'No complete dark-and-map pairs are stored for this camera. The plan captures '
+            + recommendedSetsText(targetCount) + '.';
         badgeText = 'Capture ' + suggestedCount + ' set' + (suggestedCount === 1 ? '' : 's');
     } else {
         title = 'Build or rebuild profiles';
         description = 'Stored files do not match the current camera setup. The plan captures '
-            + targetCount + ' compatible sets and keeps the old files.';
+            + targetCount + ' compatible set' + (targetCount === 1 ? '' : 's') + ' and keeps the old files.';
         badgeText = 'Capture ' + suggestedCount + ' set' + (suggestedCount === 1 ? '' : 's');
     }
 
@@ -4083,12 +4092,12 @@ function renderDarkRecommendation(plan) {
         + '. Stored masters do not change.'
     );
     $('#dark-refresh-option-description').text(
-        'Capture all ' + refreshTargetCount
-        + ' recommended sets. Each new pair becomes active and deactivates its older equivalent. Other sets stay active.'
+        'Capture ' + recommendedSetsText(refreshTargetCount)
+        + '. Each new pair becomes active and deactivates its older equivalent. Other sets stay active.'
     );
     $('#dark-rebuild-option-description').text(
-        'Capture all ' + rebuildTargetCount
-        + ' recommended sets. Each new pair replaces its older equivalent. Extra sets in the selected profiles and temperature range become inactive.'
+        'Capture ' + recommendedSetsText(rebuildTargetCount)
+        + '. Each new pair replaces its older equivalent. Extra sets in the selected profiles and temperature range become inactive.'
     );
     $('#dark-refresh-rebuild-note')
         .toggleClass('tw:hidden', refreshTargetCount === 0 || refreshTargetCount !== rebuildTargetCount)
@@ -4190,7 +4199,7 @@ function renderDarkPlan(plan, preservedGroupState, keepGroups) {
                         <input type="checkbox" class="dark-group-enabled tw:checkbox tw:checkbox-sm tw:mt-0.5 tw:shrink-0" aria-label="Include ${darkEscape(group.source_label)} capture group" checked>
                         <span class="tw:min-w-0">
                             <span class="tw:block tw:font-semibold tw:text-sm tw:break-words">${darkEscape(group.source_label)}</span>
-                            <span class="tw:block tw:text-xs tw:text-base-content/50 tw:capitalize">${darkEscape(group.capture_period)} profile · selected</span>
+                            <span class="tw:block tw:text-xs tw:text-base-content/50 tw:capitalize">${darkEscape(group.capture_period)} profile · <span class="dark-group-state">selected</span></span>
                         </span>
                     </label>
                     <div class="tw:text-right tw:shrink-0">
@@ -4404,6 +4413,11 @@ function syncDarkCaptureGroupStrategy(manualChange) {
             darkSingleStrategySelectionExplicit = false;
         }
     }
+    $('.dark-plan-row').each(function() {
+        $(this).find('.dark-group-state').text(
+            $(this).find('.dark-group-enabled').is(':checked') ? 'selected' : 'not selected'
+        );
+    });
     const currentSignature = darkCaptureGroupSignature(readDarkCaptureGroupState());
     const groupsChanged = darkCaptureGroupBaseline !== null
         && currentSignature !== darkCaptureGroupBaseline;
@@ -4748,6 +4762,8 @@ function updateDarkRemovalConfirmation() {
 }
 
 function resetDarkLibraryConfirmation() {
+    // The close event can arrive after the next confirmation has opened.
+    if (document.getElementById('dark-library-confirmation-modal')?.open) return;
     const returnFocus = darkLibraryConfirmationTrigger;
     pendingDarkRemoval = null;
     pendingDarkEligibility = null;
@@ -5049,7 +5065,7 @@ function updateDarkMarkedSelection() {
     });
     const kindSummary = Object.keys(kindCounts).map(function(kind) {
         const count = kindCounts[kind];
-        return count + ' ' + kind + (count === 1 ? '' : 's');
+        return count + ' ' + (count === 1 ? kind : kind.replace(/y$/, 'ie') + 's');
     }).join(', ');
 
     allCheckboxes.each(function() {
@@ -5076,10 +5092,7 @@ function updateDarkMarkedSelection() {
     darkSetButtonSelectionBatches(button, removalBatches);
     button
         .attr('data-label', selected.length + ' selected library item' + (selected.length === 1 ? '' : 's'))
-        .prop('disabled', !removalBatches.length || blocked)
-        .text(selected.length
-            ? 'Delete selection'
-            : 'Delete selected');
+        .prop('disabled', !removalBatches.length || blocked);
     darkSetButtonSelectionBatches(excludeButton, deactivateBatches);
     excludeButton
         .attr('data-label', 'active files in the selected library items')
@@ -5412,10 +5425,10 @@ function renderDarkProgress(status) {
     );
     const deletedDarks = Number(status.deleted_dark_frames) || 0;
     const deletedMaps = Number(status.deleted_bad_pixel_maps) || 0;
-    $('#dark-progress-removal-result').text(status.status === 'success'
+    $('#dark-progress-removal-result').text(status.status === 'success' || deletedDarks || deletedMaps
         ? deletedDarks + ' dark' + (deletedDarks === 1 ? '' : 's')
             + ' + ' + deletedMaps + ' map' + (deletedMaps === 1 ? '' : 's')
-        : 'Pending');
+        : (terminal ? '—' : 'Pending'));
     $('#dark-progress-removal-elapsed').text(status.elapsed_time || '0h 00m 00s');
     const cleanupWarnings = Array.isArray(status.cleanup_warnings) ? status.cleanup_warnings : [];
     $('#dark-progress-removal-warnings')
@@ -5559,6 +5572,13 @@ function applyDarkLibraryFilter(tableId, filterName, focusedId) {
     table.draw();
 }
 
+const darkTableExportOptions = {
+    columns: ':not(.dark-col-process)',
+    customizeData: function(data) {
+        data.body = data.body.map((row) => row.map((value) => String(value).replace(/\s+/g, ' ').trim()));
+    },
+};
+
 function init() {
     darkFramesDataTable = new DataTable('#darks-table', {
         searching: true,
@@ -5569,9 +5589,9 @@ function init() {
             topEnd: 'search',
         },
         buttons: [
-            {extend: 'copy', exportOptions: {columns: ':not(.dark-col-process)'}},
-            {extend: 'csv', exportOptions: {columns: ':not(.dark-col-process)'}},
-            {extend: 'excel', exportOptions: {columns: ':not(.dark-col-process)'}},
+            {extend: 'copy', exportOptions: darkTableExportOptions},
+            {extend: 'csv', exportOptions: darkTableExportOptions},
+            {extend: 'excel', exportOptions: darkTableExportOptions},
         ]
     });
 
@@ -5584,9 +5604,9 @@ function init() {
             topEnd: 'search',
         },
         buttons: [
-            {extend: 'copy', exportOptions: {columns: ':not(.dark-col-process)'}},
-            {extend: 'csv', exportOptions: {columns: ':not(.dark-col-process)'}},
-            {extend: 'excel', exportOptions: {columns: ':not(.dark-col-process)'}},
+            {extend: 'copy', exportOptions: darkTableExportOptions},
+            {extend: 'csv', exportOptions: darkTableExportOptions},
+            {extend: 'excel', exportOptions: darkTableExportOptions},
         ]
     });
 }

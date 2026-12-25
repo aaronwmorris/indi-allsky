@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -519,6 +520,12 @@ def test_library_tabs_show_health_pairing_compatibility_and_temperature_range():
     bpm_table = html.split('<table id="bpm-table"', 1)[1].split('</table>', 1)[0]
     assert dark_table.split('</thead>', 1)[0].count('<th ') == 15
     assert bpm_table.split('</thead>', 1)[0].count('<th ') == 15
+    # Values with a unit or a label are sorted as numbers.
+    for table, orders in ((dark_table, ('201', '30', '20.0', '1.5')), (bpm_table, ('101', '30', '-1000', '1.5'))):
+        assert tuple(re.findall(r'data-order="([^"]*)"', table)) == orders
+    # A missing file cannot be inspected.
+    assert ' Inspect\n' in dark_table
+    assert ' Inspect\n' not in bpm_table
 
 
 def test_library_tables_drop_secondary_columns_before_calibration_identity():
@@ -619,6 +626,20 @@ def test_capture_groups_reflow_as_cards_instead_of_squeezing_table_columns():
     assert 'class="dark-plan-row-fields"' in html
     assert 'Output and target temperature' in html
     assert 'tw:min-w-48' not in html
+
+
+def test_one_recommended_set_is_not_written_as_several():
+    for action, texts in {
+        'none': ('The recommended master set has a matching dark and map',),
+        'rebuild': ('The plan captures the recommended set.', 'Capture the recommended set. Each new pair'),
+    }.items():
+        html = _render_builder(
+            action, stored_dark_count=0, stored_bpm_count=0, ready_count=0,
+            suggested_count=1, target_count=1,
+        )
+        for text in texts:
+            assert text in html
+        assert not re.search(r'\b1 (recommended|compatible|master) sets', html)
 
 
 def test_library_removal_explains_temperature_groups_and_master_status():

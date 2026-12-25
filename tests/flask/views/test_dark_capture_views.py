@@ -129,6 +129,20 @@ def test_recommended_plan_with_a_fractional_maximum_can_be_started(dark_page):
     assert IndiAllSkyDbTaskQueueTable.query.filter_by(id=started['task_id']).one().state == TaskQueueState.MANUAL
 
 
+def test_recommended_plan_with_a_maximum_below_a_second_can_be_started(dark_page):
+    dark_page.configure(CCD_EXPOSURE_MAX=0.5)
+    page = dark_page.client.get('/indi-allsky/darks').get_data(as_text=True)
+    field = page[page.index('id="dark-exposure-max"'):].split('>')[0]
+    assert 'min="1" max="1.0"' in field
+    assert 'value="1.0"' in field
+
+    status, plan = dark_page.plan(exposure_max=1)
+    assert status == 200, plan
+    assert _exposures(plan) == {1}
+    status, started = dark_page.start(plan, exposure_max=1)
+    assert status == 200, started
+
+
 def test_camera_sqm_exposure_above_the_maximum_can_be_started(dark_page):
     dark_page.configure(CAMERA_SQM={'ENABLE': True, 'EXPOSURE': 45, 'GAIN': 100, 'BINNING': 1})
     status, plan = dark_page.plan()

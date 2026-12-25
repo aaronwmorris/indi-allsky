@@ -210,3 +210,83 @@ test('the page stays on the result while it has warnings to show', () => {
     context.scheduleDarkBuilderReturn({...done, cleanup_warnings: []});
     assert.equal(timers.length, 1);
 });
+
+// Accepts every jQuery call and keeps the text written to each selector.
+function recorder() {
+    const output = {};
+    const $ = selector => {
+        const element = new Proxy({}, {
+            get: (target, name) => {
+                if (name !== 'text') return () => element;
+                return value => { output[selector] = value; return element; };
+            },
+        });
+        return element;
+    };
+    return {$, output};
+}
+
+test('several selected camera libraries are written correctly', () => {
+    const {$, output} = recorder();
+    const summary = kinds => {
+        const boxes = kinds.map((kind, id) => ({kind, id}));
+        const selection = {
+            length: boxes.length,
+            filter: () => selection,
+            each: callback => boxes.forEach(box => callback.call(box)),
+            map: callback => ({get: () => boxes.map(box => callback.call(box))}),
+        };
+        const context = load({
+            $: target => {
+                if (target === '.dark-library-selection-checkbox') return selection;
+                if (typeof target === 'string') return $(target);
+                return {
+                    attr: name => (name === 'data-kind' ? target.kind : target.id),
+                    is: () => true, prop() {}, closest: () => $('row'),
+                };
+            },
+            activeDarkTaskId: null, darkSelectionConfirmationOpen: false,
+            darkSelectionBatchesFromElements: () => [], darkSetButtonSelectionBatches() {},
+            scheduleDarkSelectionBarLayout() {},
+        }, ['updateDarkMarkedSelection']);
+        context.updateDarkMarkedSelection();
+        return output['#dark-library-selection-guidance'].split('.')[0];
+    };
+    assert.equal(summary(['camera library', 'camera library', 'master set']), '2 camera libraries, 1 master set');
+    assert.equal(summary(['camera library', 'image profile', 'image profile']), '1 camera library, 2 image profiles');
+});
+
+test('a deletion that ended without deleting is no longer pending', () => {
+    const result = status => {
+        const {$, output} = recorder();
+        load({
+            $, darkPollTimer: null, darkFormatBytes: String, showDarkProgressPage() {},
+            renderDarkCompletedMasterSets() {}, scheduleDarkBuilderReturn() {},
+        }, ['renderDarkProgress']).renderDarkProgress({operation: 'flush', ...status});
+        return output['#dark-progress-removal-result'];
+    };
+    assert.equal(result({status: 'running'}), 'Pending');
+    assert.equal(result({status: 'cancelled'}), '—');
+    assert.equal(result({status: 'failed', deleted_dark_frames: 1}), '1 dark + 0 maps');
+    assert.equal(result({status: 'success', deleted_dark_frames: 2, deleted_bad_pixel_maps: 2}), '2 darks + 2 maps');
+});
+
+test('a late close event keeps the confirmation that has opened since', () => {
+    const modal = {open: true};
+    const context = load({
+        $: recorder().$, darkLibraryConfirmationTrigger: null, pendingDarkEligibility: null, pendingDarkRemoval: 'next',
+        document: {getElementById: () => modal}, setDarkSelectionConfirmationOpen() {}, updateDarkRemovalConfirmation() {},
+    }, ['resetDarkLibraryConfirmation']);
+    context.resetDarkLibraryConfirmation();
+    assert.equal(context.pendingDarkRemoval, 'next');
+    modal.open = false;
+    context.resetDarkLibraryConfirmation();
+    assert.equal(context.pendingDarkRemoval, null);
+});
+
+test('exported table cells contain no line breaks or runs of spaces', () => {
+    const source = template.match(/const darkTableExportOptions = (\{[^]*?\n\});/);
+    const data = {body: [['17', '\n  Map #17\n      active ']]};
+    vm.runInNewContext(`(${source[1]})`).customizeData(data);
+    assert.equal(data.body[0].join('|'), '17|Map #17 active');
+});
