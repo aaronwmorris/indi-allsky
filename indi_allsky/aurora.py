@@ -351,6 +351,17 @@ class IndiAllskyAuroraUpdate(object):
 
 
     def processSolarWindMagData(self, json_data):
+        """Return recent mean Bt and GSM Bz readings from the active source.
+
+        The feed can contain measurements from multiple spacecraft, so only
+        records matching solar_wind_mag_source are used. Entries with missing
+        timestamps or magnetic-field values are ignored, and the remaining
+        readings are restricted to the last 20 minutes. Averaging this window
+        smooths individual measurements while keeping the result responsive
+        to current solar-wind conditions.
+
+        The returned pair is (mean_Bt, mean_gsm_Bz).
+        """
         # Only entries from the correct source
         solar_wing_mag_source_filtered = filter(lambda x: x['source'] == self.solar_wind_mag_source, json_data)
 
