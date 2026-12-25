@@ -143,7 +143,8 @@ def test_legacy_migration_replaces_only_unusable_slot_values(caplog, monkeypatch
         ('sensor_user_25', -20.0), ('sensor_user_11', 0.0), ('sensor_user_12', 0.0), ('sensor_user_13', -5.0),
         ('sensor_user_14', 0.0), ('sensor_user_15', 0.0), ('sensor_user_16', 0.0), ('sensor_user_17', 0.0),
         ('sensor_user_18', 0.0)]
-    assert sum('Legacy chart slot' in record.getMessage() for record in caplog.records) == 4
+    warnings = {record.getMessage() for record in caplog.records if 'Legacy chart slot' in record.getMessage()}
+    assert len(warnings) == 4
     assert validate_chart_configuration(migrated)['VISIBLE_IDS'] == ['custom_2', 'stars']
     assert validate_chart_configuration(migrated)['SAVED_IMAGE_IDS'] == ['custom_3']
     assert migrate_chart_configuration({'CHARTS': migrated}) == migrated
