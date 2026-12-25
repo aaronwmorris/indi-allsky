@@ -699,8 +699,8 @@ def test_capture_saved_charts_query_only_camera_history_and_include_current_fram
     assert readings[-1].temp == 10
     assert readings[-1].data['sensor_temp_0'] == 50
     assert readings[-1].data['sensor_user_109'] == 109
-    assert numpy.any(worker.image_processor.image != 120)
     worker.logger.exception.assert_not_called()
+    assert numpy.any(worker.image_processor.image != 120)
 
 
 @pytest.mark.parametrize('history', [900, 3600])
@@ -1074,9 +1074,11 @@ def test_production_histogram_calculates_real_image_channels_and_roi(mode, use_m
         path = Path(temp_image.name)
     if mode == 'L':
         # Match the OpenCV PNG writer used by production image capture.
-        assert cv2.imwrite(str(path), numpy.full((8, 8), 37, dtype=numpy.uint8))
+        image = numpy.full((8, 8), 37, dtype=numpy.uint8)
     else:
-        Image.new(mode, (8, 8), (11, 22, 33)).save(path)
+        # OpenCV writes colour images in BGR order and reads them back in BGR.
+        image = numpy.full((8, 8, 3), (33, 22, 11), dtype=numpy.uint8)
+    assert cv2.imwrite(str(path), image)
     assert path.is_file()
     latest = SimpleNamespace(binmode=2, getFilesystemPath=lambda: path)
     mask = numpy.zeros((8, 8), dtype=numpy.uint8) if use_mask else None
@@ -1277,7 +1279,9 @@ def create_chart_preview(login_disabled=True, save_error=None, csrf_enabled=Fals
         'config/charts.html': (ROOT / 'indi_allsky/flask/templates/config/charts.html').read_text(encoding='utf-8'),
         'index_img.html': (ROOT / 'indi_allsky/flask/templates/index_img.html').read_text(encoding='utf-8'),
         'index_canvas.html': (ROOT / 'indi_allsky/flask/templates/index_canvas.html').read_text(encoding='utf-8'),
-    }), application.jinja_loader])
+        'chart_overlay_head.html': (ROOT / 'indi_allsky/flask/templates/chart_overlay_head.html').read_text(encoding='utf-8'),
+        'chart_overlay.html': (ROOT / 'indi_allsky/flask/templates/chart_overlay.html').read_text(encoding='utf-8'),
+    }))
     custom = [{'id': 'custom_{0}'.format(index), 'source': 'sensor_user_{0}'.format(index),
                'label': 'Sky temperature' if index == 0 else 'Sensor {0}'.format(index), 'min': None} for index in range(12)]
     configuration = {'CHARTS': chart_configuration({'CHARTS': {'CUSTOM': custom, 'OVERLAY_IDS': ['custom_0', 'stars']}})}
