@@ -138,7 +138,7 @@ class IndiAllskyDetectLines(object):
             thickness=cv2.FILLED,
         )
 
-        # mask needs to be blurred so that we do not detect it as an edge
+        # _generateGradientMask() blurs this mask before line detection.
         self._line_mask_dict[binning] = mask
 
 
