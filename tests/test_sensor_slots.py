@@ -467,6 +467,28 @@ def capture_labels(monkeypatch):
     return update
 
 
+@pytest.mark.parametrize(('slot_key', 'expected'), [
+    (25, 25),
+    ('25', 25),
+    ('sensor_user_25', 25),
+    (125, 25),
+])
+def test_sensor_slot_index_resolves_supported_legacy_keys(slot_key, expected):
+    assert sensor_slots.sensor_slot_index(slot_key) == expected
+
+
+@pytest.mark.parametrize('slot_key', [True, False, 25.0, None, [], {}])
+def test_sensor_slot_index_rejects_unsupported_key_types(slot_key):
+    with pytest.raises(TypeError, match='must be a string or integer'):
+        sensor_slots.sensor_slot_index(slot_key)
+
+
+@pytest.mark.parametrize('slot_key', ['unknown', 'sensor_user_60', 999])
+def test_sensor_slot_index_rejects_unknown_keys(slot_key):
+    with pytest.raises(KeyError):
+        sensor_slots.sensor_slot_index(slot_key)
+
+
 @pytest.mark.parametrize('slot', [25, '25', 'sensor_user_25', 125])
 def test_sensor_paths_agree_on_legacy_slot_keys(capture_labels, slot):
     from indi_allsky.sensors_mapping import build_slot_label_map
