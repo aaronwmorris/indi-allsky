@@ -786,6 +786,11 @@ Run the comprehensive test suite and code coverage report:
 ```bash
 npm test              # (or npm run tests)
 ```
+Tests marked `@pytest.mark.slow` are skipped by default (configured in `pytest.ini` via `addopts = -m "not slow"`). To include or run only slow tests:
+```bash
+.venv/bin/python -m pytest -m ""      # Include slow tests
+.venv/bin/python -m pytest -m slow    # Run only slow tests
+```
 
 
 ## Alternatives
