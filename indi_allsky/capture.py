@@ -1686,18 +1686,16 @@ class CaptureWorker(Process):
 
 
     def getExternalTemperature(self, script_path):
-        """Run the configured temperature script and return its reading.
+        """Run the temperature script and return its reading as a float.
 
-        The script receives the output filename in the TEMP_JSON environment
-        variable and must write a JSON object containing a "temp" value that
-        can be converted to a float. A three-second timeout prevents a
-        misbehaving script from blocking the capture process indefinitely.
-        Script launch failures and timeouts are reported as a
-        TemperatureException. Missing output files, output-file permission
-        errors and JSON decoding errors are also converted to that exception.
-        Missing "temp" keys and values that raise ValueError during float
-        conversion are reported the same way; other unsupported value types
-        may raise TypeError.
+        The script receives an output filename in the TEMP_JSON environment
+        variable and must write a JSON object with a "temp" value there.
+
+        Raises TemperatureException if the script is not a file, is empty, is not
+        readable and executable, fails to launch, exits non-zero or runs longer
+        than three seconds, or if its output is missing, unreadable, not valid
+        JSON, lacks "temp" or has a non-numeric string value. Other unsupported
+        value types may raise TypeError.
         """
         temp_script_p = Path(script_path)
 

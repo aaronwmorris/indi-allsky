@@ -183,21 +183,19 @@ logger = logging.getLogger('indi_allsky')
 
 
 def get_last_star_profile() -> dict:
-    """Return profiling info from the most recent star-mask generation.
+    """Return profiling data from the most recent star-mask generation.
 
-    The returned dictionary includes the background-estimation, detection,
-    stamp-generation and total timings, the number of detected stars, and the
-    configured protection expansion radius.
+    Keys: sigma_time, dao_time, stamp_time, total_time (seconds), n_stars and
+    expand_radius (pixels). Empty until a mask has been generated.
     """
     return dict(_last_profile)
 
 
 def async_star_mask(img: np.ndarray, percentile: float = DEFAULT_PERCENTILE, threshold_sigma: float = DEFAULT_THRESHOLD_SIGMA, fwhm: float = DEFAULT_FWHM, expand_radius: int = 0):
-    """Submit star-mask generation to the shared executor.
+    """Submit star_mask to the shared executor and return its future.
 
-    The returned future lets callers continue without waiting for the
-    CPU-intensive mask calculation to finish. Its result is the mask returned
-    by :func:`star_mask`.
+    Unlike star_mask, expand_radius defaults to 0 (no expansion), not
+    DEFAULT_EXPAND_RADIUS.
     """
     return _executor.submit(star_mask, img, percentile=percentile,
                             threshold_sigma=threshold_sigma, fwhm=fwhm, expand_radius=expand_radius)
@@ -207,8 +205,9 @@ def star_mask(img: np.ndarray, percentile: float = DEFAULT_PERCENTILE, expand_ra
     """Return a float32 protection mask for stars detected in a grayscale image.
 
     The detection threshold is the greater of a background-noise threshold
-    and the selected image-intensity percentile. The resulting mask uses
-    1.0 for unprotected sky and 0.0 for protected star regions.
+    and the selected image-intensity percentile minus the background median.
+    The resulting mask uses 1.0 for unprotected sky and 0.0 for protected
+    star regions.
 
     Args:
         img: Grayscale image, in its existing numeric intensity range.

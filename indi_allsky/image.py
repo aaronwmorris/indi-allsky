@@ -277,14 +277,9 @@ class ImageWorker(Process):
     def processImage(self, i_dict):
         """Process one captured frame using its capture-time metadata.
 
-        The capture worker passes a dictionary rather than a database task so
-        image processing can avoid the extra task-queue database reads. The
-        method first checks that the frame exists and is non-empty, then loads
-        its camera record. SQM-only exposures take a separate short path and
-        return after their measurement; normal frames continue through the
-        image-processing and output workflow. Keeping the capture metadata
-        together here ensures the frame is handled with the exposure, gain,
-        binning and timestamp recorded when it was taken.
+        The capture worker passes a dictionary rather than a database task to
+        avoid task-queue database traffic. Missing and empty files are not
+        processed. SQM-only exposures take a separate, shorter path.
         """
         import piexif
 
@@ -1325,12 +1320,10 @@ class ImageWorker(Process):
 
 
     def getSqmData(self, camera_id):
-        """Return maximum, minimum and average SQM for a camera's recent images.
+        """Return max, min and average SQM for a camera's recent images.
 
-        The history window is deliberately limited to sqm_history_minutes so
-        the displayed values describe recent sky conditions rather than the
-        camera's entire archive. Aggregating in the database avoids loading
-        every matching image record into the image worker process.
+        Covers the last sqm_history_minutes. All three values are None if there
+        are no images in that window.
         """
         now_minus_minutes = datetime.now() - timedelta(minutes=self.sqm_history_minutes)
 
@@ -1356,12 +1349,10 @@ class ImageWorker(Process):
 
 
     def getStarsData(self, camera_id):
-        """Return maximum, minimum and average detected-star counts recently.
+        """Return max, min and average star count for a camera's recent images.
 
-        Only images inside stars_history_minutes are included. This keeps the
-        displayed range representative of current observing conditions, while
-        database-side aggregation avoids fetching each image record merely to
-        calculate three summary values.
+        Covers the last stars_history_minutes. All three values are None if there
+        are no images in that window.
         """
         now_minus_minutes = datetime.now() - timedelta(minutes=self.stars_history_minutes)
 

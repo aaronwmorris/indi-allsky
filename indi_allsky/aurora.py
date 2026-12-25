@@ -179,16 +179,11 @@ class IndiAllskyAuroraUpdate(object):
 
 
     def processOvationLocationData(self, json_data, latitude, longitude):
-        """Return the maximum and mean OVATION scores around an observing site.
+        """Return (max, mean) OVATION scores around an observing site.
 
-        The NOAA grid is searched over a 15-by-19 coordinate grid centred on the
-        observing site (15 latitude values and 19 longitude values). The feed uses longitudes in the 0–360 range,
-        so the supplied observing longitude is converted when it is negative.
-        Returning both values gives callers a peak score and a broader
-        indication of nearby auroral activity.
-
-        The input is expected to contain NOAA coordinate records; the result
-        is a (maximum_score, mean_score) pair.
+        Searches 15 latitudes by 19 longitudes centred on the site. The NOAA feed
+        uses 0-360 longitudes, so a negative longitude is converted. Raises
+        ValueError if no grid points match.
         """
         # Check a 15-by-19 coordinate grid and aggregate the available OVATION scores.
 
@@ -491,7 +486,7 @@ class IndiAllskyAuroraUpdate(object):
         temperature; temperature is converted to an integer.
         """
         # Only entries from the correct source
-        solar_wind_plasma_source_filtered = filter(lambda x: x['source'] == self.solar_wind_mag_source, json_data)
+        solar_wind_plasma_source_filtered = filter(lambda x: x['source'] == self.solar_wind_plasma_source, json_data)
 
         plasma_data_list = list()
         for entry in solar_wind_plasma_source_filtered:
