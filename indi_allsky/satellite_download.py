@@ -115,7 +115,7 @@ class IndiAllskyUpdateSatelliteData(object):
                 logger.info('Skipping satellite TLE update: cooldown active for %s', time_str)
                 return False
 
-            # Check if local data is fresh (< 2 hours old)
+            # Check if local data is fresh (< 24 hours old)
             try:
                 last_update = int(self._miscDb.getState('SATELLITE_TLE_TS'))
             except (NoResultFound, ValueError, TypeError):

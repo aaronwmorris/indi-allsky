@@ -1,4 +1,5 @@
 import ast
+import logging
 import math
 import re
 import sqlite3
@@ -21,6 +22,12 @@ from indi_allsky.sensor import SensorWorker
 
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture
+def caplog(caplog, monkeypatch):
+    monkeypatch.setattr(logging.getLogger('indi_allsky'), 'propagate', True)
+    return caplog
 
 
 @pytest.fixture
