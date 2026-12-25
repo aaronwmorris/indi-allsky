@@ -586,28 +586,11 @@ def saved_chart_worker():
     session = Session(engine)
     image_table = SimpleNamespace(query=session.query(table), **{column.name: column for column in table.columns})
     renderer = MagicMock(wraps=render_saved_charts)
-    def diagnostic_copy2(source, destination):
-        try:
-            return shutil.copy2(source, destination)
-        except FileNotFoundError as error:
-            destination_path = Path(destination)
-            details = {
-                'source': str(source),
-                'source_exists': Path(source).exists(),
-                'destination': str(destination_path),
-                'destination_exists': destination_path.exists(),
-                'parent_exists': destination_path.parent.exists(),
-                'parent_contents': sorted(path.name for path in destination_path.parent.iterdir())
-                    if destination_path.parent.exists() else [],
-            }
-            raise AssertionError('Image copy failed; filesystem state: {0}'.format(details)) from error
-
-    diagnostic_shutil = SimpleNamespace(copy2=diagnostic_copy2)
     namespace = {'IndiAllSkyDbImageTable': image_table, 'func': func, 'timedelta': timedelta,
                  '__package__': 'indi_allsky', 'capture_chart_metadata': capture_chart_metadata,
                  'constants': constants, 'logger': MagicMock(),
                  'chart_configuration': chart_configuration, 'render_saved_charts': renderer,
-                 'cv2': cv2, 'tempfile': tempfile, 'shutil': diagnostic_shutil, 'Path': Path, 'Image': Image}
+                 'cv2': cv2, 'tempfile': tempfile, 'shutil': shutil, 'os': __import__('os'), 'Path': Path, 'Image': Image}
     tree = ast.parse((ROOT / 'indi_allsky/image.py').read_text(encoding='utf-8'))
     owner = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'ImageWorker')
     methods = [node for node in owner.body if isinstance(node, ast.FunctionDef)
@@ -1281,6 +1264,8 @@ def create_chart_preview(login_disabled=True, save_error=None, csrf_enabled=Fals
         # Render the real production templates so this preview catches template regressions.
         'charts.html': (ROOT / 'indi_allsky/flask/templates/charts.html').read_text(encoding='utf-8'),
         'config/charts.html': (ROOT / 'indi_allsky/flask/templates/config/charts.html').read_text(encoding='utf-8'),
+        'index_img.html': (ROOT / 'indi_allsky/flask/templates/index_img.html').read_text(encoding='utf-8'),
+        'index_canvas.html': (ROOT / 'indi_allsky/flask/templates/index_canvas.html').read_text(encoding='utf-8'),
     }), application.jinja_loader])
     custom = [{'id': 'custom_{0}'.format(index), 'source': 'sensor_user_{0}'.format(index),
                'label': 'Sky temperature' if index == 0 else 'Sensor {0}'.format(index), 'min': None} for index in range(12)]
