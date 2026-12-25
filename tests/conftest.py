@@ -200,6 +200,10 @@ def base_config(tmp_path):
     cfg['LOCATION_ELEVATION'] = 50
     cfg['NIGHT_SUN_ALT_DEG'] = -6.0
     cfg['CAMERA_INTERFACE'] = 'indi_simulator_ccd'
+    if isinstance(cfg.get('TEXT_PROPERTIES'), dict):
+        cfg['TEXT_PROPERTIES'].setdefault('PIL_FONT_FILE', 'fonts-freefont-ttf/FreeMonoBold.ttf')
+        if not cfg['TEXT_PROPERTIES']['PIL_FONT_FILE']:
+            cfg['TEXT_PROPERTIES']['PIL_FONT_FILE'] = 'fonts-freefont-ttf/FreeMonoBold.ttf'
     return cfg
 
 
