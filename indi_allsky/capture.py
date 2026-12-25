@@ -1689,11 +1689,11 @@ class CaptureWorker(Process):
         """Run the configured temperature script and return its reading.
 
         The script receives the output filename in the TEMP_JSON environment
-        variable and must write a JSON object containing a numeric "temp"
-        value to that file. A short timeout prevents a misbehaving script from
-        blocking the capture process indefinitely; invalid, missing or
-        unsuccessful output is reported as a TemperatureException rather than
-        being treated as a valid sensor reading.
+        variable and must write a JSON object containing a "temp" value that
+        can be converted to a float. A three-second timeout prevents a
+        misbehaving script from blocking the capture process indefinitely.
+        Script execution, timeout, file and JSON errors are reported as a
+        TemperatureException rather than being treated as a valid reading.
         """
         temp_script_p = Path(script_path)
 
