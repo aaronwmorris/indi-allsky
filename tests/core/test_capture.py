@@ -511,6 +511,12 @@ def test_capture_worker_ccd_temperature_display_units(capture_worker_setup):
         t_fallback = worker.getCcdTemperature()
         assert t_fallback == 25.0
 
+    # The script replaces any value that is not a temperature, but no real reading
+    with patch.object(worker, 'getExternalTemperature', return_value=4.5):
+        for reading, expected in ((25.0, 25.0), (-273.15, 4.5), (float('nan'), 4.5), (650.0, 4.5)):
+            worker.indiclient.getCcdTemperature.return_value = reading
+            assert worker.getCcdTemperature() == expected
+
 
 def test_capture_worker_capture_pre_hook(capture_worker_setup, tmp_path):
     worker = capture_worker_setup
