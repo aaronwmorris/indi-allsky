@@ -2964,6 +2964,19 @@ class IndiAllSkyDarksAverage(IndiAllSkyDarksProcessor):
         return dark_adu_avg, hot_pixel_count
 
 
+def clipping_deviation(data, axis=0):
+    """Estimate the noise of each pixel for the detection of outliers.
+
+    A few images with coarse steps or little noise often show almost no
+    deviation for a single pixel, which would clip good values. The noise of
+    the whole image is the lower limit.
+    """
+    from astropy.stats import mad_std
+
+    image_noise = numpy.percentile(numpy.std(numpy.asarray(data), axis=axis), 75)
+    return numpy.maximum(mad_std(data, axis=axis), image_noise)
+
+
 class IndiAllSkyDarksSigmaClip(IndiAllSkyDarksProcessor):
     def __repr__(self):
         return 'Sigma Clipping'
@@ -2981,7 +2994,6 @@ class IndiAllSkyDarksSigmaClip(IndiAllSkyDarksProcessor):
             master_temperature=None,
     ):
         from astropy.io import fits
-        from astropy.stats import mad_std
         import ccdproc
 
         logger.info('Stacking dark frames for exposure %0.1fs, gain %0.3f, bin %d', exposure, self._expUtils.GAIN_CURRENT, self._expUtils.BINNING_CURRENT)
@@ -3020,7 +3032,7 @@ class IndiAllSkyDarksSigmaClip(IndiAllSkyDarksProcessor):
                 sigma_clip_low_thresh=5,
                 sigma_clip_high_thresh=5,
                 sigma_clip_func=numpy.ma.median,
-                sigma_clip_dev_func=mad_std,
+                sigma_clip_dev_func=clipping_deviation,
                 dtype=working_type,
                 mem_limit=350000000,
             )

@@ -339,6 +339,28 @@ def test_sigma_clipping_rejects_a_single_outlier(tmp_path, dtype):
     assert abs(float(master.mean()) - 100) < 1
 
 
+@pytest.mark.parametrize('count', (5, 10, 20))
+def test_sigma_clipping_keeps_good_values_of_images_with_coarse_steps(tmp_path, count):
+    """12 bit data in 16 bit files has steps of 16, often larger than the noise."""
+    source = tmp_path.joinpath('source')
+    source.mkdir()
+    noise = numpy.random.default_rng(1)
+    images = (numpy.rint(noise.normal(20.4, 0.6, (count, 64, 64))) * 16).astype(numpy.uint16)
+    for index, data in enumerate(images):
+        hdu = fits.PrimaryHDU(data)
+        hdu.header['BUNIT'] = 'ADU'
+        hdu.writeto(source.joinpath('{0:d}.fit'.format(index)))
+    stacker = IndiAllSkyDarksSigmaClip.__new__(IndiAllSkyDarksSigmaClip)
+    stacker._expUtils = SimpleNamespace(GAIN_CURRENT=1.0, BINNING_CURRENT=1)
+    stacker._bitmax = 0
+    output = tmp_path.joinpath('master.fit')
+
+    stacker.stack(source, output, 1.0, 16)
+
+    difference = numpy.abs(fits.getdata(output) - images.mean(axis=0))
+    assert numpy.mean(difference > 1) < 0.01
+
+
 @pytest.mark.parametrize('value', (numpy.nan, numpy.inf))
 def test_master_with_invalid_values_is_rejected(value):
     data = numpy.ones((4, 4), dtype=numpy.float32)
