@@ -592,7 +592,7 @@ class CaptureWorker(Process):
                     current_status = constants.STATUS_RUNNING
 
 
-                # check exposure state every 5 minutes
+                # Check camera readiness at the configured exposure-timeout interval.
                 if next_check_exposure_state < loop_start_time:
                     next_check_exposure_state = time.time() + self.exposure_timeout
 
