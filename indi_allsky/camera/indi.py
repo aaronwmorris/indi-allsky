@@ -1942,3 +1942,4 @@ class IndiClient(PyIndi.BaseClient):
 
         return [get_dict(c) for c in control]
 
+

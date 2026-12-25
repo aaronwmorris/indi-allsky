@@ -11,8 +11,10 @@ from indi_allsky.capture_state import CameraCapabilities
 from indi_allsky.config import IndiAllSkyConfigBase
 from indi_allsky.flask import db, views
 from indi_allsky.flask.models import (
+    IndiAllSkyDbBadPixelMapTable,
     IndiAllSkyDbCameraTable,
     IndiAllSkyDbConfigTable,
+    IndiAllSkyDbDarkFrameTable,
     IndiAllSkyDbImageTable,
     IndiAllSkyDbStateTable,
     IndiAllSkyDbTaskQueueTable,
@@ -27,7 +29,8 @@ URL = '/indi-allsky/ajax/darks/'
 @pytest.fixture
 def dark_page(flask_app, tmp_path, monkeypatch):
     # The real function would start the capture service of this computer.
-    monkeypatch.setattr(views, '_prepare_dark_capture_service', lambda view: None)
+    monkeypatch.setattr(views, '_prepare_dark_capture_service', lambda view, operation='capture': None)
+    monkeypatch.setitem(flask_app.config, 'INDI_ALLSKY_IMAGE_FOLDER', str(tmp_path))
     config = copy.deepcopy(dict(IndiAllSkyConfigBase._base_config))
     config.update(
         IMAGE_FOLDER=str(tmp_path), CCD_EXPOSURE_MAX=15.0, CCD_EXPOSURE_MIN=0.0, CCD_EXPOSURE_MIN_DAY=0.0,
@@ -189,3 +192,70 @@ def test_waiting_run_can_be_cancelled(dark_page):
     assert answer['status'] in ('cancelled', 'cancel_requested')
     status, second = dark_page.start(dark_page.plan()[1])
     assert status == (200 if answer['status'] == 'cancelled' else 409), second
+
+
+def _add_master_set(camera_id, gain):
+    ids = {}
+    for key, table in (('dark_ids', IndiAllSkyDbDarkFrameTable), ('bpm_ids', IndiAllSkyDbBadPixelMapTable)):
+        frame = table(
+            camera_id=camera_id, filename=f'{key}-{camera_id}-{gain}.fit', createDate=datetime(2026, 1, 1),
+            bitdepth=16, exposure=1, gain=gain, binmode=1, temp=20.0, width=64, height=48, active=True, data={},
+        )
+        db.session.add(frame)
+        db.session.flush()
+        frame.getFilesystemPath().write_bytes(b'data')
+        ids[key] = [frame.id]
+    db.session.commit()
+    return ids
+
+
+def test_master_set_is_deactivated_with_its_map_and_activated_again(dark_page):
+    selection = _add_master_set(dark_page.camera_id, 100)
+    selections = [{'camera_id': dark_page.camera_id, 'selection': {'dark_ids': selection['dark_ids']}}]
+    request = {'page_camera_id': dark_page.camera_id, 'label': 'one set', 'selections': selections}
+
+    for active in (False, True):
+        status, preview = dark_page.post('eligibility', mode='preview', active=active, **request)
+        assert status == 200, preview
+        assert (preview['dark_frames'], preview['bad_pixel_maps'], preview['unchanged_entry_count']) == (1, 1, 0)
+        assert preview['selections'][0]['selection'] == selection
+        assert preview['coverage_impact']['level'] == ('safe' if active else 'danger')
+        apply = {'mode': 'apply', 'active': active, 'selections': preview['selections']}
+        assert dark_page.post('eligibility', selection_signature='outdated', **apply)[0] == 409
+        assert dark_page.post('eligibility', selection_signature=preview['selection_signature'], **apply)[0] == 200
+        for table in (IndiAllSkyDbDarkFrameTable, IndiAllSkyDbBadPixelMapTable):
+            assert [frame.active for frame in table.query.filter_by(camera_id=dark_page.camera_id)] == [active]
+
+
+def test_deletion_is_queued_only_for_the_previewed_files(dark_page):
+    selection = _add_master_set(dark_page.camera_id, 100)
+    selections = [{'camera_id': dark_page.camera_id, 'selection': selection}]
+    status, preview = dark_page.post(
+        'flush', mode='preview', page_camera_id=dark_page.camera_id, label='one set', selections=selections,
+    )
+    assert status == 200, preview
+    assert (preview['dark_frames'], preview['bad_pixel_maps'], preview['size']) == (1, 1, '8 B')
+    assert preview['coverage_impact']['level'] == 'danger'
+
+    remove = {'mode': 'remove', 'selections': preview['selections'], 'confirmation': 'DELETE'}
+    assert dark_page.post('flush', selection_signature='outdated', **remove)[0] == 409
+    remove['selection_signature'] = preview['selection_signature']
+    assert dark_page.post('flush', **{**remove, 'confirmation': 'delete'})[0] == 400
+    assert IndiAllSkyDbTaskQueueTable.query.count() == 0
+    status, started = dark_page.post('flush', **remove)
+    assert status == 200, started
+    task = IndiAllSkyDbTaskQueueTable.query.filter_by(id=started['task_id']).one()
+    assert task.data['removal_batches'] == preview['selections']
+
+
+def test_selection_of_another_camera_does_not_change_the_coverage_shown(dark_page):
+    selection = _add_master_set(dark_page.camera_id, 100)
+    selections = [{'camera_id': dark_page.camera_id, 'selection': selection}]
+    for action, options in (('flush', {}), ('eligibility', {'active': False})):
+        status, preview = dark_page.post(
+            action, mode='preview', page_camera_id=dark_page.camera_id + 1, selections=selections, **options,
+        )
+        assert status == 200, preview
+        assert preview['coverage_impact']['level'] == 'other_camera'
+        status, answer = dark_page.post(action, mode='preview', **options)
+        assert (status, answer['error']) == (400, 'Select at least one library item.')

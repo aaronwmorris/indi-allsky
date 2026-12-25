@@ -1572,3 +1572,4 @@ class miscDb(object):
         db.session.commit()
 
         return keogram_entry
+

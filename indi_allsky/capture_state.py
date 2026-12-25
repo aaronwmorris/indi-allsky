@@ -320,17 +320,6 @@ class EffectiveCaptureState:
     # Data range inside the files if it is configured, for example 12 bits.
     data_bit_depth: int = 0
 
-    def to_dict(self):
-        return {
-            'exposure_mode': self.exposure_mode,
-            'exposure_mode_label': self.exposure_mode_label,
-            'exposure_max': self.exposure_max,
-            'exposure_step': self.exposure_step,
-            'profiles': [profile.to_dict() for profile in self.profiles],
-            'warnings': list(self.warnings),
-            'config_signature': self.config_signature,
-        }
-
 
 def build_effective_capture_state(
         config,

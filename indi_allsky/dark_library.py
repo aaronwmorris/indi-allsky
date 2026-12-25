@@ -249,21 +249,6 @@ class DarkCoverageAnalysis:
         return {status: status_counts.get(status, 0) for status in COVERAGE_STATUSES}
 
     @property
-    def structural_counts(self):
-        status_counts = Counter(
-            coverage.status for coverage in self.structural_target_coverages
-        )
-        return {status: status_counts.get(status, 0) for status in COVERAGE_STATUSES}
-
-    @property
-    def structurally_complete(self):
-        return not self.structural_completion_targets
-
-    @property
-    def temperature_ready(self):
-        return not self.completion_targets
-
-    @property
     def estimated_seconds(self):
         total_seconds = 0.0
         for target in self.suggested_targets:
@@ -462,31 +447,6 @@ def frame_matches_plan_profile(plan, frame):
 
 
 def analysis_context(capture_state, capabilities, analysis):
-    action_labels = {
-        'none': 'Library covers the recommendation',
-        'temperature': 'Library complete; add a temperature layer',
-        'complete': 'Complete the recommended library',
-        'rebuild': 'Build the recommended library',
-    }
-    action_descriptions = {
-        'none': (
-            'All recommended gain and exposure pairs are present and suitable for the '
-            'configured or current temperature.'
-        ),
-        'temperature': (
-            'The gain and exposure library is complete. Capture another temperature layer '
-            'for better seasonal matching; existing layers remain active.'
-        ),
-        'complete': (
-            'Some recommended gain or exposure pairs are genuinely missing. Keep compatible '
-            'masters and capture the remaining structural and current-temperature gaps.'
-        ),
-        'rebuild': (
-            'No useful gain and exposure coverage was found for the current settings; '
-            'capture the complete recommendation.'
-        ),
-    }
-
     gain_values = sorted(set(round(target.gain, 6) for target in analysis.plan.targets))
     binnings = sorted(set(target.binning for target in analysis.plan.targets))
     bit_depths = sorted(set(
@@ -523,15 +483,9 @@ def analysis_context(capture_state, capabilities, analysis):
         'available': bool(analysis.plan.targets),
         'mode': capture_state.exposure_mode_label,
         'mode_description': _camera_strategy_description(capture_state),
-        'quality': analysis.plan.quality.label,
-        'gain_step_db': analysis.plan.quality.gain_step_db,
         'temperature_range': analysis.plan.quality.temperature_range,
         'continuous_gain': continuous_gain,
         'gain_policy_summary': gain_policy_summary,
-        'gain_values': gain_values,
-        'gain_summary': _number_list_summary(gain_values),
-        'exposures': list(analysis.plan.exposures),
-        'exposure_summary': _number_list_summary(analysis.plan.exposures, suffix='s'),
         'binnings': binnings,
         'bit_depths': bit_depths,
         'target_count': target_count,
@@ -539,32 +493,18 @@ def analysis_context(capture_state, capabilities, analysis):
         'completion_target_count': len(analysis.completion_targets),
         'structural_missing_target_count': structural_missing_count,
         'structural_ready_target_count': structural_ready_count,
-        'structurally_complete': analysis.structurally_complete,
-        'structural_status_label': (
-            'Complete' if analysis.structurally_complete else 'Incomplete'
-        ),
         'temperature_addition_target_count': temperature_addition_count,
         'temperature_ready_target_count': temperature_ready_count,
-        'temperature_ready': analysis.temperature_ready,
-        'temperature_status_label': (
-            'Covered'
-            if analysis.temperature_ready
-            else 'Additional layer recommended'
-        ),
         'refresh_target_count': len(analysis.plan.targets),
         'rebuild_target_count': len(analysis.plan.targets),
         'counts': analysis.counts,
-        'structural_counts': analysis.structural_counts,
         'suggested_action': analysis.suggested_action,
-        'suggested_action_label': action_labels[analysis.suggested_action],
-        'suggested_action_description': action_descriptions[analysis.suggested_action],
         'estimated_time': _format_duration(analysis.estimated_seconds),
         'temperature': analysis.temperature,
         'temperature_checked': analysis.temperature is not None or bool(target_temperatures),
         'target_temperatures': target_temperatures,
         'warnings': list(analysis.plan.warnings),
         'groups': _analysis_groups(analysis),
-        'config_signature': analysis.plan.config_signature,
         'capabilities': capabilities.to_dict(),
     }
 
@@ -914,7 +854,7 @@ def _paired_existing_gains(plan, target, inventory, temperature, planned_gains):
         for frame in inventory:
             if frame.frame_type != frame_type:
                 continue
-            if not _base_compatible_except_gain(target, frame):
+            if not _base_compatible(target, frame):
                 continue
             if abs(frame.exposure - exposure) > 0.000001:
                 continue
@@ -967,12 +907,6 @@ def _continuous_missing_gains(exposure_mode, planned_gains, existing_gains, maxi
 
 
 def _base_compatible(target, frame):
-    if not _base_compatible_except_gain(target, frame):
-        return False
-    return True
-
-
-def _base_compatible_except_gain(target, frame):
     if not frame.active or not frame.exists:
         return False
     if frame.camera_id != target.camera_id:

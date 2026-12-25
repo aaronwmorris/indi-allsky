@@ -26,7 +26,6 @@ from . import camera as camera_module
 from .utils import IndiAllSkyDateCalcs
 from .utils import IndiAllSkyExposureUtils
 from .capture_state import CameraCapabilities
-from .capture_state import build_effective_capture_state
 from .capture_state import restore_camera_geometry
 from .capture_control import drain_worker_control_queue
 
@@ -1142,9 +1141,7 @@ class CaptureWorker(Process):
 
 
         camera_capabilities = CameraCapabilities.from_ccd_info(ccd_info)
-        effective_capture_state = build_effective_capture_state(self.config, camera_capabilities)
         camera_metadata['data']['camera_capabilities'] = camera_capabilities.to_dict()
-        camera_metadata['data']['effective_capture_state'] = effective_capture_state.to_dict()
 
 
         # virtualsky
@@ -2710,3 +2707,4 @@ class CaptureWorker(Process):
 
         for x, label in enumerate(temp_label_list[:50]):  # limit to 50
             self.SENSOR_SLOTS[x + 80][1] = '{0:s}'.format(label)
+

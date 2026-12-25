@@ -303,7 +303,6 @@ def test_dark_interface_visual_system_follows_semantic_theme_tokens():
     assert '.dark-library-health-grid' in template
     assert 'grid-template-columns: repeat(6, minmax(0, 1fr));' in template
     assert '#dark-page-content .tw\\:alert-warning { border-left-color: var(--color-warning); }' in template
-    assert '.dark-builder-step-marker--danger' in template
     assert 'dark_builder_preview_version' not in template
     assert '--dark-action-strong:' in template
     assert '--dark-warning-content: var(--color-warning-content);' in template
@@ -826,7 +825,6 @@ def test_library_removal_explains_temperature_groups_and_master_status():
     maintenance_style = html.split('#dark-library-maintenance {', 1)[1].split('}', 1)[0]
     assert 'border-left' not in maintenance_style
     assert 'background-color: var(--color-base-200);' in html
-    assert 'background-color: color-mix(in oklab, var(--color-warning) 12%, var(--color-base-100));' in html
     assert 'id="dark-removal-confirmation-input" class="tw:input tw:input-bordered tw:input-error' in html
     assert 'Type <span class="tw:font-mono">DELETE</span> to confirm permanent deletion' in html
     assert "const darkRemovalConfirmationText = 'DELETE';" in html

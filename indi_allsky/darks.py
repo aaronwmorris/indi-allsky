@@ -1395,7 +1395,7 @@ class IndiAllSkyDarks(object):
         self._progress_completed_master_sets = total_master_sets
         self._publish_progress(
             'temperature_set_complete',
-                'Temperature set {0:d} captured and activated.'.format(
+            'Temperature set {0:d} captured and activated.'.format(
                 temperature_set,
             ),
         )
@@ -2290,7 +2290,6 @@ class IndiAllSkyDarks(object):
             image_bitpix,
             image_width,
             image_height,
-            master_temperature,
         )
         if automation_data:
             if stacking_class is IndiAllSkyDarksAverage:
@@ -2404,7 +2403,6 @@ class IndiAllSkyDarks(object):
             bit_depth,
             width,
             height,
-            master_temperature,
     ):
         manifest = self.automation_manifest
         if not manifest.get('automation'):
@@ -2427,7 +2425,6 @@ class IndiAllSkyDarks(object):
             'temperature_delta': manifest.get('temperature_delta'),
             'temperature_set': manifest.get('temperature_set'),
             'temperature_source_label': self._progress_temperature_source,
-            'captured_temperature': float(master_temperature),
             'eligibility': {
                 'state': 'staged' if staged else 'active',
                 'reason': 'capture_staging' if staged else 'capture_completed',
@@ -3053,3 +3050,4 @@ class IndiAllSkyDarksSigmaClip(IndiAllSkyDarksProcessor):
 
 
         return dark_adu_avg, hot_pixel_count
+

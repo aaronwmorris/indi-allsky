@@ -181,9 +181,6 @@ def reject_task_for_config_drift(task, active_config_id, settings_match=None):
     if data.get('operation') == 'flush':
         return False
     expected_config_id = data.get('config_id')
-    if expected_config_id is None:
-        # Preserve compatibility with a task queued by an older web process.
-        return False
     try:
         matches = int(expected_config_id) == int(active_config_id)
         if not matches and settings_match is not None:
@@ -203,7 +200,6 @@ def reject_task_for_config_drift(task, active_config_id, settings_match=None):
         'completed_utc': _utc_now_text(),
         'capture_restored': True,
         'error': message,
-        'requires_review': True,
     })
     progress = dict(data.get('progress') or {})
     progress.update({
@@ -407,30 +403,13 @@ def execution_preview(
         ),
         temperature_delta,
     )
-    estimate_multiplier = temperature_set_count or 1
-    estimated_seconds = (
-        estimate_execution_seconds(
-            groups, frame_count, analysis.plan.quality.overhead_seconds, exposure_delay,
-        )
-        * estimate_multiplier
-    )
-    storage = estimate_execution_storage(groups, frame_count)
-    if temperature_set_count and temperature_set_count > 1 and storage['available']:
-        working_bytes = storage['peak_bytes'] - storage['library_bytes']
-        storage['library_bytes'] *= temperature_set_count
-        storage['peak_bytes'] = storage['library_bytes'] + working_bytes
-    execution = {
+    return {
         'strategy': strategy,
         'groups': groups,
         'target_count': target_count,
         'frame_count': frame_count,
         'exposure_delay': exposure_delay,
-        'estimated_seconds': estimated_seconds,
-        'estimated_time': format_duration(estimated_seconds),
-        'estimated_library_bytes': storage['library_bytes'],
-        'estimated_library_storage': format_bytes(storage['library_bytes']),
-        'estimated_peak_bytes': storage['peak_bytes'],
-        'estimated_peak_storage': format_bytes(storage['peak_bytes']),
+        **_execution_estimates(analysis, groups, frame_count, exposure_delay, temperature_set_count),
         'config_signature': analysis.plan.config_signature,
         'quality': analysis.plan.quality.name,
         'exposure_max': analysis.plan.exposure_max,
@@ -442,16 +421,7 @@ def execution_preview(
         'temperature_delta': temperature_delta,
         'temperature_target': temperature_target,
         'temperature_set_count': temperature_set_count,
-        'estimate_scope': (
-            'per_temperature_set'
-            if (
-                capture_mode == CAPTURE_MODE_TEMPERATURE_SERIES
-                and temperature_set_count is None
-            )
-            else 'complete_task'
-        ),
     }
-    return execution
 
 
 def normalize_execution_request(analysis, capabilities, capture_state, request_data):
@@ -616,19 +586,6 @@ def normalize_execution_request(analysis, capabilities, capture_state, request_d
             )
         )
 
-    estimated_seconds = estimate_execution_seconds(
-        normalised_groups,
-        frame_count,
-        analysis.plan.quality.overhead_seconds,
-        exposure_delay,
-    )
-    estimate_multiplier = blueprint['temperature_set_count'] or 1
-    estimated_seconds *= estimate_multiplier
-    storage = estimate_execution_storage(normalised_groups, frame_count)
-    if estimate_multiplier > 1 and storage['available']:
-        working_bytes = storage['peak_bytes'] - storage['library_bytes']
-        storage['library_bytes'] *= estimate_multiplier
-        storage['peak_bytes'] = storage['library_bytes'] + working_bytes
     execution = {
         'strategy': strategy,
         'quality': analysis.plan.quality.name,
@@ -638,12 +595,13 @@ def normalize_execution_request(analysis, capabilities, capture_state, request_d
         'config_signature': analysis.plan.config_signature,
         'groups': normalised_groups,
         'target_count': target_count,
-        'estimated_seconds': estimated_seconds,
-        'estimated_time': format_duration(estimated_seconds),
-        'estimated_library_bytes': storage['library_bytes'],
-        'estimated_library_storage': format_bytes(storage['library_bytes']),
-        'estimated_peak_bytes': storage['peak_bytes'],
-        'estimated_peak_storage': format_bytes(storage['peak_bytes']),
+        **_execution_estimates(
+            analysis,
+            normalised_groups,
+            frame_count,
+            exposure_delay,
+            blueprint['temperature_set_count'],
+        ),
         'exposure_max': analysis.plan.exposure_max,
         'exposure_step': analysis.plan.exposure_step,
         'capture_order': capture_order,
@@ -653,7 +611,6 @@ def normalize_execution_request(analysis, capabilities, capture_state, request_d
         'temperature_delta': temperature_delta,
         'temperature_target': temperature_target,
         'temperature_set_count': blueprint['temperature_set_count'],
-        'estimate_scope': blueprint['estimate_scope'],
     }
     execution['plan_signature'] = _execution_signature(execution)
     return execution
@@ -671,6 +628,23 @@ def validate_exposure_delay(value):
     if isinstance(value, bool) or not math.isfinite(delay) or delay < 0:
         raise DarkAutomationError(message)
     return delay
+
+
+def _execution_estimates(analysis, groups, frame_count, exposure_delay, temperature_set_count):
+    """Estimate the whole run, or one temperature set if their number is unknown."""
+    set_count = temperature_set_count or 1
+    seconds = set_count * estimate_execution_seconds(
+        groups, frame_count, analysis.plan.quality.overhead_seconds, exposure_delay,
+    )
+    library_bytes = estimate_library_bytes(groups)
+    if library_bytes is not None:
+        library_bytes *= set_count
+    return {
+        'estimated_seconds': seconds,
+        'estimated_time': format_duration(seconds),
+        'estimated_library_bytes': library_bytes,
+        'estimated_library_storage': format_bytes(library_bytes),
+    }
 
 
 def estimate_execution_seconds(groups, frame_count, overhead_seconds=30.0, exposure_delay=0.0):
@@ -765,14 +739,12 @@ def _execution_signature(execution):
     ).hexdigest()
 
 
-def estimate_execution_storage(groups, frame_count):
+def estimate_library_bytes(groups):
+    """Return the size of the new masters, or None without the image dimensions."""
     library_bytes = 0
-    largest_temporary_cell = 0
-    available = True
     for group in groups:
         if group.get('width') is None or group.get('height') is None:
-            available = False
-            continue
+            return None
         width = max(1, int(group['width']))
         height = max(1, int(group['height']))
         bit_depth = int(group.get('bit_depth') or 16)
@@ -782,15 +754,7 @@ def estimate_execution_storage(groups, frame_count):
         image_bytes = int(math.ceil(width * height * bytes_per_pixel * 1.05))
         target_count = len(group.get('gains') or ()) * len(group.get('exposures') or ())
         library_bytes += target_count * image_bytes * 2  # dark + BPM
-        largest_temporary_cell = max(
-            largest_temporary_cell,
-            image_bytes * (int(frame_count) + 2),
-        )
-    return {
-        'library_bytes': library_bytes if available else None,
-        'peak_bytes': (library_bytes + largest_temporary_cell) if available else None,
-        'available': available,
-    }
+    return library_bytes
 
 
 def format_duration(seconds):
@@ -832,233 +796,76 @@ def build_library_catalog(
 
     catalog = []
     total_bytes = 0
-    total_entries = 0
     for camera in cameras:
         typed_frames = camera_frames.get(int(camera.id), [])
         if not typed_frames:
             continue
 
         temperature_range = camera_temperature_preferences(camera)['temperature_range']
-        layer_assignments = _library_layer_assignments(
-            typed_frames,
-            temperature_range,
-        )
+        layer_keys = _library_layer_keys(typed_frames, temperature_range)
+        library = _library_scope()
         profiles = {}
-        active_selection = {'dark_ids': [], 'bpm_ids': []}
-        inactive_selection = {'dark_ids': [], 'bpm_ids': []}
-        activatable_selection = {'dark_ids': [], 'bpm_ids': []}
-        camera_selection = {'dark_ids': [], 'bpm_ids': []}
-        camera_bytes = 0
-        camera_latest = None
         for frame_type, frame in typed_frames:
-            frame_id = int(frame.id)
-            selection_key = '{0:s}_ids'.format(frame_type)
-            camera_selection[selection_key].append(frame_id)
-            eligibility = library_entry_eligibility(frame)
-            if bool(frame.active):
-                active_selection[selection_key].append(frame_id)
-            else:
-                inactive_selection[selection_key].append(frame_id)
-                if not eligibility['staged']:
-                    activatable_selection[selection_key].append(frame_id)
-
-            frame_key = (frame_type, frame_id)
+            frame_key = (frame_type, int(frame.id))
             if frame_sizes is not None and frame_key in frame_sizes:
                 frame_bytes = max(0, int(frame_sizes[frame_key]))
             else:
                 frame_bytes = _library_frame_bytes(frame)
-            camera_bytes += frame_bytes
-            create_date = getattr(frame, 'createDate', None)
-            if create_date is not None and (
-                    camera_latest is None or create_date > camera_latest
-            ):
-                camera_latest = create_date
+            eligibility = library_entry_eligibility(frame)
 
-            profile_key = _library_profile_key(frame)
-            profile = profiles.setdefault(profile_key, {
-                'entries': [],
-                'layers': {},
-                'selection': {'dark_ids': [], 'bpm_ids': []},
-                'active_selection': {'dark_ids': [], 'bpm_ids': []},
-                'inactive_selection': {'dark_ids': [], 'bpm_ids': []},
-                'activatable_selection': {'dark_ids': [], 'bpm_ids': []},
-                'size_bytes': 0,
-            })
-            profile['entries'].append((frame_type, frame))
-            profile['selection'][selection_key].append(frame_id)
-            if bool(frame.active):
-                profile['active_selection'][selection_key].append(frame_id)
-            else:
-                profile['inactive_selection'][selection_key].append(frame_id)
-                if not eligibility['staged']:
-                    profile['activatable_selection'][selection_key].append(frame_id)
-            profile['size_bytes'] += frame_bytes
-
-            automation_data = _frame_automation_data(frame)
-            layer_assignment = layer_assignments[(frame_type, frame_id)]
-            layer_key = layer_assignment['key']
-            layer = profile['layers'].setdefault(layer_key, {
-                'entries': [],
-                'master_sets': {},
-                'selection': {'dark_ids': [], 'bpm_ids': []},
-                'active_selection': {'dark_ids': [], 'bpm_ids': []},
-                'inactive_selection': {'dark_ids': [], 'bpm_ids': []},
-                'activatable_selection': {'dark_ids': [], 'bpm_ids': []},
-                'size_bytes': 0,
-                'temperatures': [],
-                'latest_date': None,
-                'automation': bool(layer_assignment['automation']),
-            })
-            layer['entries'].append((frame_type, frame))
-            layer['selection'][selection_key].append(frame_id)
-            if bool(frame.active):
-                layer['active_selection'][selection_key].append(frame_id)
-            else:
-                layer['inactive_selection'][selection_key].append(frame_id)
-                if not eligibility['staged']:
-                    layer['activatable_selection'][selection_key].append(frame_id)
-            layer['size_bytes'] += frame_bytes
+            profile = profiles.setdefault(
+                _library_profile_key(frame),
+                _library_scope(layers={}),
+            )
+            layer = profile['layers'].setdefault(
+                layer_keys[frame_key],
+                _library_scope(temperatures=[], master_sets={}),
+            )
+            master = layer['master_sets'].setdefault(
+                _library_master_key(frame, _frame_automation_data(frame)),
+                _library_scope(
+                    gain=float(frame.gain),
+                    exposure=float(frame.exposure),
+                    temperature=frame.temp,
+                    eligibility_reasons=set(),
+                    staged=False,
+                ),
+            )
+            for scope in (library, profile, layer, master):
+                _add_to_library_scope(
+                    scope, frame_type, frame, frame_bytes, eligibility['staged'],
+                )
             if frame.temp is not None:
                 layer['temperatures'].append(float(frame.temp))
-            if create_date is not None and (
-                    layer['latest_date'] is None or create_date > layer['latest_date']
-            ):
-                layer['latest_date'] = create_date
-
-            master_key = _library_master_key(frame, automation_data)
-            master = layer['master_sets'].setdefault(master_key, {
-                'entries': [],
-                'selection': {'dark_ids': [], 'bpm_ids': []},
-                'active_selection': {'dark_ids': [], 'bpm_ids': []},
-                'inactive_selection': {'dark_ids': [], 'bpm_ids': []},
-                'activatable_selection': {'dark_ids': [], 'bpm_ids': []},
-                'size_bytes': 0,
-                'gain': float(frame.gain),
-                'exposure': float(frame.exposure),
-                'temperature': frame.temp,
-                'active': False,
-                'active_entry_count': 0,
-                'eligibility_reasons': set(),
-                'staged_entry_count': 0,
-                'latest_date': None,
-            })
-            master['entries'].append((frame_type, frame))
-            master['selection'][selection_key].append(frame_id)
-            if bool(frame.active):
-                master['active_selection'][selection_key].append(frame_id)
-            else:
-                master['inactive_selection'][selection_key].append(frame_id)
-                if not eligibility['staged']:
-                    master['activatable_selection'][selection_key].append(frame_id)
-            master['size_bytes'] += frame_bytes
-            master['active'] = master['active'] or bool(frame.active)
-            if bool(frame.active):
-                master['active_entry_count'] += 1
             if eligibility['reason']:
                 master['eligibility_reasons'].add(eligibility['reason'])
-            if eligibility['staged']:
-                master['staged_entry_count'] += 1
-            if create_date is not None and (
-                    master['latest_date'] is None or create_date > master['latest_date']
-            ):
-                master['latest_date'] = create_date
+            master['staged'] = master['staged'] or eligibility['staged']
 
         context_profiles = []
         for profile_key, profile in profiles.items():
             bit_depth, binning, width, height = profile_key
             context_layers = []
             for layer in profile['layers'].values():
-                master_sets = []
-                for master in layer['master_sets'].values():
-                    dark_count = len(master['selection']['dark_ids'])
-                    bpm_count = len(master['selection']['bpm_ids'])
-                    entry_count = dark_count + bpm_count
-                    if master['active_entry_count'] == 0:
-                        status = 'inactive'
-                    elif master['active_entry_count'] == entry_count:
-                        status = 'active'
-                    else:
-                        status = 'mixed'
-                    eligibility_reasons = sorted(master['eligibility_reasons'])
-                    if len(eligibility_reasons) == 1:
-                        eligibility_reason = eligibility_reasons[0]
-                        eligibility_reason_label = ELIGIBILITY_REASON_LABELS.get(
-                            eligibility_reason,
-                            'Eligibility changed',
-                        )
-                    elif eligibility_reasons:
-                        eligibility_reason = 'mixed'
-                        eligibility_reason_label = 'Mixed eligibility history'
-                    else:
-                        eligibility_reason = None
-                        eligibility_reason_label = None
-                    master_sets.append({
-                        'gain': master['gain'],
-                        'exposure': master['exposure'],
-                        'temperature': master['temperature'],
-                        'active': master['active'],
-                        'status': status,
-                        'staged': master['staged_entry_count'] > 0,
-                        'eligibility_reason': eligibility_reason,
-                        'eligibility_reason_label': eligibility_reason_label,
-                        'paired': dark_count > 0 and bpm_count > 0,
-                        'dark_count': dark_count,
-                        'bpm_count': bpm_count,
-                        'entry_count': entry_count,
-                        'size_bytes': master['size_bytes'],
-                        'size': format_bytes(master['size_bytes']),
-                        'latest_date': master['latest_date'],
-                        'selection': _sorted_library_selection(master['selection']),
-                        'active_selection': _sorted_library_selection(
-                            master['active_selection'],
-                        ),
-                        'inactive_selection': _sorted_library_selection(
-                            master['inactive_selection'],
-                        ),
-                        'activatable_selection': _sorted_library_selection(
-                            master['activatable_selection'],
-                        ),
-                    })
+                master_sets = [
+                    _library_master_context(master)
+                    for master in layer['master_sets'].values()
+                ]
                 master_sets.sort(key=lambda item: (
                     item['gain'],
                     item['exposure'],
                     float('inf') if item['temperature'] is None else item['temperature'],
                 ))
-                temperatures = layer['temperatures']
-                active_master_set_count = sum(
-                    1 for item in master_sets if item['status'] == 'active'
-                )
-                inactive_master_set_count = sum(
-                    1 for item in master_sets if item['status'] == 'inactive'
-                )
-                mixed_master_set_count = sum(
-                    1 for item in master_sets if item['status'] == 'mixed'
-                )
                 context_layers.append({
-                    'temperature_label': _library_temperature_label(temperatures),
-                    'automation': layer['automation'],
-                    'active_count': sum(
-                        1 for _frame_type, frame in layer['entries'] if bool(frame.active)
-                    ),
-                    'entry_count': len(layer['entries']),
+                    **_library_scope_context(layer),
+                    'temperature_label': _library_temperature_label(layer['temperatures']),
                     'master_set_count': len(master_sets),
-                    'active_master_set_count': active_master_set_count,
-                    'inactive_master_set_count': inactive_master_set_count,
-                    'mixed_master_set_count': mixed_master_set_count,
-                    'paired_set_count': sum(1 for item in master_sets if item['paired']),
-                    'size_bytes': layer['size_bytes'],
-                    'size': format_bytes(layer['size_bytes']),
+                    'active_master_set_count': sum(
+                        1 for item in master_sets if item['status'] == 'active'
+                    ),
+                    'inactive_master_set_count': sum(
+                        1 for item in master_sets if item['status'] == 'inactive'
+                    ),
                     'latest_date': layer['latest_date'],
-                    'selection': _sorted_library_selection(layer['selection']),
-                    'active_selection': _sorted_library_selection(
-                        layer['active_selection'],
-                    ),
-                    'inactive_selection': _sorted_library_selection(
-                        layer['inactive_selection'],
-                    ),
-                    'activatable_selection': _sorted_library_selection(
-                        layer['activatable_selection'],
-                    ),
                     'master_sets': master_sets,
                 })
             context_layers.sort(key=lambda item: (
@@ -1066,34 +873,13 @@ def build_library_catalog(
                 item['temperature_label'],
             ))
             context_profiles.append({
+                **_library_scope_context(profile),
                 'bit_depth': bit_depth,
                 'binning': binning,
                 'width': width,
                 'height': height,
-                'entry_count': len(profile['entries']),
                 'master_set_count': sum(
                     layer['master_set_count'] for layer in context_layers
-                ),
-                'active_master_set_count': sum(
-                    layer['active_master_set_count'] for layer in context_layers
-                ),
-                'inactive_master_set_count': sum(
-                    layer['inactive_master_set_count'] for layer in context_layers
-                ),
-                'mixed_master_set_count': sum(
-                    layer['mixed_master_set_count'] for layer in context_layers
-                ),
-                'size_bytes': profile['size_bytes'],
-                'size': format_bytes(profile['size_bytes']),
-                'selection': _sorted_library_selection(profile['selection']),
-                'active_selection': _sorted_library_selection(
-                    profile['active_selection'],
-                ),
-                'inactive_selection': _sorted_library_selection(
-                    profile['inactive_selection'],
-                ),
-                'activatable_selection': _sorted_library_selection(
-                    profile['activatable_selection'],
                 ),
                 'layers': context_layers,
             })
@@ -1104,45 +890,18 @@ def build_library_catalog(
             -(item['height'] or 0),
         ))
 
-        active_selection = _sorted_library_selection(active_selection)
-        inactive_selection = _sorted_library_selection(inactive_selection)
-        activatable_selection = _sorted_library_selection(activatable_selection)
-        camera_selection = _sorted_library_selection(camera_selection)
-        camera_master_set_count = sum(
-            profile['master_set_count'] for profile in context_profiles
-        )
-        total_bytes += camera_bytes
-        total_entries += len(typed_frames)
+        total_bytes += library['size_bytes']
         catalog.append({
+            **_library_scope_context(library),
             'id': int(camera.id),
             'name': str(camera.name),
             'friendly_name': str(getattr(camera, 'friendlyName', None) or camera.name),
             'current': int(camera.id) == int(current_camera_id or -1),
-            'entry_count': len(typed_frames),
-            'dark_count': len(camera_selection['dark_ids']),
-            'bpm_count': len(camera_selection['bpm_ids']),
-            'active_count': sum(1 for _frame_type, frame in typed_frames if bool(frame.active)),
-            'inactive_count': (
-                len(inactive_selection['dark_ids']) + len(inactive_selection['bpm_ids'])
-            ),
-            'master_set_count': camera_master_set_count,
-            'active_master_set_count': sum(
-                profile['active_master_set_count'] for profile in context_profiles
-            ),
-            'inactive_master_set_count': sum(
-                profile['inactive_master_set_count'] for profile in context_profiles
-            ),
-            'mixed_master_set_count': sum(
-                profile['mixed_master_set_count'] for profile in context_profiles
+            'master_set_count': sum(
+                profile['master_set_count'] for profile in context_profiles
             ),
             'temperature_range': temperature_range,
-            'size_bytes': camera_bytes,
-            'size': format_bytes(camera_bytes),
-            'latest_date': camera_latest,
-            'selection': camera_selection,
-            'active_selection': active_selection,
-            'inactive_selection': inactive_selection,
-            'activatable_selection': activatable_selection,
+            'latest_date': library['latest_date'],
             'profiles': context_profiles,
         })
 
@@ -1154,32 +913,92 @@ def build_library_catalog(
     return {
         'cameras': catalog,
         'camera_count': len(catalog),
-        'entry_count': total_entries,
-        'size_bytes': total_bytes,
+        'entry_count': sum(item['entry_count'] for item in catalog),
         'size': format_bytes(total_bytes),
-        'selection_batches': [
-            {'camera_id': item['id'], 'selection': item['selection']}
-            for item in catalog
-        ],
-        'active_selection_batches': [
-            {'camera_id': item['id'], 'selection': item['active_selection']}
-            for item in catalog
-            if item['active_selection']['dark_ids']
-            or item['active_selection']['bpm_ids']
-        ],
-        'inactive_selection_batches': [
-            {'camera_id': item['id'], 'selection': item['inactive_selection']}
-            for item in catalog
-            if item['inactive_selection']['dark_ids']
-            or item['inactive_selection']['bpm_ids']
-        ],
-        'activatable_selection_batches': [
-            {'camera_id': item['id'], 'selection': item['activatable_selection']}
-            for item in catalog
-            if item['activatable_selection']['dark_ids']
-            or item['activatable_selection']['bpm_ids']
-        ],
+        'active_selection_batches': _library_batches(catalog, 'active_selection'),
+        'inactive_selection_batches': _library_batches(catalog, 'inactive_selection'),
+        'activatable_selection_batches': _library_batches(catalog, 'activatable_selection'),
     }
+
+
+def _library_scope(**details):
+    """Collect the files of a camera, image profile, temperature group or master set."""
+    return {
+        'selection': {'dark_ids': [], 'bpm_ids': []},
+        'active_selection': {'dark_ids': [], 'bpm_ids': []},
+        'inactive_selection': {'dark_ids': [], 'bpm_ids': []},
+        'activatable_selection': {'dark_ids': [], 'bpm_ids': []},
+        'size_bytes': 0,
+        'latest_date': None,
+        **details,
+    }
+
+
+def _add_to_library_scope(scope, frame_type, frame, frame_bytes, staged):
+    selections = ['selection']
+    if bool(frame.active):
+        selections.append('active_selection')
+    else:
+        selections.append('inactive_selection')
+        if not staged:
+            selections.append('activatable_selection')
+    for name in selections:
+        scope[name]['{0:s}_ids'.format(frame_type)].append(int(frame.id))
+    scope['size_bytes'] += frame_bytes
+    create_date = getattr(frame, 'createDate', None)
+    if create_date is not None and (
+            scope['latest_date'] is None or create_date > scope['latest_date']
+    ):
+        scope['latest_date'] = create_date
+
+
+def _library_selection_count(selection):
+    return len(selection['dark_ids']) + len(selection['bpm_ids'])
+
+
+def _library_scope_context(scope):
+    return {
+        'entry_count': _library_selection_count(scope['selection']),
+        'size': format_bytes(scope['size_bytes']),
+        'selection': _sorted_library_selection(scope['selection']),
+        'active_selection': _sorted_library_selection(scope['active_selection']),
+        'inactive_selection': _sorted_library_selection(scope['inactive_selection']),
+        'activatable_selection': _sorted_library_selection(scope['activatable_selection']),
+    }
+
+
+def _library_master_context(master):
+    context = _library_scope_context(master)
+    active_count = _library_selection_count(master['active_selection'])
+    if active_count == 0:
+        status = 'inactive'
+    elif active_count == context['entry_count']:
+        status = 'active'
+    else:
+        status = 'mixed'
+    reasons = master['eligibility_reasons']
+    if len(reasons) == 1:
+        reason_label = ELIGIBILITY_REASON_LABELS.get(next(iter(reasons)), 'Eligibility changed')
+    else:
+        reason_label = 'Mixed eligibility history' if reasons else None
+    return {
+        **context,
+        'gain': master['gain'],
+        'exposure': master['exposure'],
+        'temperature': master['temperature'],
+        'status': status,
+        'staged': master['staged'],
+        'eligibility_reason_label': reason_label,
+        'paired': bool(master['selection']['dark_ids'] and master['selection']['bpm_ids']),
+    }
+
+
+def _library_batches(catalog, name):
+    return [
+        {'camera_id': item['id'], 'selection': item[name]}
+        for item in catalog
+        if _library_selection_count(item[name])
+    ]
 
 
 def build_library_partner_index(dark_frames, bad_pixel_maps):
@@ -1404,7 +1223,7 @@ def _library_profile_key(frame):
     )
 
 
-def _library_layer_assignments(typed_frames, temperature_range):
+def _library_layer_keys(typed_frames, temperature_range):
     """Combine nearby capture batches without splitting one run at a fixed boundary."""
     try:
         matching_distance = float(temperature_range)
@@ -1425,13 +1244,12 @@ def _library_layer_assignments(typed_frames, temperature_range):
         batch = profile_batches.setdefault(profile_key, {}).setdefault(batch_key, {
             'entries': [],
             'temperatures': [],
-            'automation': bool(generation_id),
         })
         batch['entries'].append((frame_type, frame))
         if getattr(frame, 'temp', None) is not None:
             batch['temperatures'].append(float(frame.temp))
 
-    assignments = {}
+    layer_keys = {}
     for profile_index, batches in enumerate(profile_batches.values()):
         recorded_batches = [batch for batch in batches.values() if batch['temperatures']]
         recorded_batches.sort(key=lambda batch: (
@@ -1472,14 +1290,10 @@ def _library_layer_assignments(typed_frames, temperature_range):
 
         for cluster_index, cluster in enumerate(clusters):
             cluster_key = ('temperature-group', profile_index, cluster_index)
-            automation = any(batch['automation'] for batch in cluster['batches'])
             for batch in cluster['batches']:
                 for frame_type, frame in batch['entries']:
-                    assignments[(frame_type, int(frame.id))] = {
-                        'key': cluster_key,
-                        'automation': automation,
-                    }
-    return assignments
+                    layer_keys[(frame_type, int(frame.id))] = cluster_key
+    return layer_keys
 
 
 def _library_temperature_label(temperatures):
@@ -1885,15 +1699,11 @@ def task_public_status(task, cancel_requested=False):
         'phase': progress.get('phase', data.get('status', 'queued')),
         'message': progress.get('message') or data.get('message') or '',
         'error': data.get('error'),
-        'strategy': data.get('strategy'),
-        'quality': data.get('quality'),
-        'method': data.get('method'),
         'operation': data.get('operation', 'capture'),
         'removal_label': data.get('removal_label'),
         'removal_entry_count': data.get('removal_entry_count'),
         'removal_size_bytes': data.get('removal_size_bytes'),
         'capture_mode': data.get('capture_mode', CAPTURE_MODE_SINGLE),
-        'frame_count': data.get('frame_count'),
         'target_count': total,
         'completed_master_sets': completed,
         'completed_master_details': completed_master_details,
@@ -1903,33 +1713,18 @@ def task_public_status(task, cancel_requested=False):
         'current_frame': progress.get('current_frame'),
         'current_frame_count': progress.get('current_frame_count'),
         'current_binning': progress.get('current_binning'),
-        'resolved_width': progress.get('resolved_width'),
-        'resolved_height': progress.get('resolved_height'),
         'current_temperature': progress.get('current_temperature'),
         'next_temperature': progress.get('next_temperature'),
         'target_temperature': target_temperature,
         'completed_temperature_sets': progress.get('completed_temperature_sets', 0),
         'planned_temperature_sets': planned_temperature_sets,
-        'temperature_range': data.get('temperature_range', DEFAULT_TEMPERATURE_RANGE),
-        'temperature_delta': data.get('temperature_delta'),
         'temperature_source_label': progress.get('temperature_source'),
-        'estimated_time': data.get('estimated_time'),
-        'estimated_library_storage': data.get('estimated_library_storage'),
-        'estimated_peak_storage': data.get('estimated_peak_storage'),
-        'elapsed_seconds': elapsed_seconds,
         'elapsed_time': format_duration(elapsed_seconds),
-        'remaining_seconds': remaining_seconds,
         'remaining_time': format_duration(remaining_seconds),
-        'started_utc': data.get('started_utc'),
-        'completed_utc': data.get('completed_utc'),
         'capture_restored': data.get('capture_restored', False),
-        'generation_id': data.get('generation_id'),
-        'review_required': data.get('status') == 'review_required',
         'diagnostic_log': data.get('diagnostic_log'),
-        'failed_group': data.get('failed_group'),
         'deleted_dark_frames': data.get('deleted_dark_frames'),
         'deleted_bad_pixel_maps': data.get('deleted_bad_pixel_maps'),
-        'deleted_master_files': data.get('deleted_master_files'),
         'cleanup_warnings': data.get('cleanup_warnings') or [],
     }
 
@@ -2073,21 +1868,11 @@ def run_task(app, task_id, repository_root, stop_requested=None):
                     state=TaskQueueState.RUNNING,
                 )
                 begin_removal(db, IndiAllSkyDbStateTable, load_task()[0])
-                removal_batches = task_data.get('removal_batches')
-                if removal_batches:
-                    deletion = flush_library_batches(
-                        db,
-                        (IndiAllSkyDbDarkFrameTable, IndiAllSkyDbBadPixelMapTable),
-                        removal_batches,
-                    )
-                else:
-                    deletion = flush_camera_library(
-                        db,
-                        (IndiAllSkyDbDarkFrameTable, IndiAllSkyDbBadPixelMapTable),
-                        int(task_data['camera_id']),
-                        selection=task_data.get('removal_selection'),
-                        expected_signature=task_data.get('removal_selection_signature'),
-                    )
+                deletion = flush_library_batches(
+                    db,
+                    (IndiAllSkyDbDarkFrameTable, IndiAllSkyDbBadPixelMapTable),
+                    task_data['removal_batches'],
+                )
                 update_data(
                     changes={
                         'status': 'success',
@@ -2095,7 +1880,6 @@ def run_task(app, task_id, repository_root, stop_requested=None):
                         'capture_restored': False,
                         'deleted_dark_frames': deletion['dark_frames'],
                         'deleted_bad_pixel_maps': deletion['bad_pixel_maps'],
-                        'deleted_master_files': deletion['files'],
                         'cleanup_warnings': deletion['warnings'],
                     },
                     progress={
@@ -2164,7 +1948,6 @@ def run_task(app, task_id, repository_root, stop_requested=None):
                 'config_signature': str(task_data['config_signature']),
                 'plan_signature': str(task_data['plan_signature']),
                 'capability_signature': capabilities.signature,
-                'expected_capabilities': capabilities.to_dict(),
                 'expected_camera_uuid': expected_camera_uuid,
                 'expected_camera_name': str(camera.name or ''),
                 'expected_camera_driver': str(camera.driver or ''),
@@ -2282,7 +2065,6 @@ def run_task(app, task_id, repository_root, stop_requested=None):
                 with app.app_context():
                     update_data(changes={
                         'diagnostic_log': diagnostic_log,
-                        'failed_group': 'temperature_series',
                     })
                 if return_code == 0:
                     raise DarkAutomationError('Temperature-series capture ended unexpectedly')
@@ -2384,7 +2166,6 @@ def run_task(app, task_id, repository_root, stop_requested=None):
                     with app.app_context():
                         update_data(changes={
                             'diagnostic_log': diagnostic_log,
-                            'failed_group': group_index,
                         })
                     raise DarkAutomationError(
                         'Dark capture stopped in group {0:d}: {1:s}'.format(
@@ -2494,7 +2275,6 @@ def run_task(app, task_id, repository_root, stop_requested=None):
                     'status': 'review_required',
                     'completed_utc': _utc_now_text(),
                     'error': str(error)[:1000],
-                    'requires_review': True,
                 },
                 progress={
                     'phase': 'restoring_capture',
@@ -2742,29 +2522,6 @@ def _delete_library_entries(db, entries):
         'files': removed_files,
         'warnings': warnings,
     }
-
-
-def flush_camera_library(
-        db,
-        models,
-        camera_id,
-        selection=None,
-        expected_signature=None,
-):
-    """Delete one camera's selected dark/BPM rows and their unique files."""
-    resolved = select_camera_library_entries(models, camera_id, selection=selection)
-    if expected_signature is not None and resolved['signature'] != str(expected_signature):
-        raise DarkAutomationReviewRequired(
-            'The selected library records changed after preview. Preview the deletion again.'
-        )
-    entries = resolved.pop('entries')
-    resolved.pop('selection')
-    resolved.pop('size_bytes')
-    resolved.pop('size')
-    resolved.pop('signature')
-    counts = resolved
-    counts.update(_delete_library_entries(db, entries))
-    return counts
 
 
 def flush_library_batches(db, models, batches):
@@ -3636,11 +3393,6 @@ def _capture_period(capture_profile):
 
 def _utc_now_text():
     return datetime.now(timezone.utc).isoformat()
-
-
-def utc_now_naive():
-    """Return UTC in the naive format used by database timestamp columns."""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def _elapsed_seconds(started_utc):
