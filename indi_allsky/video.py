@@ -277,11 +277,11 @@ class VideoWorker(Process):
 
 
     def processTask(self, v_dict):
-        """Load a queued video task and dispatch its action.
+        """Validate and dispatch one queued video task.
 
-        The task is looked up in the video queue and marked running before its
-        action is called. A task whose action is not allowed is marked failed
-        instead.
+        Invalid task data, arguments, or actions are marked failed before the
+        task enters RUNNING. This keeps malformed queue entries from becoming
+        stuck as active work.
         """
         task_id = v_dict['task_id']
 
@@ -297,8 +297,18 @@ class VideoWorker(Process):
             return
 
 
+        if not isinstance(task.data, dict):
+            logger.error('Invalid task data for video task %d', task.id)
+            task.setFailed('Invalid task data: expected an object')
+            return
+
         action = task.data.get('action')
         kwargs = task.data.get('kwargs', {})
+
+        if not isinstance(kwargs, dict):
+            logger.error('Invalid arguments for video task %d', task.id)
+            task.setFailed('Invalid task arguments: expected an object')
+            return
 
 
         if not isinstance(action, str) or action not in self.TASK_ACTIONS:
