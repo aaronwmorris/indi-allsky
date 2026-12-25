@@ -224,6 +224,36 @@ class TestVideoTaskQueue(unittest.TestCase):
                     'Invalid task arguments: expected an object',
                 )
 
+    def test_video_worker_fails_missing_required_arguments(self):
+        worker = self._make_video_worker()
+
+        with app.app_context():
+            task = self._create_video_task('generateVideo', {'timespec': '20261225', 'night': True})
+            worker.processTask({'task_id': task.id})
+
+            db.session.refresh(task)
+            self.assertEqual(task.state, TaskQueueState.FAILED)
+            self.assertEqual(task.result, 'Missing required task arguments: camera_id')
+
+    def test_video_worker_fails_invalid_argument_value(self):
+        worker = self._make_video_worker()
+        kwargs = {
+            'image_id': 1,
+            'camera_id': 1,
+            'pre_seconds': 'invalid',
+            'post_seconds': 60,
+            'framerate': 25,
+            'note': 'test',
+        }
+
+        with app.app_context():
+            task = self._create_video_task('generateMiniVideo', kwargs)
+            worker.processTask({'task_id': task.id})
+
+            db.session.refresh(task)
+            self.assertEqual(task.state, TaskQueueState.FAILED)
+            self.assertEqual(task.result, 'Video task failed; check logs')
+
     def test_video_worker_fails_non_callable_action(self):
         worker = self._make_video_worker()
         worker.generateVideo = None
@@ -254,12 +284,13 @@ class TestVideoTaskQueue(unittest.TestCase):
         worker.generateVideo = MagicMock()
 
         with app.app_context():
-            task = self._create_video_task('generateVideo', {'timespec': '20261225'})
+            kwargs = {'timespec': '20261225', 'night': True, 'camera_id': 1}
+            task = self._create_video_task('generateVideo', kwargs)
             worker.processTask({'task_id': task.id})
 
             db.session.refresh(task)
             self.assertEqual(task.state, TaskQueueState.RUNNING)
-            worker.generateVideo.assert_called_once_with(task, timespec='20261225')
+            worker.generateVideo.assert_called_once_with(task, **kwargs)
 
 
 if __name__ == '__main__':

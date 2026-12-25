@@ -84,21 +84,21 @@ logger = logging.getLogger('indi_allsky')
 
 class VideoWorker(Process):
     # Only actions explicitly queued by IndiAllSky or the Flask views may run.
-    TASK_ACTIONS = frozenset({
-        'backupDatabase',
-        'expireData',
-        'generateAsi676mcCalibration',
-        'generateKeogramStarTrails',
-        'generateMiniVideo',
-        'generatePanoramaMiniVideo',
-        'generatePanoramaVideo',
-        'generateVideo',
-        'sendAllskyMapPing',
-        'updateAuroraData',
-        'updateSatelliteTleData',
-        'updateSmokeData',
-        'uploadAllskyEndOfNight',
-    })
+    TASK_ACTIONS = {
+        'backupDatabase': (),
+        'expireData': ('camera_id',),
+        'generateAsi676mcCalibration': ('session_id',),
+        'generateKeogramStarTrails': ('timespec', 'night', 'camera_id'),
+        'generateMiniVideo': ('image_id', 'camera_id', 'pre_seconds', 'post_seconds', 'framerate', 'note'),
+        'generatePanoramaMiniVideo': ('image_id', 'camera_id', 'pre_seconds', 'post_seconds', 'framerate', 'note'),
+        'generatePanoramaVideo': ('timespec', 'night', 'camera_id'),
+        'generateVideo': ('timespec', 'night', 'camera_id'),
+        'sendAllskyMapPing': (),
+        'updateAuroraData': ('camera_id',),
+        'updateSatelliteTleData': (),
+        'updateSmokeData': ('camera_id',),
+        'uploadAllskyEndOfNight': ('night', 'camera_id'),
+    }
 
 
     thumbnail_keogram_width = 1000
@@ -279,9 +279,8 @@ class VideoWorker(Process):
     def processTask(self, v_dict):
         """Validate and dispatch one queued video task.
 
-        Invalid task data, arguments, or actions are marked failed before the
-        task enters RUNNING. This keeps malformed queue entries from becoming
-        stuck as active work.
+        Invalid task data, missing required arguments, or unknown actions are
+        marked failed before the task enters RUNNING.
         """
         task_id = v_dict['task_id']
 
@@ -324,11 +323,22 @@ class VideoWorker(Process):
             return
 
 
+        missing = [name for name in self.TASK_ACTIONS[action] if name not in kwargs]
+        if missing:
+            message = 'Missing required task arguments: {0}'.format(', '.join(missing))
+            logger.error('Invalid arguments for video task %d: %s', task.id, message)
+            task.setFailed(message)
+            return
+
+
         task.setRunning()
 
 
-        # perform the action
-        action_method(task, **kwargs)
+        try:
+            action_method(task, **kwargs)
+        except (KeyError, TypeError, ValueError):
+            logger.exception('Video task %d failed while processing action %s', task.id, action)
+            task.setFailed('Video task failed; check logs')
 
 
     def _loadAsi676mcCalibrationDatabase(self, source_details, progress_callback):
