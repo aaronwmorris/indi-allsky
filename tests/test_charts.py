@@ -1255,7 +1255,7 @@ def production_chart_settings_view(application, configuration, save):
 
 def create_chart_preview(login_disabled=True, save_error=None, csrf_enabled=False):
     from flask import Blueprint, Flask, jsonify, render_template, render_template_string, request, send_file
-    from jinja2 import ChoiceLoader, DictLoader
+    from jinja2 import DictLoader
     from wtforms import Form, SelectField
 
     templates = ROOT / 'indi_allsky/flask/templates'
@@ -1272,7 +1272,7 @@ def create_chart_preview(login_disabled=True, save_error=None, csrf_enabled=Fals
         <style>body{padding:16px}main{max-width:1200px;margin:auto}nav{display:flex;gap:20px;margin-bottom:20px}</style>
         {% block head %}{% endblock %}</head><body><main><nav><a href="/settings">Settings</a><a href="/charts">Charts</a>
         <a href="/latest">Latest image</a><a href="/canvas">Latest canvas</a></nav>{% block content %}{% endblock %}</main></body></html>'''
-    application.jinja_loader = ChoiceLoader([DictLoader({
+    application.jinja_loader = DictLoader({
         'base.html': base,
         # Render the real production templates so this preview catches template regressions.
         'charts.html': (ROOT / 'indi_allsky/flask/templates/charts.html').read_text(encoding='utf-8'),
@@ -1281,7 +1281,7 @@ def create_chart_preview(login_disabled=True, save_error=None, csrf_enabled=Fals
         'index_canvas.html': (ROOT / 'indi_allsky/flask/templates/index_canvas.html').read_text(encoding='utf-8'),
         'chart_overlay_head.html': (ROOT / 'indi_allsky/flask/templates/chart_overlay_head.html').read_text(encoding='utf-8'),
         'chart_overlay.html': (ROOT / 'indi_allsky/flask/templates/chart_overlay.html').read_text(encoding='utf-8'),
-    }))
+    })
     custom = [{'id': 'custom_{0}'.format(index), 'source': 'sensor_user_{0}'.format(index),
                'label': 'Sky temperature' if index == 0 else 'Sensor {0}'.format(index), 'min': None} for index in range(12)]
     configuration = {'CHARTS': chart_configuration({'CHARTS': {'CUSTOM': custom, 'OVERLAY_IDS': ['custom_0', 'stars']}})}
