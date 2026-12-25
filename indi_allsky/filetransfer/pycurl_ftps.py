@@ -53,8 +53,8 @@ class pycurl_ftps(GenericFileTransfer):
         #self.client.setopt(pycurl.SSLVERSION, pycurl.SSLVERSION_TLSv1_2)
 
         if cert_bypass:
-            self.client.setopt(pycurl.SSL_VERIFYPEER, False)  # trust verification
-            self.client.setopt(pycurl.SSL_VERIFYHOST, False)  # host verfication
+            self.client.setopt(pycurl.SSL_VERIFYPEER, False)  # certificate verification
+            self.client.setopt(pycurl.SSL_VERIFYHOST, False)  # hostname verification
 
 
         if self.config['FILETRANSFER'].get('FORCE_IPV4'):
