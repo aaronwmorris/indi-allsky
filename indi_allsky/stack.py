@@ -139,7 +139,7 @@ class IndiAllskyStacker(object):
 
 
         if isinstance(self._stack_mask_dict[binning], type(None)):
-            # This only needs to be done once if a mask is not provided
+            # Generate and cache the stacking mask when it is missing for this binning.
             self._generateStackMask(reference_i_ref.opencv_data, binning)
 
 
