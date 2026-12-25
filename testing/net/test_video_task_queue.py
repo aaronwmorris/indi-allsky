@@ -215,5 +215,5 @@ class TestVideoTaskQueue(unittest.TestCase):
             worker.generateVideo.assert_called_once_with(task, timespec='20261225')
 
 
-if __name == '__main__':
+if __name__ == '__main__':
     unittest.main()
