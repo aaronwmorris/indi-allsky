@@ -48,12 +48,6 @@ from .flask.models import IndiAllSkyDbBadPixelMapTable
 from sqlalchemy.orm.exc import NoResultFound
 
 
-try:
-    import rawpy  # not available in all cases
-except ImportError:
-    rawpy = None
-
-
 app = create_app()
 
 logger = logging.getLogger('indi_allsky')
@@ -754,9 +748,11 @@ class IndiAllSkyDarks(object):
             hdulist[0].header['CCD-TEMP'] = self.sensors_temp_av[constants.SENSOR_TEMP_CCD_TEMP]
             #hdulist[0].header['BITPIX'] = 8
         elif filename_p.suffix in ['.dng']:
-            if not rawpy:
+            try:
+                import rawpy  # lazy import to avoid OpenMP initialization before fork
+            except ImportError as e:
                 filename_p.unlink()
-                raise Exception('*** rawpy module not available ***')
+                raise Exception('*** rawpy module not available ***') from e
 
             # DNG raw
             try:
@@ -1625,7 +1621,7 @@ class IndiAllSkyDarks(object):
         fs_list = psutil.disk_partitions(all=True)
 
         for fs in fs_list:
-            if fs.mountpoint not in ('/tmp'):
+            if fs.mountpoint not in ('/tmp',):
                 continue
 
             try:
@@ -1635,7 +1631,7 @@ class IndiAllSkyDarks(object):
                 continue
 
 
-            fs_free_mb = disk_usage.total / 1024.0 / 1024.0
+            fs_free_mb = disk_usage.free / 1024.0 / 1024.0
             if fs_free_mb < 600:
                 logger.warning('%s filesystem has less than 600MB of available space', fs.mountpoint)
                 time.sleep(10)
