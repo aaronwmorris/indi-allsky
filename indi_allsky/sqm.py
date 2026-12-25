@@ -59,7 +59,7 @@ class IndiAllskySqm(object):
 
 
         if isinstance(self._sqm_mask_dict[i_ref.binning], type(None)):
-            # This only needs to be done once if a mask is not provided
+            # Generate and cache the SQM mask when it is missing for this binning.
             self._generateSqmMask(sqm_img, i_ref.binning)
 
 
