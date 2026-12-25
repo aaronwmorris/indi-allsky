@@ -127,5 +127,77 @@ class TestVideoTaskQueue(unittest.TestCase):
             self.assertEqual(ia.misc_q.qsize(), 2)
 
 
+    def _make_video_worker(self):
+        return VideoWorker(
+            1,
+            {'IMAGE_FOLDER': '/tmp'},
+            queue.Queue(),
+            queue.Queue(),
+            queue.Queue(),
+            [0, 0],
+            [1],
+            misc_q=queue.Queue(),
+        )
+
+    def _create_video_task(self, action, kwargs=None):
+        task = IndiAllSkyDbTaskQueueTable(
+            queue=TaskQueueQueue.VIDEO,
+            state=TaskQueueState.QUEUED,
+            data={'action': action, 'kwargs': kwargs or {}},
+        )
+        db.session.add(task)
+        db.session.commit()
+        return task
+
+    def test_video_worker_fails_unknown_action(self):
+        worker = self._make_video_worker()
+
+        with app.app_context():
+            task = self._create_video_task('missingVideoAction')
+            worker.processTask({'task_id': task.id})
+
+            db.session.refresh(task)
+            self.assertEqual(task.state, TaskQueueState.FAILED)
+            self.assertEqual(task.result, 'Unknown action: missingVideoAction')
+
+    def test_video_worker_fails_non_callable_action(self):
+        worker = self._make_video_worker()
+        worker.generateVideo = None
+
+        with app.app_context():
+            task = self._create_video_task('generateVideo')
+            worker.processTask({'task_id': task.id})
+
+            db.session.refresh(task)
+            self.assertEqual(task.state, TaskQueueState.FAILED)
+            self.assertEqual(task.result, 'Unknown action: generateVideo')
+
+    def test_video_worker_rejects_callable_method_not_in_allowlist(self):
+        worker = self._make_video_worker()
+        worker.saferun = MagicMock()
+
+        with app.app_context():
+            task = self._create_video_task('saferun')
+            worker.processTask({'task_id': task.id})
+
+            db.session.refresh(task)
+            self.assertEqual(task.state, TaskQueueState.FAILED)
+            self.assertEqual(task.result, 'Unknown action: saferun')
+            worker.saferun.assert_not_called()
+
+    def test_video_worker_runs_allowlisted_action(self):
+        worker = self._make_video_worker()
+        worker.generateVideo = MagicMock()
+
+        with app.app_context():
+            task = self._create_video_task('generateVideo', {'timespec': '20261225'})
+            worker.processTask({'task_id': task.id})
+
+            db.session.refresh(task)
+            self.assertEqual(task.state, TaskQueueState.RUNNING)
+            worker.generateVideo.assert_called_once_with(task, timespec='20261225')
+
+
+
 if __name__ == '__main__':
     unittest.main()
