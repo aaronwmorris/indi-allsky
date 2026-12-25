@@ -121,6 +121,13 @@ def test_qhy_target_equal_to_the_reading_is_sent_again(capture, clock):
     assert capture.indiclient.setCcdTemperature.call_count == 2
 
 
+def test_qhy_cooler_that_stays_at_its_target_does_not_wait_20_minutes(capture, clock):
+    capture.camera_server = 'indi_qhy_ccd'
+    _cooler(capture, clock, lambda seconds: -10.0)
+    capture._prepare_cooling(-10.0)
+    assert clock.now == pytest.approx(60, abs=1)
+
+
 @pytest.mark.parametrize('manifest,cooler_off', (
     ({'keep_cooler': True}, False),
     ({}, True),

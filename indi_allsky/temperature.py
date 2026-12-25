@@ -11,6 +11,7 @@ TEMPERATURE_SOURCE_UNAVAILABLE = 'camera_unavailable'
 NO_CAMERA_TEMPERATURE = -273.15
 COOLING_TOLERANCE = 0.5
 COOLING_SETTLE_SECONDS = 5.0
+COOLING_REASSERT_SECONDS = 60.0
 
 
 class CoolingError(RuntimeError):
@@ -184,7 +185,11 @@ def wait_for_cooling(
         if value is not None and abs(value - target) <= COOLING_TOLERANCE:
             if settled_since is None:
                 settled_since = now
-            if now - settled_since >= COOLING_SETTLE_SECONDS and reassert is None:
+            settle_seconds = COOLING_SETTLE_SECONDS
+            if reassert is not None:
+                # A cooler with a wrong target drifts away within this time.
+                settle_seconds = COOLING_REASSERT_SECONDS
+            if now - settled_since >= settle_seconds:
                 return value
         else:
             settled_since = None
