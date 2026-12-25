@@ -1686,6 +1686,15 @@ class CaptureWorker(Process):
 
 
     def getExternalTemperature(self, script_path):
+        """Run the configured temperature script and return its reading.
+
+        The script receives the output filename in the TEMP_JSON environment
+        variable and must write a JSON object containing a numeric "temp"
+        value to that file. A short timeout prevents a misbehaving script from
+        blocking the capture process indefinitely; invalid, missing or
+        unsuccessful output is reported as a TemperatureException rather than
+        being treated as a valid sensor reading.
+        """
         temp_script_p = Path(script_path)
 
         logger.info('Running external script for temperature: %s', temp_script_p)
