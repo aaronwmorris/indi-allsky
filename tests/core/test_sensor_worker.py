@@ -386,23 +386,23 @@ def test_sensor_worker_fan_thresholds_branches(sensor_worker_setup):
     worker.sensors_user_av[10] = 36.0
     with patch.object(worker, 'set_fan') as mock_set:
         worker.check_fan_thresholds()
-        mock_set.assert_called_with(worker.fans[0], worker.fan_level_high)
+        mock_set.assert_called_with(worker.fans[0], worker.fans[0]['level_high'])
 
     # Medium: diff_med < delta <= diff_high (temp = 32, delta = 7)
     worker.sensors_user_av[10] = 32.0
     with patch.object(worker, 'set_fan') as mock_set:
         worker.check_fan_thresholds()
-        mock_set.assert_called_with(worker.fans[0], worker.fan_level_med)
+        mock_set.assert_called_with(worker.fans[0], worker.fans[0]['level_med'])
 
     # Low: diff_low < delta <= diff_med (temp = 28, delta = 3)
     worker.sensors_user_av[10] = 28.0
     with patch.object(worker, 'set_fan') as mock_set:
         worker.check_fan_thresholds()
-        mock_set.assert_called_with(worker.fans[0], worker.fan_level_low)
+        mock_set.assert_called_with(worker.fans[0], worker.fans[0]['level_low'])
 
     # Default: delta <= diff_low (temp = 26, delta = 1)
     worker.sensors_user_av[10] = 26.0
     with patch.object(worker, 'set_fan') as mock_set:
         worker.check_fan_thresholds()
-        mock_set.assert_called_with(worker.fans[0], worker.fan_level_default)
+        mock_set.assert_called_with(worker.fans[0], worker.fans[0]['level_default'])
 
