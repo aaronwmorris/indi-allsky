@@ -183,48 +183,49 @@ def test_set_dew_heater_hold_and_exceptions():
 def test_init_fan_exceptions_and_empty():
     # Empty CLASSNAME -> falls into else (line 397)
     worker_empty = create_worker({'FAN': {'CLASSNAME': ''}})
-    worker_empty.init_fan()
-    assert worker_empty.fan is not None
+    worker_empty.init_fans()
+    assert len(worker_empty.fans) == 1
 
     # OSError / ValueError during init (lines 389-391)
     failing_fan_val = MagicMock(side_effect=ValueError("Invalid fan freq"))
     with patch.dict(fans.__dict__, {'failing_fan_val': failing_fan_val}):
         worker = create_worker({'FAN': {'CLASSNAME': 'failing_fan_val'}})
-        worker.init_fan()
-        assert worker.fan is not None
+        worker.init_fans()
+        assert len(worker.fans) == 1
 
     # DeviceControlException during init (lines 392-395)
     failing_fan_ctrl = MagicMock(side_effect=DeviceControlException("Fan init failed"))
     with patch.dict(fans.__dict__, {'failing_fan_ctrl': failing_fan_ctrl}):
         worker = create_worker({'FAN': {'CLASSNAME': 'failing_fan_ctrl'}})
-        worker.init_fan()
-        assert worker.fan is not None
+        worker.init_fans()
+        assert len(worker.fans) == 1
 
 
 def test_set_fan_hold_and_exceptions():
     worker = create_worker()
-    worker.init_fan()
+    worker.init_fans()
+    fan_entry = worker.fans[0]
 
     # Test hold seconds when not force (lines 410-411)
-    worker.fan_last_change_time = time.time() + 1000
-    worker.fan_hold_seconds = 500
-    worker.set_fan(50, force=False)
-    assert worker.fan.state == 0
+    fan_entry['last_change_time'] = time.time() + 1000
+    fan_entry['hold_seconds'] = 500
+    worker.set_fan(fan_entry, 50, force=False)
+    assert fan_entry['device'].state == 0
 
-    worker.fan_last_change_time = 0
+    fan_entry['last_change_time'] = 0
 
     # DeviceControlException (lines 416-418)
-    worker.fan = StateMock(exc=DeviceControlException("Fan Fail"))
-    worker.set_fan(10, force=True)
+    fan_entry['device'] = StateMock(exc=DeviceControlException("Fan Fail"))
+    worker.set_fan(fan_entry, 10, force=True)
 
     # OSError (lines 419-421)
-    worker.fan = StateMock(exc=OSError("Fan OS Fail"))
-    worker.set_fan(10, force=True)
+    fan_entry['device'] = StateMock(exc=OSError("Fan OS Fail"))
+    worker.set_fan(fan_entry, 10, force=True)
 
     # IOError (lines 422-424)
-    worker.fan = StateMock(exc=CustomIOError("Fan IO Fail"))
+    fan_entry['device'] = StateMock(exc=CustomIOError("Fan IO Fail"))
     with patch('indi_allsky.sensor.IOError', CustomIOError):
-        worker.set_fan(10, force=True)
+        worker.set_fan(fan_entry, 10, force=True)
 
 
 def test_init_sensors_empty_a_classname():
@@ -272,7 +273,7 @@ def test_check_thresholds_temp_display_celsius():
     })
     worker.night = True
     worker.init_dew_heater()
-    worker.init_fan()
+    worker.init_fans()
 
     worker.dh_temp_slot = 'sensor_temp_0'
     worker.dh_dewpoint_slot = 'sensor_temp_1'
@@ -290,7 +291,7 @@ def test_sensor_worker_saferun_next_run_continue():
     worker = create_worker()
     worker.init_gpio()
     worker.init_dew_heater()
-    worker.init_fan()
+    worker.init_fans()
     worker.init_sensors()
     worker.next_run = time.time() + 1000
 
