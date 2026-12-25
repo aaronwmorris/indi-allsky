@@ -125,7 +125,7 @@ class IndiAllskyStacker(object):
         keeps registration focused on the chosen field area. The transform is
         then applied to each full image so the output retains the
         data needed for stacking. Images with failed or implausible transforms
-        are skipped rather than preventing the remaining images from being used.
+        are skipped so the remaining images can still be used.
 
         The first image is always included unchanged as the reference. The
         returned list therefore contains that reference followed by each image
