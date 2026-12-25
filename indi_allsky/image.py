@@ -275,6 +275,17 @@ class ImageWorker(Process):
 
 
     def processImage(self, i_dict):
+        """Process one captured frame using its capture-time metadata.
+
+        The capture worker passes a dictionary rather than a database task so
+        image processing can avoid the extra task-queue database reads. The
+        method first checks that the frame exists and is non-empty, then loads
+        its camera record. SQM-only exposures take a separate short path and
+        return after their measurement; normal frames continue through the
+        image-processing and output workflow. Keeping the capture metadata
+        together here ensures the frame is handled with the exposure, gain,
+        binning and timestamp recorded when it was taken.
+        """
         import piexif
 
         ### Not using DB task queue for image processing to reduce database I/O
