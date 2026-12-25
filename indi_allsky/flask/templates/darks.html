@@ -3415,13 +3415,15 @@ function darkFormatBytes(byteCount) {
     return unitIndex === 0 ? Math.round(value) + ' B' : value.toFixed(1) + ' ' + units[unitIndex];
 }
 
-function showDarkActionError(message) {
+function showDarkActionError(message, reveal = true) {
     const panel = $('#dark-action-error');
     if (!message) {
         panel.addClass('tw:hidden').empty();
         return;
     }
     panel.removeClass('tw:hidden').text(message);
+    // The buttons can be far below the message
+    if (reveal) panel[0].scrollIntoView({block: 'center'});
 }
 
 function darkExposureDelayValue() {
@@ -3531,7 +3533,7 @@ function darkPlanValidationFailure(masterCount, includeGroups) {
         const binningField = row.find('.dark-group-binning');
         const binningControl = binningField[0];
         const binning = Number(binningField.val());
-        if (!binningControl || !binningControl.checkValidity() || !Number.isInteger(binning)) {
+        if (!binningControl || !binningControl.checkValidity() || !Number.isInteger(binning) || binning < 1) {
             failure = {
                 field: binningField,
                 message: 'Every selected group needs valid binning.',
@@ -4689,7 +4691,7 @@ async function refreshDarkPlan(options) {
         renderDarkPlan(plan, preservedGroupState, unchanged);
     } catch (error) {
         if (requestRevision !== darkPlanRequestRevision) return;
-        showDarkActionError(error.message);
+        showDarkActionError(error.message, false);
         if (darkCaptureGroupBaseline !== null) syncDarkCaptureGroupStrategy();
     } finally {
         if (requestRevision === darkPlanRequestRevision) {
@@ -5398,7 +5400,7 @@ function renderDarkProgress(status) {
             : Number(status.target_temperature).toFixed(1) + '°C'));
     $('#dark-progress-elapsed').text(status.elapsed_time || '0h 00m 00s');
     $('#dark-progress-remaining').text(
-        status.capture_mode === 'temperature_series' && status.phase === 'temperature_wait' && !status.planned_temperature_sets
+        status.capture_mode === 'temperature_series' && status.phase === 'temperature_wait'
             ? 'Until next set'
             : (status.remaining_time || '—')
     );

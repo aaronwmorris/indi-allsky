@@ -233,6 +233,18 @@ def test_single_bad_images_are_replaced(capture):
         _start_exposures(capture, every_second_image_is_bad, count=20)
 
 
+def test_a_finished_group_does_not_report_the_end_of_the_run(capture):
+    messages = []
+    capture.gain_list, capture.exposure_list = [0], [1, 5]
+    capture._configure_target_profile = lambda: None
+    capture._take_exposures = lambda *args: {'activated': 2, 'deactivated': 0}
+    capture._publish_progress = lambda phase, message, **kwargs: messages.append((phase, message))
+
+    capture._run_targeted(object)
+
+    assert messages[-1] == ('capturing', 'Completed gain 0, exposure 1s.')
+
+
 def test_color_images_are_averaged_and_recorded_as_such(capture, monkeypatch, tmp_path):
     capture.darks_dir = tmp_path
     capture.camera_id = 1

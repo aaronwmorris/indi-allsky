@@ -17,13 +17,13 @@ function load(context, names) {
 }
 
 // A page with one capture group. Values are read and written by selector.
-function page({groups, exposures, exposureMax = '15', capabilities = {}, bitmax = '0'}) {
+function page({groups, exposures, exposureMax = '15', capabilities = {}, bitmax = '0', binning = '1'}) {
     const values = {
         '#dark-frame-count': '3', '#dark-exposure-delay': '0', '#dark-exposure-delay-mode': 'fixed',
         '#dark-exposure-max': exposureMax, '#dark-exposure-step': '5', '#dark-temperature-range': '5',
         '#dark-capture-mode': 'single', '#dark-temperature-delta': '5', '#dark-temperature-target': '',
         '#dark-strategy': 'custom', '.dark-group-gains': '100', '.dark-group-exposures': exposures,
-        '.dark-group-binning': '1', '.dark-group-bitmax': bitmax,
+        '.dark-group-binning': binning, '.dark-group-bitmax': bitmax,
     };
     const output = {};
     function $(selector) {
@@ -163,6 +163,25 @@ test('a new temperature reading keeps the rows and the cover confirmation of an 
         assert.equal(covered.checked, kept);
         assert.equal(rendered[0].unchanged, kept);
     }
+});
+
+test('an empty binning field is reported before the start', () => {
+    assert.equal(failure({exposures: '5', binning: ''}), 'Every selected group needs valid binning.');
+    assert.equal(failure({exposures: '5', binning: '2'}), null);
+});
+
+test('a refused start scrolls to its message, a failed background refresh does not', () => {
+    let scrolled = 0;
+    const panel = {
+        0: {scrollIntoView: () => { scrolled += 1; }},
+        addClass: () => panel, removeClass: () => panel, empty: () => panel, text: () => panel,
+    };
+    const context = load({$: () => panel}, ['showDarkActionError']);
+    context.showDarkActionError('');
+    context.showDarkActionError('Too late.', false);
+    assert.equal(scrolled, 0);
+    context.showDarkActionError('Too late.');
+    assert.equal(scrolled, 1);
 });
 
 test('the page stays on the result while it has warnings to show', () => {

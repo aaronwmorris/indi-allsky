@@ -1848,6 +1848,27 @@ def test_remaining_time_weights_long_and_short_master_exposures():
     assert midway_through_next_master['remaining_time'] == '0h 56m 29s'
 
 
+@pytest.mark.parametrize('status', ('cancelled', 'failed', 'review_required', 'success'))
+def test_the_clock_stops_when_a_run_ends(status):
+    task = SimpleNamespace(
+        id=46,
+        state=SimpleNamespace(value='EXPIRED'),
+        data={
+            'status': status,
+            'target_count': 4,
+            'estimated_seconds': 600,
+            'started_utc': '2026-08-29T09:00:00+00:00',
+            'completed_utc': '2026-08-29T09:01:05+00:00',
+            'progress': {'phase': 'restoring_capture', 'completed_master_sets': 1},
+        },
+    )
+
+    public_status = task_public_status(task)
+
+    assert public_status['elapsed_time'] == '0h 01m 05s'
+    assert public_status['remaining_time'] == '0h 00m 00s'
+
+
 def test_overall_progress_keeps_completed_details_across_capture_groups():
     earlier = [{
         'capture_profile': 'day',

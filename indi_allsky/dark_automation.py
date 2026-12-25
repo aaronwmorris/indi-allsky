@@ -1665,7 +1665,7 @@ def task_public_status(task, cancel_requested=False):
     else:
         percent = min(100.0, (progress_units / total) * 100.0)
 
-    elapsed_seconds = _elapsed_seconds(data.get('started_utc'))
+    elapsed_seconds = _elapsed_seconds(data.get('started_utc'), data.get('completed_utc'))
     estimated_seconds = float(data.get('estimated_seconds') or 0.0)
     estimate_elapsed = elapsed_seconds
     if (
@@ -1682,7 +1682,7 @@ def task_public_status(task, cancel_requested=False):
         frame_count,
         fractional_cell,
     )
-    if data.get('status') == 'success':
+    if data.get('status') in TERMINAL_STATUSES:
         remaining_seconds = 0
     elif planned_remaining_seconds is not None:
         remaining_seconds = planned_remaining_seconds
@@ -3395,13 +3395,16 @@ def _utc_now_text():
     return datetime.now(timezone.utc).isoformat()
 
 
-def _elapsed_seconds(started_utc):
+def _elapsed_seconds(started_utc, completed_utc=None):
     if not started_utc:
         return 0
     try:
-        started = datetime.fromisoformat(str(started_utc))
+        started, completed = (
+            datetime.fromisoformat(str(value))
+            for value in (started_utc, completed_utc or _utc_now_text())
+        )
     except (TypeError, ValueError):
         return 0
     if started.tzinfo is None:
         started = started.replace(tzinfo=timezone.utc)
-    return max(0, int((datetime.now(timezone.utc) - started).total_seconds()))
+    return max(0, int((completed - started).total_seconds()))

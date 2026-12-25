@@ -1366,7 +1366,6 @@ class IndiAllSkyDarks(object):
                 stacking_class,
                 progress_offset=completed_offset,
                 progress_total=total_master_sets,
-                publish_complete=False,
             )
             group['width'] = self.automation_manifest.get('width')
             group['height'] = self.automation_manifest.get('height')
@@ -1728,7 +1727,6 @@ class IndiAllSkyDarks(object):
             stacking_class,
             progress_offset=0,
             progress_total=None,
-            publish_complete=True,
     ):
         if not self.gain_list:
             raise ValueError('Targeted dark capture requires an explicit gain list')
@@ -1785,8 +1783,6 @@ class IndiAllSkyDarks(object):
         self._progress_current_exposure = None
         self._progress_current_binning = None
         self._progress_current_temperature = None
-        if publish_complete:
-            self._publish_progress('complete', 'Dark capture complete.')
 
 
     def _run(self, stacking_class):
