@@ -350,8 +350,8 @@ class AdsbAircraftHttpWorker(Thread):
 
         This approximates the Earth's curvature drop below the observer's
         local tangent using a spherical-Earth model and the class's
-        Earth-radius constant. adsb_calculate() uses the result to account for curvature
-        when judging aircraft visibility.
+        Earth-radius constant. adsb_calculate() uses the result to account
+        for curvature when judging aircraft visibility.
         """
         return self.R_EARTH_m - (self.R_EARTH_m * math.cos(c_m / self.R_EARTH_m))
 
