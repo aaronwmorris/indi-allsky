@@ -256,6 +256,32 @@ test('several selected camera libraries are written correctly', () => {
     assert.equal(summary(['camera library', 'image profile', 'image profile']), '1 camera library, 2 image profiles');
 });
 
+test('a plan row that is not ticked is not called selected', () => {
+    const state = ticked => {
+        const {context, output} = page({groups: [group], exposures: '1'});
+        Object.assign(context, {
+            $: selector => {
+                const field = selector === '.dark-plan-row'
+                    ? {each: callback => callback.call('row')}
+                    : {find: name => context.$(name), is: () => ticked, val: () => 'single'};
+                field.text = value => { output[selector] = value; return field; };
+                return field;
+            },
+            darkCaptureGroupBaseline: null, darkCaptureGroupBaseStrategy: 'complete',
+            darkCapturePlanInputBaseline: '', darkStrategySelectionExplicit: false,
+        });
+        for (const name of ['readDarkCaptureGroupState', 'darkCaptureGroupSignature', 'readDarkCapturePlanInputState',
+            'darkCapturePlanInputSignature', 'resolveDarkCapturePlanStrategy', 'updateDarkUpdateChoiceHighlight',
+            'updateDarkOptionGuidance']) context[name] = () => '';
+        load(context, ['syncDarkCaptureGroupStrategy']);
+        context.updateDarkPlanSummary = () => {};
+        context.syncDarkCaptureGroupStrategy();
+        return output['.dark-group-state'];
+    };
+    assert.equal(state(true), 'selected');
+    assert.equal(state(false), 'not selected');
+});
+
 test('a deletion that ended without deleting is no longer pending', () => {
     const result = status => {
         const {$, output} = recorder();
