@@ -39,6 +39,12 @@ class IndiAllskySqm(object):
 
 
     def averageAdu(self, i_ref):
+        """Return the mean image level inside the configured SQM region.
+
+        Mono frames are measured directly; colour frames use the green
+        channel. The cached mask limits the measurement to the selected region
+        and can also exclude areas covered by an external mask.
+        """
         fits_data = i_ref.hdulist[0].data
 
         #logger.info('Exposure: %0.6f, gain: %0.1f', exposure, gain)
