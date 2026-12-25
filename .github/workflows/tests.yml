@@ -70,4 +70,4 @@ jobs:
 
       - name: Run Test Suite
         run: |
-          npm test
+          npm test -- --tb=short -x
