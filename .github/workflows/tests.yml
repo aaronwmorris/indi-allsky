@@ -7,9 +7,6 @@ on:
   push:
     branches:
       - main
-      - RainGaugeSensor
-      - ChartTabEnhancement
-      - ExtraSensorSlots
 
 jobs:
   pytest:
@@ -70,4 +67,4 @@ jobs:
 
       - name: Run Test Suite
         run: |
-          npm test -- --tb=short -x
+          npm test
