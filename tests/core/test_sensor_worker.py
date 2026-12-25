@@ -351,6 +351,7 @@ def test_sensor_worker_fan_thresholds_branches(sensor_worker_setup):
         mock_set.assert_not_called()
 
     worker.config['FAN']['THOLD_ENABLE'] = True
+    worker.fans[0]['config']['THOLD_ENABLE'] = True
 
     # 2. Night and not ENABLE_NIGHT
     worker.night = True
@@ -363,7 +364,7 @@ def test_sensor_worker_fan_thresholds_branches(sensor_worker_setup):
     worker.night = False
 
     # 3. fan_temp_slot starts with sensor_temp and display conversions
-    worker.fan_temp_slot = 'sensor_temp_0'
+    worker.fans[0]['temp_slot'] = 'sensor_temp_0'
     worker.sensors_temp_av[0] = 30.0
 
     worker.config['TEMP_DISPLAY'] = 'f'
@@ -376,11 +377,11 @@ def test_sensor_worker_fan_thresholds_branches(sensor_worker_setup):
 
     # 4. Threshold ranges
     worker.config['TEMP_DISPLAY'] = 'c'
-    worker.fan_temp_slot = 'sensor_user_10'
-    worker.fan_target = 25.0
-    worker.fan_thold_diff_high = 10.0
-    worker.fan_thold_diff_med = 5.0
-    worker.fan_thold_diff_low = 2.0
+    worker.fans[0]['temp_slot'] = 'sensor_user_10'
+    worker.fans[0]['target'] = 25.0
+    worker.fans[0]['thold_diff_high'] = 10.0
+    worker.fans[0]['thold_diff_med'] = 5.0
+    worker.fans[0]['thold_diff_low'] = 2.0
 
     # High: delta > diff_high (temp = 36, target = 25 -> delta = 11 > 10)
     worker.sensors_user_av[10] = 36.0
