@@ -10,6 +10,7 @@ import queue
 from multiprocessing import Process
 
 from . import constants
+from .worker_init import configure_worker_logging
 
 from .devices import generic as indi_allsky_gpios
 from .devices import dew_heaters
@@ -123,6 +124,8 @@ class SensorWorker(Process):
 
 
     def run(self):
+        configure_worker_logging()
+
         # setup signal handling after detaching from the main process
         signal.signal(signal.SIGHUP, self.sighup_handler_worker)
         signal.signal(signal.SIGTERM, self.sigterm_handler_worker)
@@ -706,19 +709,32 @@ class SensorWorker(Process):
 
 
                         for i, v in enumerate(sensor_data['data']):
-                            self.sensors_user_av[sensor.slot + i] = float(v)
-                            otel_inst['sensor_value'].set(
-                                float(v),
-                                {'sensor.name': sensor.__class__.__name__, 'sensor.slot': str(sensor.slot + i)},
-                            )
+                            if v is None:
+                                self.sensors_user_av[sensor.slot + i] = float('nan')
+                            else:
+                                try:
+                                    fv = float(v)
+                                    self.sensors_user_av[sensor.slot + i] = fv
+                                    otel_inst['sensor_value'].set(
+                                        fv,
+                                        {'sensor.name': sensor.__class__.__name__, 'sensor.slot': str(sensor.slot + i)},
+                                    )
+                                except (TypeError, ValueError):
+                                    self.sensors_user_av[sensor.slot + i] = float('nan')
                 except SensorReadException as e:
                     logger.error('SensorReadException: {0:s}'.format(str(e)))
+                    with self.sensors_user_av.get_lock():
+                        slot_count = sensor.METADATA.get('count', 1)
+                        for i in range(slot_count):
+                            self.sensors_user_av[sensor.slot + i] = float('nan')
                 except OSError as e:
                     logger.error('Sensor OSError: {0:s}'.format(str(e)))
                 except IOError as e:
                     logger.error('Sensor IOError: {0:s}'.format(str(e)))
                 except IndexError as e:
                     logger.error('Sensor slot error: {0:s}'.format(str(e)))
+                except Exception as e:
+                    logger.exception('Sensor update exception on %s: %s', getattr(sensor, 'name', 'unknown'), str(e))
 
 
     def check_dew_heater_thresholds(self):
