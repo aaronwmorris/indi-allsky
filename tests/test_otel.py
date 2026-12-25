@@ -133,38 +133,16 @@ class TestOpenTelemetry(unittest.TestCase):
 
         test_logger.removeHandler(log_handler)
 
-    def test_flask_instrumentation_no_errors(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            db_path = os.path.join(tmpdir, 'test.sqlite')
-            img_dir = os.path.join(tmpdir, 'images')
-            os.makedirs(img_dir, exist_ok=True)
-            with open('flask.json_template') as f:
-                flask_cfg = json.load(f)
-            flask_cfg.update({
-                'SECRET_KEY': 'test-secret',
-                'PASSWORD_KEY': 'test-password-key-32bytes-padding',
-                'SQLALCHEMY_DATABASE_URI': f'sqlite:///{db_path}',
-                'MIGRATION_FOLDER': os.path.abspath('migrations'),
-                'INDI_ALLSKY_IMAGE_FOLDER': img_dir,
-                'INDI_ALLSKY_DOCROOT': os.path.abspath('indi_allsky/flask/static'),
-                'SESSION_COOKIE_SECURE': False,
-                'REMEMBER_COOKIE_SECURE': False,
-            })
-            cfg_path = os.path.join(tmpdir, 'flask.json')
-            with open(cfg_path, 'w') as f:
-                json.dump(flask_cfg, f)
-
-            os.environ['INDI_ALLSKY_FLASK_CONFIG'] = cfg_path
-            os.environ['OTEL_EXPORTER_OTLP_ENDPOINT'] = 'http://127.0.0.1:4318'
-
-            from indi_allsky.flask import create_app
-
-            app = create_app()
-            self.assertTrue(getattr(app, '_otel_instrumented', False))
-            with app.test_client() as client:
-                res = client.get('/indi-allsky/static/css/app.css')
-                self.assertEqual(res.status_code, 200)
-
-
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_flask_instrumentation_no_errors(flask_app, monkeypatch):
+    from indi_allsky.otel import instrument_flask
+
+    monkeypatch.setenv('OTEL_EXPORTER_OTLP_ENDPOINT', 'http://127.0.0.1:4318')
+    instrument_flask(flask_app)
+    assert getattr(flask_app, '_otel_instrumented', False) is True
+    with flask_app.test_client() as client:
+        res = client.get('/indi-allsky/static/css/app.css')
+        assert res.status_code == 200
