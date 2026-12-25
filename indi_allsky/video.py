@@ -260,6 +260,14 @@ class VideoWorker(Process):
 
 
     def processTask(self, v_dict):
+        """Load a queued video task and dispatch it to its configured action.
+
+        The task is looked up in the video queue and marked running before its
+        action is called. The action name and keyword arguments are stored in
+        the task data, allowing the queue worker to handle different video
+        jobs through one entry point. Missing tasks and unknown actions are
+        logged and left without attempting to run an unrelated job.
+        """
         task_id = v_dict['task_id']
 
         try:
