@@ -176,6 +176,7 @@ Note:  The pin designated as 1-Wire cannot be used as a GPIO pin while this over
 | Astrospheric API | Temp | Working |
 | Ambient Weather API | Temp | Working |
 | Ecowitt API | Temp | Working |
+| Ecowitt Local API | Temp | Working |
 | MQTT Broker |    | Working |
 | DS18x20  | Temp  | Working |
 | DHT11    | Temp  | Working |
@@ -358,6 +359,15 @@ Ecowitt requires three values to access their API:
 * API Key - Obtained from your ecowitt.net Dashboard. Click your account icon then User Profile Create a new API Key or re-use an existing one.
 * Application Key - Obtained from the same page as the API Key. You're asked to describe the application that you are developing. Indicate that you'll be using the API to get data for a personal All Sky camera.
 * Device MAC Address - Obtained from the Devices page (unconfirmed).
+
+
+### Ecowitt Local ###
+The Ecowitt Local API queries weather conditions directly from an Ecowitt Wi-Fi gateway on your local network (such as the GW1100, GW1200, GW2000, or GW3000) via its `/get_livedata_info` HTTP JSON endpoint without requiring Ecowitt cloud credentials.
+
+The gateway is queried every 60 seconds and returns the same 10 values and 4 additional values as the cloud Ecowitt API.
+
+Configuration requires one value:
+* Ecowitt Local Gateway Host/IP - The local IP address, hostname, or URL of your Ecowitt gateway (e.g., `192.168.1.50`).
 
 
 ### MQTT Broker Sensor ###
