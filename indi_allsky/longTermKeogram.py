@@ -165,7 +165,7 @@ class LongTermKeogramGenerator(object):
             .group_by(ltk_interval)
 
 
-        ### order is proably unnecessary
+        ### order is probably unnecessary
         #    .order_by(ltk_interval.asc())
 
         #logger.info('Rows: %d', q.count())

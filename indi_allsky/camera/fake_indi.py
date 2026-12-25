@@ -381,7 +381,7 @@ class FakeIndiClient(object):
 
         self._ccd_bin = int(bin_value)
 
-        # Update shared gain value
+        # Update shared binning value
         self._expUtils.BINNING_CURRENT = bin_value
 
 

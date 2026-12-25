@@ -73,7 +73,7 @@ class IndiAllSky_Exposure_AutoGain_ExposurePriority_dB_Base(IndiAllSky_Exposure_
         #logger.warning('Next calculated exposure: %0.6f', next_exposure)
 
         # the next exposure may be higher than the maximum exposure
-        # this exposure will be used to calulate a gain adjustment instead
+        # this exposure will be used to calculate a gain adjustment instead
 
         current_gain_dB = self.gain2dB(current_gain)
 

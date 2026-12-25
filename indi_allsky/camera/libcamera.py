@@ -120,7 +120,7 @@ class IndiClientLibCameraGeneric(IndiClient):
             return
 
 
-        # Update shared gin value
+        # Update shared binning value
         self._expUtils.BINNING_CURRENT = bin_value
 
 
