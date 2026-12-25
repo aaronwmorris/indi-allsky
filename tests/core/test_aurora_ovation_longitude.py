@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 from indi_allsky.aurora import IndiAllskyAuroraUpdate
 
 
@@ -39,3 +41,28 @@ def test_ovation_longitude_wraps_past_360_degrees():
 
     assert maximum == 30
     assert average == 20
+
+
+def test_solar_wind_plasma_uses_plasma_source_not_magnetic_source():
+    updater = IndiAllskyAuroraUpdate.__new__(IndiAllskyAuroraUpdate)
+    updater.solar_wind_plasma_source = 'PLASMA'
+    updater.solar_wind_mag_source = 'MAG'
+    now = datetime.now(timezone.utc)
+
+    def reading(source, minutes_ago, density, speed, temperature):
+        return {
+            'source': source,
+            'time_tag': (now - timedelta(minutes=minutes_ago)).strftime('%Y-%m-%dT%H:%M:%S'),
+            'proton_density': density,
+            'proton_speed': speed,
+            'proton_temperature': temperature,
+        }
+
+    result = updater.processSolarWindPlasmaData([
+        reading('PLASMA', 1, 2, 400, 200),
+        reading('PLASMA', 2, 4, 600, 400),
+        reading('MAG', 1, 99, 900, 900),
+        reading('PLASMA', 30, 99, 900, 900),
+    ])
+
+    assert result == (3, 500, 300)
