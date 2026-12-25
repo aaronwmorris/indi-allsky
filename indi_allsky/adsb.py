@@ -190,11 +190,11 @@ class AdsbAircraftHttpWorker(Thread):
             # "great circle" distance
             aircraft_distance_m = self.haversine(self.position_av[constants.POSITION_LONGITUDE], self.position_av[constants.POSITION_LATITUDE], aircraft_lon, aircraft_lat)
 
-            # calculate dropoff of Earth's curvature
+            # calculate dropoff of earths curvature
             elevation_dropoff_m = self.dropoff(aircraft_distance_m)
             #logger.info('Dropoff: %0.3fm', elevation_dropoff_m)
 
-            # this is still only approximate since the aircraft is offset at an angle due to Earth's curvature
+            # this is still only approximate since the aircraft is offset at an angle due to earths curvature
             aircraft_elevation_m_rel = aircraft_elevation_m - elevation_dropoff_m
 
 
@@ -316,7 +316,7 @@ class AdsbAircraftHttpWorker(Thread):
 
     def haversine(self, lon1, lat1, lon2, lat2):
         """
-        Calculate the great circle distance in kilometers between two points
+        Calculate the great circle distance in meters between two points
         on the earth (specified in decimal degrees)
         """
         # convert decimal degrees to radians
