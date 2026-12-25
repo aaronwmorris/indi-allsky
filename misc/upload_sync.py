@@ -591,6 +591,7 @@ class UploadSync(object):
                     image_metadata = {
                         'type'            : constants.IMAGE,
                         'createDate'      : entry.createDate.timestamp(),
+                        'dayDate'         : entry.dayDate.strftime('%Y%m%d'),
                         'utc_offset'      : entry.createDate.astimezone().utcoffset().total_seconds(),
                         'exposure'        : entry.exposure,
                         'exp_elapsed'     : entry.exp_elapsed,
