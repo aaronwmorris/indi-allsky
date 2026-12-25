@@ -1064,6 +1064,7 @@ def test_production_endpoint_uses_selected_remote_camera_metadata():
 @pytest.mark.parametrize('use_mask', [False, True])
 def test_production_histogram_calculates_real_image_channels_and_roi(mode, use_mask):
     import tempfile
+    import cv2
     import numpy
     from PIL import Image
 
@@ -1071,7 +1072,11 @@ def test_production_histogram_calculates_real_image_channels_and_roi(mode, use_m
     # production handler reads it after building its independent query mocks.
     with tempfile.NamedTemporaryFile(suffix='.png', delete=False) as temp_image:
         path = Path(temp_image.name)
-    Image.new(mode, (8, 8), 37 if mode == 'L' else (11, 22, 33)).save(path)
+    if mode == 'L':
+        # Match the OpenCV PNG writer used by production image capture.
+        assert cv2.imwrite(str(path), numpy.full((8, 8), 37, dtype=numpy.uint8))
+    else:
+        Image.new(mode, (8, 8), (11, 22, 33)).save(path)
     assert path.is_file()
     latest = SimpleNamespace(binmode=2, getFilesystemPath=lambda: path)
     mask = numpy.zeros((8, 8), dtype=numpy.uint8) if use_mask else None
