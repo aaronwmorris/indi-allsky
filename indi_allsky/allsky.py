@@ -163,7 +163,7 @@ class IndiAllSky(object):
         ### temperature values in this array should always be in Celsius
         # 0 ccd temp
         # 1-9 reserved for future use
-        # 10-89 system temperatures
+        # 10-59 system temperatures
         self.sensors_temp_av = Array('f', [0.0 for x in range(60)])
 
         # sensors (temp, humidity, wind, sqm, etc)
