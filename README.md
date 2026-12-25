@@ -761,21 +761,35 @@ Please let me know if you want to make an addition or correction.
 * [Optimal configuration for indi-allsky](https://allsky-rodgau.com/optimal-configuration-for-indi-allsky-stable-day-night-transition-and-reliable-moon-mode-1541/)
 
 
-## Frontend Development
+## Developer Setup & Testing
 
-When modifying frontend templates, CSS, or JS assets, keep the following development setup in mind:
-
-### Environment Setup & Git Hooks
-Run `npm install` once in the repository root to install dependencies and configure Git hooks:
+### Environment Setup
+Run `npm ci` once in the repository root to install the Node.js tools, and `npm run setup:venv` to configure the Python test virtual environment:
 ```bash
-npm install
+npm ci
+npm run setup:venv
 ```
-This automatically configures the Git pre-commit hook (`githooks/pre-commit`), which runs `npm run build` and stages updated assets before every commit.
+This:
+* Installs frontend tools (Tailwind CSS, daisyUI 5, Lucide icons, Cally date-picker) via `npm ci`
+* Configures Git pre-commit hooks (`githooks/pre-commit`) to ensure CSS builds before commit
+* Provisions the Python virtual environment (`.venv`) with `--system-site-packages` and installs dependencies from `requirements/requirements_testing.txt` via `npm run setup:venv`
 
-### Building & Testing Assets
-When testing template or CSS changes locally, compile the assets manually:
+### Building Frontend Assets
+When editing HTML templates, DaisyUI components, or CSS classes, build the CSS bundle:
 ```bash
-npm run build
+npm run build         # Normal build
+npm run build:min     # Minified build for production
+```
+
+### Running Automated Tests
+Run the comprehensive test suite and code coverage report:
+```bash
+npm test              # (or npm run tests)
+```
+Tests marked `@pytest.mark.slow` are skipped by default (configured in `pytest.ini` via `addopts = -m "not slow"`). To include or run only slow tests:
+```bash
+.venv/bin/python -m pytest -m ""      # Include slow tests
+.venv/bin/python -m pytest -m slow    # Run only slow tests
 ```
 
 
