@@ -1062,12 +1062,17 @@ def test_production_endpoint_uses_selected_remote_camera_metadata():
 
 @pytest.mark.parametrize('mode', ['L', 'RGB'])
 @pytest.mark.parametrize('use_mask', [False, True])
-def test_production_histogram_calculates_real_image_channels_and_roi(tmp_path, mode, use_mask):
+def test_production_histogram_calculates_real_image_channels_and_roi(mode, use_mask):
+    import tempfile
     import numpy
     from PIL import Image
 
-    path = tmp_path / 'histogram.png'
+    # Keep the source image outside pytest's managed temporary tree. The
+    # production handler reads it after building its independent query mocks.
+    with tempfile.NamedTemporaryFile(suffix='.png', delete=False) as temp_image:
+        path = Path(temp_image.name)
     Image.new(mode, (8, 8), 37 if mode == 'L' else (11, 22, 33)).save(path)
+    assert path.is_file()
     latest = SimpleNamespace(binmode=2, getFilesystemPath=lambda: path)
     mask = numpy.zeros((8, 8), dtype=numpy.uint8) if use_mask else None
     if use_mask:
@@ -1093,6 +1098,7 @@ def test_production_histogram_calculates_real_image_channels_and_roi(tmp_path, m
         assert histogram[channel] == []
     assert len(query.filter.call_args_list) == 2
     assert all(call.args[0].compile().params['camera_id_1'] == 4 for call in query.filter.call_args_list)
+    path.unlink()
 
 
 def test_overlay_request_skips_real_image_histogram_work(tmp_path):
