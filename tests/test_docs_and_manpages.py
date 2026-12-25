@@ -72,11 +72,12 @@ if __name__ == '__main__':
 
 
 def test_flask_docs_routes(flask_app):
+    import _io
     from unittest.mock import patch
     from indi_allsky.flask import db
     from indi_allsky.flask.models import IndiAllSkyDbConfigTable, IndiAllSkyDbUserTable
 
-    with patch('psutil.boot_time', return_value=1700000000.0):
+    with patch('builtins.open', _io.open), patch('io.open', _io.open):
         with flask_app.app_context():
             user = IndiAllSkyDbUserTable(
                 username='admin',
