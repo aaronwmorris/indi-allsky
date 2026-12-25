@@ -120,9 +120,10 @@ class IndiAllskyStacker(object):
     def register(self, stack_i_ref_list, binning, max_bit_depth):
         """Align each stack image to the first image and return usable results.
 
-        A registration mask limits star matching to the selected region, where
-        stars are less likely to be distorted by the edge of the field. The
-        transform is then applied to each full image so the output retains the
+        A registration mask limits star matching to the configured SQM
+        region, or to a central region when no SQM region is configured. This
+        keeps registration focused on the chosen field area. The transform is
+        then applied to each full image so the output retains the
         data needed for stacking. Images with failed or implausible transforms
         are skipped rather than preventing the remaining images from being used.
 
