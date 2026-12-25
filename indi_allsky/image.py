@@ -2353,7 +2353,22 @@ class ImageWorker(Process):
         archive_tmp.close()
         archive_tmp_path = Path(archive_tmp.name)
         try:
-            shutil.copyfile(str(latest_file), str(archive_tmp_path))
+            # Copy through explicit file handles so the completed byte count is
+            # known before the archive becomes visible at its final filename.
+            with latest_file.open('rb') as source_file, archive_tmp_path.open('wb') as archive_file:
+                shutil.copyfileobj(source_file, archive_file)
+                archive_file.flush()
+                os.fsync(archive_file.fileno())
+
+            source_size = latest_file.stat().st_size
+            archive_size = archive_tmp_path.stat().st_size
+            if archive_size != source_size:
+                raise OSError(
+                    'Incomplete archive image copy: expected {0} bytes, wrote {1}'.format(
+                        source_size, archive_size,
+                    ),
+                )
+
             archive_tmp_path.chmod(0o644)
             os.replace(str(archive_tmp_path), str(filename))
         except Exception:
