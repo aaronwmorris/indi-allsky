@@ -51,7 +51,7 @@ class IndiAllskyDetectLines(object):
             self._generateLineMask(original_img, binning)
 
         if isinstance(self._gradient_mask_dict[binning], type(None)):
-            # This only needs to be done once
+            # Generate and cache the gradient mask when it is missing for this binning.
             self._generateGradientMask(original_img, binning)
 
 
