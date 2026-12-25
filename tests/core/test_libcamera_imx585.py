@@ -21,6 +21,7 @@ def libcamera_mod():
         'indi_allsky.camera.indi': fake_indi_mod,
     }
     with patch.dict(sys.modules, stubs):
+        sys.modules.pop('indi_allsky.camera.libcamera', None)
         yield importlib.import_module('indi_allsky.camera.libcamera')
 
 
