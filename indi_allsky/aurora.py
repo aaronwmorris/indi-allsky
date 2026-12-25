@@ -62,6 +62,14 @@ class IndiAllskyAuroraUpdate(object):
 
 
     def update(self, camera):
+        """Update the camera record with whichever aurora feeds are available.
+
+        Each data source is handled independently, so a failed feed does not
+        prevent successful sources from updating the camera. Downloaded feed
+        data is cached on this instance for reuse across cameras in the same
+        update run. The database record is committed only if at least one
+        source updates successfully.
+        """
         latitude = camera.latitude
         longitude = camera.longitude
 
@@ -171,12 +179,18 @@ class IndiAllskyAuroraUpdate(object):
 
 
     def processOvationLocationData(self, json_data, latitude, longitude):
-        # this will check a 5 degree by 5 degree grid and aggregate all of the ovation scores
+        """Return (max, mean) OVATION scores around an observing site.
+
+        Searches 15 latitudes by 19 longitudes centred on the site. The NOAA feed
+        uses 0-360 longitudes, so a negative longitude is converted. Raises
+        ValueError if no grid points match.
+        """
+        # Check a 15-by-19 coordinate grid and aggregate the available OVATION scores.
 
         logger.warning('Looking up data for %0.1f, %0.1f', latitude, longitude)
 
         if longitude < 0:
-            longitude = 360 + longitude  # logitude is negative
+            longitude = 360 + longitude  # longitude is negative
 
 
         # 1 degree is ~69 miles (equator), 7 degrees should be just under 500 miles
@@ -256,6 +270,16 @@ class IndiAllskyAuroraUpdate(object):
 
 
     def processKpindexPoly(self, json_data):
+        """Return the latest Kp value and a linear fit to the available data.
+
+        The latest value is kept separately for the current-condition display.
+        A degree-one polynomial is fitted to the numeric Kp readings to provide
+        a simple trend for callers. Readings that raise ValueError during
+        float conversion are skipped; other malformed values may raise an
+        exception. The latest record must contain a Kp value convertible to a
+        float. The polynomial is converted back from NumPy's scaled fit domain
+        before it is returned.
+        """
         kp_last = float(json_data[-1]['Kp'])
 
         kp_list = list()
@@ -332,11 +356,25 @@ class IndiAllskyAuroraUpdate(object):
 
 
     def processSolarWindMagData(self, json_data):
+        """Return recent mean Bt and GSM Bz readings from the active source.
+
+        The feed can contain measurements from multiple spacecraft, so only
+        records matching solar_wind_mag_source are used. Entries with null
+        timestamps or magnetic-field values are ignored, and the remaining
+        readings are restricted to the last 20 minutes. Non-null timestamps
+        and field values are converted directly, so malformed values can raise
+        conversion errors. If no valid readings remain in the time window,
+        calculating the mean raises StatisticsError.
+
+        Averaging this window smooths individual measurements while keeping
+        the result responsive to current solar-wind conditions. The returned
+        pair is (mean_Bt, mean_gsm_Bz).
+        """
         # Only entries from the correct source
-        solar_wing_mag_source_filtered = filter(lambda x: x['source'] == self.solar_wind_mag_source, json_data)
+        solar_wind_mag_source_filtered = filter(lambda x: x['source'] == self.solar_wind_mag_source, json_data)
 
         mag_data_list = list()
-        for entry in solar_wing_mag_source_filtered:
+        for entry in solar_wind_mag_source_filtered:
             time_tag = entry['time_tag']
             bt = entry['bt']
             bz_gsm = entry['bz_gsm']
@@ -435,6 +473,18 @@ class IndiAllskyAuroraUpdate(object):
 
 
     def processSolarWindPlasmaData(self, json_data):
+        """Return recent mean proton density, speed and temperature.
+
+        Only records from the configured solar-wind source are used. Entries
+        with null timestamps or plasma values are skipped, and the remaining
+        readings are restricted to the last 20 minutes. Non-null timestamps
+        and values are converted directly, so malformed values can raise
+        conversion errors. If no valid readings remain in the time window,
+        calculating the means raises StatisticsError.
+
+        The returned tuple contains mean density, mean speed and mean
+        temperature; temperature is converted to an integer.
+        """
         # Only entries from the correct source
         solar_wing_mag_source_filtered = filter(lambda x: x['source'] == self.solar_wind_mag_source, json_data)
 
@@ -542,6 +592,12 @@ class IndiAllskyAuroraUpdate(object):
 
 
     def processHemiPowerData(self, text_data):
+        """Return the latest north and south hemispheric power readings.
+
+        Comment lines and rows that do not match the expected feed format are
+        skipped. The last matching row supplies the two integer values, in
+        gigawatts. If no rows match, indexing the result raises IndexError.
+        """
         re_power = re.compile(r'^(?P<obs_str>\S+)\s+(?P<forecast_str>\S+)\s+(?P<n_gw>\d+)\s+(?P<s_gw>\d+)$')
 
         power_data = list()

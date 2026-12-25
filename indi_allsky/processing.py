@@ -1289,15 +1289,19 @@ class ImageProcessor(object):
                     black_level_scaled = int(libcamera_black_level) >> (16 - self.max_bit_depth)
                     logger.info('Black level (scaled): %d', black_level_scaled)
 
-                    # use opencv to prevent underruns
-                    i_ref.hdulist[0].data = cv2.subtract(i_ref.hdulist[0].data, black_level_scaled)
+                    # use numpy to prevent underflows and handle CHW (3, H, W) arrays
+                    data = i_ref.hdulist[0].data
+                    black_level_val = data.dtype.type(max(0, black_level_scaled))
+                    i_ref.hdulist[0].data = numpy.maximum(data, black_level_val) - black_level_val
 
                     i_ref.calibrated = True
             elif manual_offset:
                 manual_offset_scaled = int(manual_offset) >> (16 - self.max_bit_depth)
                 logger.info('Applying manual offset (scaled): %d', manual_offset_scaled)
 
-                i_ref.hdulist[0].data = cv2.subtract(i_ref.hdulist[0].data, manual_offset_scaled)
+                data = i_ref.hdulist[0].data
+                manual_offset_val = data.dtype.type(max(0, manual_offset_scaled))
+                i_ref.hdulist[0].data = numpy.maximum(data, manual_offset_val) - manual_offset_val
 
 
     def _apply_calibration(self, i_ref):
@@ -1328,7 +1332,7 @@ class ImageProcessor(object):
             if not bpm_entry:
                 #logger.warning('Temperature matched bad pixel map not found: %0.2fc', self.sensors_temp_av[constants.SENSOR_TEMP_CCD_TEMP])
 
-                # pick a bad pixel map that matches the exposure at the hightest temperature found
+                # pick a bad pixel map that matches the exposure at the highest temperature found
                 bpm_entry = IndiAllSkyDbBadPixelMapTable.query\
                     .filter(IndiAllSkyDbBadPixelMapTable.camera_id == i_ref.camera_id)\
                     .filter(IndiAllSkyDbBadPixelMapTable.active == sa_true())\
@@ -1381,7 +1385,7 @@ class ImageProcessor(object):
         if not dark_frame_entry:
             #logger.warning('Temperature matched dark not found: %0.2fc', self.sensors_temp_av[constants.SENSOR_TEMP_CCD_TEMP])
 
-            # pick a dark frame that matches the exposure at the hightest temperature found
+            # pick a dark frame that matches the exposure at the highest temperature found
             dark_frame_entry = IndiAllSkyDbDarkFrameTable.query\
                 .filter(IndiAllSkyDbDarkFrameTable.camera_id == i_ref.camera_id)\
                 .filter(IndiAllSkyDbDarkFrameTable.active == sa_true())\
@@ -1499,7 +1503,7 @@ class ImageProcessor(object):
                     pass
 
 
-            data_calibrated = cv2.subtract(data, master_dark)
+            data_calibrated = numpy.maximum(data, master_dark) - master_dark
         elif data.dtype.type == numpy.uint8:
             if self.config.get('IMAGE_CALIBRATE_FIX_HOLES'):
                 hole_thold = self.config.get('IMAGE_CALIBRATE_HOLE_THOLD', 30)
@@ -1520,7 +1524,7 @@ class ImageProcessor(object):
                     i_ref.hole_mask = numpy.maximum.reduce([master_dark[0], master_dark[1], master_dark[2]]) > int(255 * (hole_thold / 100))
 
 
-            data_calibrated = cv2.subtract(data, master_dark)
+            data_calibrated = numpy.maximum(data, master_dark) - master_dark
         else:
             # this should never happen
             raise CalibrationNotFound('Unknown image data type: {0:s}'.format(str(data.dtype.type)))
@@ -1615,7 +1619,7 @@ class ImageProcessor(object):
 
     def _calculate_8bit_adu(self, i_ref):
         if isinstance(self._adu_mask_dict[i_ref.binning], type(None)):
-            # This only needs to be done once if a mask is not provided
+            # Generate and cache the ADU mask when it is missing for this binning.
             self._generateAduMask(self.image, i_ref.binning)
 
 
@@ -1930,7 +1934,7 @@ class ImageProcessor(object):
         mod_width = rot_width % 2
 
         if mod_height or mod_width:
-            # width and height needs to be divisible by 2 for timelapse
+            # width and height need to be divisible by 2 for timelapse
             crop_height = rot_height - mod_height
             crop_width = rot_width - mod_width
 
@@ -4039,7 +4043,7 @@ class ImageProcessor(object):
         mod_width = pano_width % 2
 
         if mod_height or mod_width:
-            # width and height needs to be divisible by 2 for timelapse
+            # width and height need to be divisible by 2 for timelapse
             crop_width = pano_width - mod_width
 
             img_pano = img_pano[

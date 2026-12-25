@@ -132,7 +132,7 @@ BINNING_MOONMODE    = 4
 BINNING_SQM         = 5
 
 
-# Leaving gaps for addtional classifications
+# Leaving gaps for additional classifications
 SMOKE_RATING_NODATA  = -1
 SMOKE_RATING_CLEAR   = 1
 SMOKE_RATING_LIGHT   = 30
