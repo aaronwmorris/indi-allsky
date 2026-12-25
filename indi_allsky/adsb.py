@@ -132,10 +132,10 @@ class AdsbAircraftHttpWorker(Thread):
     def adsb_calculate(self, adsb_data):
         """Build a list of aircraft that are above the observer's horizon.
 
-        Dump1090 can report several altitude fields, so geometric altitude is
-        preferred, followed by barometric altitude and then the generic
-        altitude field. Records without an altitude or required coordinate
-        keys are skipped. Coordinate values and numeric altitude values are
+        Dump1090 can report several altitude fields, so a truthy geometric altitude
+        is preferred, followed by barometric altitude and then the generic
+        altitude field. Records without a usable (truthy) altitude or required
+        coordinate keys are skipped. Coordinate values and numeric altitude values are
         converted directly; malformed values can raise conversion errors.
         Earth-curvature drop-off is subtracted before calculating apparent
         altitude. This avoids treating distant aircraft below the geometric
