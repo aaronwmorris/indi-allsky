@@ -535,8 +535,8 @@ def _utc_now_text():
     return datetime.now(timezone.utc).isoformat()
 
 
-def get_storage_root(storage_root=None):
-    """Return and create the private cross-process calibration directory."""
+def _resolve_storage_root(storage_root=None):
+    """Resolve the private cross-process calibration directory without creating it."""
     if storage_root is None:
         from flask import current_app
 
@@ -544,11 +544,21 @@ def get_storage_root(storage_root=None):
         if configured:
             storage_root = Path(configured)
         else:
-            storage_root = Path(current_app.instance_path).joinpath(
-                'asi676mc_calibration'
-            )
+            migration_folder = current_app.config.get('MIGRATION_FOLDER')
+            varlib_dir = Path(migration_folder).parent if migration_folder else None
+            if varlib_dir and varlib_dir.is_dir() and os.access(varlib_dir, os.W_OK):
+                storage_root = varlib_dir.joinpath('asi676mc_calibration')
+            else:
+                storage_root = Path(current_app.instance_path).joinpath(
+                    'asi676mc_calibration'
+                )
 
-    root = Path(storage_root).resolve()
+    return Path(storage_root).resolve()
+
+
+def get_storage_root(storage_root=None):
+    """Return and create the private cross-process calibration directory."""
+    root = _resolve_storage_root(storage_root)
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
         root.chmod(0o700)
@@ -607,7 +617,7 @@ def _file_lock(lock_path):
                 lock_file.write(b'0')
                 lock_file.flush()
             lock_file.seek(0)
-            if os.name == 'nt':  # pragma: no cover  # Windows-only file locking
+            if os.name == 'nt':
                 import msvcrt
                 msvcrt.locking(lock_file.fileno(), msvcrt.LK_LOCK, 1)
             else:
@@ -617,7 +627,7 @@ def _file_lock(lock_path):
                 yield
             finally:
                 lock_file.seek(0)
-                if os.name == 'nt':  # pragma: no cover  # Windows-only file locking
+                if os.name == 'nt':
                     msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
                 else:
                     fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
@@ -769,7 +779,9 @@ def cleanup_expired_sessions(storage_root=None, now=None):
     same function is called both when a new session starts and from the regular
     video-worker asset expiration task.
     """
-    root = get_storage_root(storage_root)
+    root = _resolve_storage_root(storage_root)
+    if not root.exists():
+        return 0
     cutoff = (time.time() if now is None else float(now)) - (
         SESSION_RETENTION_SECONDS
     )
@@ -1561,7 +1573,7 @@ def _stage_database_files_unlocked(
                 if not source.is_file():
                     staging_rejections['selected FITS no longer available'] += 1
                     continue
-            except OSError:  # pragma: no cover  # Python < 3.13 is_file() OSError
+            except OSError:
                 staging_rejections['selected FITS became unavailable'] += 1
                 continue
             if not is_database_fits_path(source):
@@ -1758,7 +1770,7 @@ def _store_upload_unlocked(
             raise CalibrationUploadError(
                 f'{file_storage.filename} does not appear to be a FITS file'
             )
-        if written == 0:  # pragma: no cover  # Unreachable defensive check
+        if written == 0:
             raise CalibrationUploadError(f'{file_storage.filename} is empty')
         if _cancel_marker_path(session_dir).exists():
             raise CalibrationUploadError('this calibration upload was cancelled')

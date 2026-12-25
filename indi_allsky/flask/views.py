@@ -27,7 +27,6 @@ from ..version import __version__
 from .. import constants
 from .. import asi676mc
 from .. import asi676mc_calibration
-from ..processing import ImageProcessor
 from ..lens_solver import IndiAllSkyLensSolver
 from ..lens_solver import parseSolverRequestValues
 from ..lens_solver import applySolvedValuesToConfig
@@ -53,6 +52,7 @@ from flask_login import login_required
 from flask_login import current_user
 
 from .misc import login_optional_media
+from .misc import admin_required
 
 from . import db
 
@@ -397,7 +397,7 @@ class JsonLatestImageView(JsonView):
                 latest_image_p = image_dir.joinpath(latest_image_uri.name)
 
 
-                if not latest_image_p.exists():  # pragma: no cover
+                if not latest_image_p.exists():
                     return data
 
 
@@ -608,7 +608,7 @@ class LatestImageRedirect(BaseView):
 
         local = True
         if self.web_nonlocal_images:
-            local = False  # pragma: no cover
+            local = False
 
 
         image_entry = self.getLatestImage(camera_id, night=night)
@@ -694,7 +694,7 @@ class LatestTimelapseVideoRedirect(BaseView):
 
         local = True
         if self.web_nonlocal_images:
-            local = False  # pragma: no cover
+            local = False
 
 
         video_entry = self.getLatestVideo(camera_id, night=night)
@@ -1348,7 +1348,7 @@ class JsonImageLoopView(JsonView):
         for i in latest_images:
             try:
                 url = i.getUrl(s3_prefix=self.s3_prefix, local=local)
-            except ValueError as e:  # pragma: no cover
+            except ValueError as e:
                 app.logger.error('Error determining relative file name: %s', str(e))
                 continue
 
@@ -1361,7 +1361,7 @@ class JsonImageLoopView(JsonView):
             }
             if self.include_id:
                 data['id'] = i.id
-            if request.args.get('virtualsky') == '1':  # pragma: no cover
+            if request.args.get('virtualsky') == '1':
                 data['binmode'] = getattr(i, 'binmode', None)
 
 
@@ -1604,14 +1604,14 @@ class JsonPanoramaLoopView(JsonImageLoopView):
 
             try:
                 panorama_path = Path(panorama_entry.getFilesystemPath())
-                if not panorama_path.stat().st_size:  # pragma: no cover
+                if not panorama_path.stat().st_size:
                     continue
 
                 local_frame_count += 1
                 if dimension_mismatch:
                     dimensions_match = False
                     continue
-            except (OSError, ValueError):  # pragma: no cover
+            except (OSError, ValueError):
                 continue
 
             if panorama_entry.id in preview_entry_ids:
@@ -1633,7 +1633,7 @@ class JsonPanoramaLoopView(JsonImageLoopView):
                     s3_prefix=self.s3_prefix,
                     local=local,
                 )
-            except (OSError, ValueError):  # pragma: no cover
+            except (OSError, ValueError):
                 return None
 
             return {
@@ -2131,6 +2131,14 @@ class JsonChartView(JsonView):
 
         _sqm_mask = self._load_detection_mask(latest_image.binmode)
 
+        if not isinstance(_sqm_mask, type(None)) and _sqm_mask.shape != image_data.shape[:2]:
+            app.logger.error(
+                'Detection mask shape %s does not match image shape %s, ignoring mask',
+                _sqm_mask.shape,
+                image_data.shape[:2],
+            )
+            _sqm_mask = None
+
 
         if isinstance(_sqm_mask, type(None)):
             sqm_roi = self.indi_allsky_config.get('SQM_ROI', [])
@@ -2325,7 +2333,7 @@ class SensorPanelView(TemplateView):
 
 class ConfigView(FormView):
     page_title = 'Config'
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
     def get_context(self):
         context = super(ConfigView, self).get_context()
@@ -3008,6 +3016,7 @@ class ConfigView(FormView):
             'ALLSKYMAP__MAP_LATITUDE'        : self.indi_allsky_config.get('ALLSKYMAP', {}).get('MAP_LATITUDE', ''),
             'ALLSKYMAP__MAP_LONGITUDE'       : self.indi_allsky_config.get('ALLSKYMAP', {}).get('MAP_LONGITUDE', ''),
             'ALLSKYMAP__UPLOAD_IMAGE'        : self.indi_allsky_config.get('ALLSKYMAP', {}).get('UPLOAD_IMAGE', True),
+            'ALLSKYMAP__ALLOW_RESEARCH'      : self.indi_allsky_config.get('ALLSKYMAP', {}).get('ALLOW_RESEARCH', True),
             'ALLSKYMAP__INTERVAL'            : self.indi_allsky_config.get('ALLSKYMAP', {}).get('INTERVAL', 10),
             'YOUTUBE__ENABLE'                : self.indi_allsky_config.get('YOUTUBE', {}).get('ENABLE', False),
             'YOUTUBE__SECRETS_FILE'          : self.indi_allsky_config.get('YOUTUBE', {}).get('SECRETS_FILE', ''),
@@ -3283,7 +3292,7 @@ class ConfigView(FormView):
         ADU_ROI = self.indi_allsky_config.get('ADU_ROI', [])
         if ADU_ROI is None:
             ADU_ROI = []
-        elif isinstance(ADU_ROI, bool):  # pragma: no cover
+        elif isinstance(ADU_ROI, bool):
             ADU_ROI = []
 
         try:
@@ -3309,9 +3318,9 @@ class ConfigView(FormView):
 
         # SQM_ROI
         SQM_ROI = self.indi_allsky_config.get('SQM_ROI', [])
-        if SQM_ROI is None:  # pragma: no cover
+        if SQM_ROI is None:
             SQM_ROI = []
-        elif isinstance(SQM_ROI, bool):  # pragma: no cover
+        elif isinstance(SQM_ROI, bool):
             SQM_ROI = []
 
         try:
@@ -3339,7 +3348,7 @@ class ConfigView(FormView):
         IMAGE_CROP_ROI = self.indi_allsky_config.get('IMAGE_CROP_ROI', [])
         if IMAGE_CROP_ROI is None:
             IMAGE_CROP_ROI = []
-        elif isinstance(IMAGE_CROP_ROI, bool):  # pragma: no cover
+        elif isinstance(IMAGE_CROP_ROI, bool):
             IMAGE_CROP_ROI = []
 
         try:
@@ -4089,6 +4098,7 @@ class AjaxConfigView(BaseView):
         self.indi_allsky_config['ALLSKYMAP']['MAP_LATITUDE']            = str(request.json['ALLSKYMAP__MAP_LATITUDE'])
         self.indi_allsky_config['ALLSKYMAP']['MAP_LONGITUDE']           = str(request.json['ALLSKYMAP__MAP_LONGITUDE'])
         self.indi_allsky_config['ALLSKYMAP']['UPLOAD_IMAGE']            = bool(request.json['ALLSKYMAP__UPLOAD_IMAGE'])
+        self.indi_allsky_config['ALLSKYMAP']['ALLOW_RESEARCH']          = bool(request.json['ALLSKYMAP__ALLOW_RESEARCH'])
         self.indi_allsky_config['ALLSKYMAP']['INTERVAL']                = int(request.json['ALLSKYMAP__INTERVAL'])
         self.indi_allsky_config['YOUTUBE']['ENABLE']                    = bool(request.json['YOUTUBE__ENABLE'])
         self.indi_allsky_config['YOUTUBE']['SECRETS_FILE']              = str(request.json['YOUTUBE__SECRETS_FILE'])
@@ -4540,6 +4550,19 @@ class AjaxAllskyMapRequestKeyView(BaseView):
         if not api_url:
             api_url = self.indi_allsky_config.get('ALLSKYMAP', {}).get('API_URL', 'https://allsky-map.com')
 
+        import ipaddress
+        import socket
+        from urllib.parse import urlsplit
+        parsed_url = urlsplit(str(api_url))
+        if parsed_url.scheme != 'https' or not parsed_url.hostname:
+            return jsonify({'error': 'Invalid API_URL'}), 400
+        try:
+            for info in socket.getaddrinfo(parsed_url.hostname, None):
+                if not ipaddress.ip_address(info[4][0]).is_global:
+                    return jsonify({'error': 'Invalid API_URL target'}), 400
+        except (OSError, ValueError):
+            return jsonify({'error': 'Unable to resolve API_URL'}), 400
+
         from ..allsky_map import request_allsky_map_api_key
         success, res = request_allsky_map_api_key(api_url, app.logger)
 
@@ -4615,7 +4638,7 @@ class AjaxSetTimeView(BaseView):
         return jsonify(message)
 
 
-    def setTimeSystemd(self, new_datetime_utc):  # pragma: no cover # Modifying system time requires a live systemd DBus daemon.
+    def setTimeSystemd(self, new_datetime_utc):
         app.logger.warning('Setting system time to %s (UTC)', new_datetime_utc)
 
         epoch = new_datetime_utc.timestamp() + 5  # add 5 due to sleep below
@@ -4675,7 +4698,7 @@ class AjaxSetTimezoneView(BaseView):
         return jsonify(message)
 
 
-    def setTimezoneSystemd(self, new_timezone_str):  # pragma: no cover # Modifying system timezone requires a live systemd DBus daemon.
+    def setTimezoneSystemd(self, new_timezone_str):
         app.logger.warning('Setting system timezone to %s', new_timezone_str)
 
 
@@ -4746,7 +4769,7 @@ class AjaxImageViewerView(BaseView):
         self.cameraSetup(camera_id=camera_id)
 
         local = True  # default to local assets
-        if self.web_nonlocal_images:  # pragma: no cover
+        if self.web_nonlocal_images:
             if self.web_local_images_admin and self.verify_admin_network():
                 pass
             else:
@@ -4940,7 +4963,7 @@ class AjaxFitsImageViewerView(BaseView):
 
 
         local = True  # default to local assets
-        if self.web_nonlocal_images:  # pragma: no cover
+        if self.web_nonlocal_images:
             if self.web_local_images_admin and self.verify_admin_network():
                 pass
             else:
@@ -4976,7 +4999,7 @@ class AjaxFitsImageViewerView(BaseView):
             day = form_datetime.day
 
             json_data['HOUR_SELECT'] = form_viewer.getHours(year, month, day)
-            if json_data['HOUR_SELECT']:  # pragma: no cover
+            if json_data['HOUR_SELECT']:
                 hour = json_data['HOUR_SELECT'][0][0]
                 json_data['IMAGE_DATA'] = form_viewer.getImages(year, month, day, hour)
             else:
@@ -4989,7 +5012,7 @@ class AjaxFitsImageViewerView(BaseView):
             month = form_datetime.month
 
             json_data['DAY_SELECT'] = form_viewer.getDays(year, month)
-            if json_data['DAY_SELECT']:  # pragma: no cover
+            if json_data['DAY_SELECT']:
                 day = json_data['DAY_SELECT'][0][0]
                 json_data['HOUR_SELECT'] = form_viewer.getHours(year, month, day)
                 if json_data['HOUR_SELECT']:
@@ -5018,10 +5041,10 @@ class AjaxFitsImageViewerView(BaseView):
                     if json_data['HOUR_SELECT']:
                         hour = json_data['HOUR_SELECT'][0][0]
                         json_data['IMAGE_DATA'] = form_viewer.getImages(year, month, day, hour)
-                    else:  # pragma: no cover
+                    else:
                         json_data['HOUR_SELECT'] = []
                         json_data['IMAGE_DATA'] = []
-                else:  # pragma: no cover
+                else:
                     json_data['DAY_SELECT'] = []
                     json_data['HOUR_SELECT'] = []
                     json_data['IMAGE_DATA'] = []
@@ -5046,18 +5069,18 @@ class AjaxFitsImageViewerView(BaseView):
                 return json_data
 
 
-            year = json_data['YEAR_SELECT'][0][0]  # pragma: no cover
+            year = json_data['YEAR_SELECT'][0][0]
 
-            json_data['MONTH_SELECT'] = form_viewer.getMonths(year)  # pragma: no cover
-            month = json_data['MONTH_SELECT'][0][0]  # pragma: no cover
+            json_data['MONTH_SELECT'] = form_viewer.getMonths(year)
+            month = json_data['MONTH_SELECT'][0][0]
 
-            json_data['DAY_SELECT'] = form_viewer.getDays(year, month)  # pragma: no cover
-            day = json_data['DAY_SELECT'][0][0]  # pragma: no cover
+            json_data['DAY_SELECT'] = form_viewer.getDays(year, month)
+            day = json_data['DAY_SELECT'][0][0]
 
-            json_data['HOUR_SELECT'] = form_viewer.getHours(year, month, day)  # pragma: no cover
-            hour = json_data['HOUR_SELECT'][0][0]  # pragma: no cover
+            json_data['HOUR_SELECT'] = form_viewer.getHours(year, month, day)
+            hour = json_data['HOUR_SELECT'][0][0]
 
-            json_data['IMAGE_DATA'] = form_viewer.getImages(year, month, day, hour)  # pragma: no cover
+            json_data['IMAGE_DATA'] = form_viewer.getImages(year, month, day, hour)
 
 
         return jsonify(json_data)
@@ -5126,6 +5149,8 @@ class Fits2JpegView(BaseView):
         astro_av = Array('f', [0.0, 0.0, 0.0])
 
         hdulist.close()
+
+        from ..processing import ImageProcessor
 
         image_processor = ImageProcessor(
             p_config,
@@ -5284,7 +5309,7 @@ class AjaxGalleryViewerView(BaseView):
                 form_filter_asi676mc_statuses.append('validation_failed')
 
         local = True  # default to local assets
-        if self.web_nonlocal_images:  # pragma: no cover
+        if self.web_nonlocal_images:
             if self.web_local_images_admin and self.verify_admin_network():
                 pass
             else:
@@ -5352,7 +5377,7 @@ class AjaxGalleryViewerView(BaseView):
                 if json_data['HOUR_SELECT']:
                     hour = json_data['HOUR_SELECT'][0][0]
                     json_data['IMAGE_DATA'] = form_viewer.getImages(year, month, day, hour)
-                else:  # pragma: no cover
+                else:
                     json_data['HOUR_SELECT'] = []
                     json_data['IMAGE_DATA'] = []
             else:
@@ -5375,7 +5400,7 @@ class AjaxGalleryViewerView(BaseView):
                     if json_data['HOUR_SELECT']:
                         hour = json_data['HOUR_SELECT'][0][0]
                         json_data['IMAGE_DATA'] = form_viewer.getImages(year, month, day, hour)
-                    else:  # pragma: no cover
+                    else:
                         json_data['HOUR_SELECT'] = []
                         json_data['IMAGE_DATA'] = []
                 else:
@@ -5474,7 +5499,7 @@ class AjaxVideoViewerView(BaseView):
 
 
         local = True  # default to local assets
-        if self.web_nonlocal_images:  # pragma: no cover
+        if self.web_nonlocal_images:
             if self.web_local_images_admin and self.verify_admin_network():
                 pass
             else:
@@ -5538,7 +5563,7 @@ class MiniVideoViewerView(FormView):
 
 
         local = True  # default to local assets
-        if self.web_nonlocal_images:  # pragma: no cover
+        if self.web_nonlocal_images:
             if self.web_local_images_admin and self.verify_admin_network():
                 pass
             else:
@@ -5571,7 +5596,7 @@ class AjaxMiniVideoViewerView(BaseView):
         self.cameraSetup(camera_id=camera_id)
 
         local = True  # default to local assets
-        if self.web_nonlocal_images:  # pragma: no cover
+        if self.web_nonlocal_images:
             if self.web_local_images_admin and self.verify_admin_network():
                 pass
             else:
@@ -6332,7 +6357,7 @@ class AjaxSystemInfoView(BaseView):
                         continue
 
 
-                    fs_free_mb = disk_usage.total / 1024.0 / 1024.0
+                    fs_free_mb = disk_usage.free / 1024.0 / 1024.0
                     if fs_free_mb < 1000:
                         errors_data = {
                             'COMMAND_HIDDEN' : ['Not enough available space on {0:s} filesystem'.format(fs.mountpoint)],
@@ -6601,7 +6626,7 @@ class AjaxSystemInfoView(BaseView):
                 if not id_list:
                     break
 
-                delete_count += self._deleteAssets(asset_table, id_list)  # pragma: no cover
+                delete_count += self._deleteAssets(asset_table, id_list)
 
 
         return delete_count
@@ -6662,7 +6687,7 @@ class AjaxSystemInfoView(BaseView):
                 if not id_list:
                     break
 
-                delete_count += self._deleteAssets(asset_table, id_list)  # pragma: no cover
+                delete_count += self._deleteAssets(asset_table, id_list)
 
 
         return delete_count
@@ -8104,6 +8129,10 @@ class AjaxLensSolverView(BaseView):
 
 
     def solve(self):
+        if not app.config['LOGIN_DISABLED']:
+            if not current_user.is_admin:
+                return jsonify({'success': False, 'message': 'You do not have permission to run the lens solver'}), 403
+
         values, error = parseSolverRequestValues(request.json)
         if error:
             return jsonify({'success': False, 'message': error}), 400
@@ -9104,7 +9133,7 @@ class AjaxAsi676mcCalibrationApplyView(BaseView):
             # The configuration object is shared by this request. Restore it
             # when validation or persistence fails so a failed request cannot
             # leave an unsaved partial update behind.
-            if original_repair_config is None:  # pragma: no cover
+            if original_repair_config is None:
                 self.indi_allsky_config.pop(config_key, None)
             else:
                 self.indi_allsky_config[config_key] = original_repair_config
@@ -9713,6 +9742,8 @@ class JsonImageProcessingView(JsonView):
 
         hdulist.close()
 
+        from ..processing import ImageProcessor
+
         image_processor = ImageProcessor(
             p_config,
             position_av,
@@ -9755,7 +9786,7 @@ class JsonImageProcessingView(JsonView):
 
             detect_mask_path = Path(p_config.get('DETECT_MASK', ''))
             if detect_mask_path.is_file():
-                indi_mask = cv2.imread(str(detect_mask_path), cv2.IMREAD_GRAYSCALE)  # pragma: no cover
+                indi_mask = cv2.imread(str(detect_mask_path), cv2.IMREAD_GRAYSCALE)
             else:
                 indi_mask = None
 
@@ -9832,11 +9863,11 @@ class JsonImageProcessingView(JsonView):
                 for f_image in fits_image_query:
                     try:
                         f_image_p = f_image.getLocalOrCachedPath(s3_prefix=self.s3_prefix)
-                    except Exception as e:  # pragma: no cover
+                    except Exception as e:
                         app.logger.error('Error resolving stacked FITS file: %s', str(e))
                         f_image_p = None
 
-                    if not f_image_p or not f_image_p.is_file():  # pragma: no cover
+                    if not f_image_p or not f_image_p.is_file():
                         continue
 
                     # use createDate for date
@@ -9844,7 +9875,7 @@ class JsonImageProcessingView(JsonView):
 
                     try:
                         alt_hdulist = fits.open(f_image_p)
-                    except OSError:  # pragma: no cover
+                    except OSError:
                         continue
                     alt_exposure = float(alt_hdulist[0].header.get('EXPTIME', 0))
                     alt_gain = float(alt_hdulist[0].header.get('GAIN', 0))
@@ -10044,7 +10075,7 @@ class JsonImageProcessingView(JsonView):
 class LogView(TemplateView):
     page_title = 'Log Viewer'
     log_stream_view = 'indi_allsky.stream_log_view'
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
 
     def get_context(self):
@@ -10058,7 +10089,7 @@ class LogView(TemplateView):
 class LogIndiserverLogView(TemplateView):
     page_title = 'Indiserver Log Viewer'
     log_stream_view = 'indi_allsky.stream_indiserver_log_view'
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
 
     def get_context(self):
@@ -10070,7 +10101,7 @@ class LogIndiserverLogView(TemplateView):
 
 
 class StreamLogViewBase(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
     methods = ['GET']
 
     def __init__(self, **kwargs):
@@ -10149,7 +10180,7 @@ class StreamIndiserverLogView(StreamLogViewBase):
 
 
 class LogDownloadView(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
     methods = ['GET']
 
 
@@ -10204,7 +10235,7 @@ class LogDownloadView(BaseView):
 
 
 class LogWebappDownloadView(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
     methods = ['GET']
 
 
@@ -10259,7 +10290,7 @@ class LogWebappDownloadView(BaseView):
 
 
 class LogSyslogDownloadView(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
     methods = ['GET']
 
 
@@ -10314,7 +10345,7 @@ class LogSyslogDownloadView(BaseView):
 
 
 class LogKernDownloadView(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
     methods = ['GET']
 
 
@@ -10369,7 +10400,7 @@ class LogKernDownloadView(BaseView):
 
 
 class LogDownloadJournalViewBase(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
     methods = ['GET']
 
 
@@ -10433,7 +10464,7 @@ class LogUpgradeDownloadView(LogDownloadJournalViewBase):
 
 class SupportInfoView(TemplateView):
     page_title = 'Support Info'
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
     def get_context(self):
         context = super(SupportInfoView, self).get_context()
@@ -10441,7 +10472,7 @@ class SupportInfoView(TemplateView):
 
 
 class JsonSupportInfoView(JsonView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
     def __init__(self, **kwargs):
         super(JsonSupportInfoView, self).__init__(**kwargs)
@@ -10639,11 +10670,14 @@ class UserInfoView(TemplateView):
 
 class AjaxCustomCssView(BaseView):
     methods = ['POST']
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
     def dispatch_request(self):
+        import re
         data = request.get_json(force=True, silent=True) or {}
         custom_css_new = str(data.get('custom_css', ''))
+        if re.search(r'@(plugin|import|source|config)\b', custom_css_new, re.IGNORECASE):
+            return jsonify({'success': False, 'error': 'Disallowed CSS directive'}), 400
         custom_css_path = os.path.join(app.static_folder, 'css', 'custom.css')
 
         try:
@@ -10756,7 +10790,7 @@ class UsersView(TemplateView):
 
 class ConfigListView(TemplateView):
     page_title = 'Config History'
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
     def get_context(self):
         context = super(ConfigListView, self).get_context()
@@ -10780,12 +10814,13 @@ class ConfigListView(TemplateView):
 
 
 class ConfigDownloadView(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
     methods = ['GET']
 
 
     redact_dict = {
         'OWNER' : 'REDACTED',
+        'WEBSOCKET_API_KEY' : 'REDACTED',
         'FILETRANSFER' : {
             'PASSWORD' : 'REDACTED',
             'PASSWORD_E' : '',
@@ -11267,7 +11302,7 @@ class AjaxImageExcludeView(BaseView):
 
 class AjaxUploadYoutubeView(BaseView):
     methods = ['POST']
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
 
     def __init__(self, **kwargs):
@@ -11550,7 +11585,7 @@ class MiniTimelapseVideoView(TimelapseVideoView):
         context['video_delete_allowed'] = False
 
         if not context.get('video_url'):
-            return context  # pragma: no cover
+            return context
 
         mini_video = self.model.query\
             .filter(self.model.id == context['video_id'])\
@@ -11662,7 +11697,7 @@ class MiniTimelapseGeneratorView(TemplateView):
                         s3_prefix=self.s3_prefix,
                         local=local,
                     )
-            except (OSError, ValueError):  # pragma: no cover
+            except (OSError, ValueError):
                 panorama_url = ''
 
             if panorama_url:
@@ -11716,7 +11751,7 @@ class MiniTimelapseGeneratorView(TemplateView):
             ('Previous panorama', panorama_before),
             ('Next panorama', panorama_after),
         ):
-            if not panorama_candidate:  # pragma: no cover
+            if not panorama_candidate:
                 continue
 
             suggestion_image_entry = IndiAllSkyDbImageTable.query\
@@ -11726,7 +11761,7 @@ class MiniTimelapseGeneratorView(TemplateView):
                 .order_by(IndiAllSkyDbImageTable.id.desc())\
                 .first()
 
-            if not suggestion_image_entry:  # pragma: no cover
+            if not suggestion_image_entry:
                 continue
 
             panorama_suggestions.append({
@@ -11775,7 +11810,7 @@ class MiniTimelapseGeneratorView(TemplateView):
         context['panorama'] = panorama_data
         context['panorama_enabled'] = panorama_enabled
         context['panorama_suggestions'] = panorama_suggestions
-        if panorama_enabled:  # pragma: no cover
+        if panorama_enabled:
             context['source_type'] = request.args.get('source', 'standard')
         else:
             context['source_type'] = 'standard'
@@ -11937,7 +11972,7 @@ class AjaxMiniTimelapseGeneratorView(BaseView):
                 .one()
 
             # Nearby panoramas are offered as links, never silent substitutes.
-            if panorama_image_entry.createDate != image_entry.createDate:  # pragma: no cover
+            if panorama_image_entry.createDate != image_entry.createDate:
                 raise ValueError('The selected panorama does not match the selected image')
 
             selection = validatePanoramaMiniTimelapseRequest(
@@ -12645,7 +12680,7 @@ class AjaxNetworkManagerView(BaseView):
                     "org.freedesktop.NetworkManager.Connection.Active",
                     "State")
                 #app.logger.info('Connection state: %d', int(state))
-            except dbus.exceptions.DBusException as e:  # pragma: no cover
+            except dbus.exceptions.DBusException as e:
                 app.logger.error('D-Bus Exception: %s', str(e))
 
             if int(state) == self.nm_conn_states['Active']:
@@ -13558,7 +13593,7 @@ class AjaxDriveManagerView(BaseView):
         object_paths = iface.GetManagedObjects()
 
         for object_path in object_paths:
-            if not object_path.startswith('/org/freedesktop/UDisks2/drives/'):  # pragma: no cover
+            if not object_path.startswith('/org/freedesktop/UDisks2/drives/'):
                 continue
 
 
@@ -13642,7 +13677,7 @@ class AjaxDriveManagerView(BaseView):
 
 
             device_id = str(settings_dict['Id'])
-            if query_device_id != device_id:  # pragma: no cover
+            if query_device_id != device_id:
                 continue
 
 
@@ -13714,7 +13749,7 @@ class AjaxDriveManagerView(BaseView):
 
 
             device_id = str(settings_dict['Id'])
-            if query_device_id != device_id:  # pragma: no cover
+            if query_device_id != device_id:
                 continue
 
 
@@ -13775,7 +13810,7 @@ class ImageCircleHelperView(TemplateView):
 
 
         local = True  # default to local assets
-        if self.web_nonlocal_images:  # pragma: no cover
+        if self.web_nonlocal_images:
             if self.web_local_images_admin and self.verify_admin_network():
                 pass
             else:
@@ -13906,7 +13941,7 @@ class AjaxAstroPanelView(BaseView):
             try:
                 # all next_pass() values can be None
                 next_pass = obs.next_pass(sat)
-            except ValueError as e:  # pragma: no cover
+            except ValueError as e:
                 app.logger.error('Next pass error: %s', str(e))
                 continue
 
@@ -14032,19 +14067,19 @@ class AjaxAstroPanelView(BaseView):
 
         if target_date_local in (next_full, previous_full):
             return 'Full'
-        elif target_date_local in (next_new, previous_new):  # pragma: no cover
+        elif target_date_local in (next_new, previous_new):
             return 'New'
-        elif target_date_local in (next_first_quarter, previous_first_quarter):  # pragma: no cover
+        elif target_date_local in (next_first_quarter, previous_first_quarter):
             return 'First Quarter'
-        elif target_date_local in (next_last_quarter, previous_last_quarter):  # pragma: no cover
+        elif target_date_local in (next_last_quarter, previous_last_quarter):
             return 'Last Quarter'
-        elif previous_new < next_first_quarter < next_full < next_last_quarter < next_new:  # pragma: no cover
+        elif previous_new < next_first_quarter < next_full < next_last_quarter < next_new:
             return 'Waxing Crescent'
         elif previous_first_quarter < next_full < next_last_quarter < next_new < next_first_quarter:
             return 'Waxing Gibbous'
-        elif previous_full < next_last_quarter < next_new < next_first_quarter < next_full:  # pragma: no cover
+        elif previous_full < next_last_quarter < next_new < next_first_quarter < next_full:
             return 'Waning Gibbous'
-        elif previous_last_quarter < next_new < next_first_quarter < next_full < next_last_quarter:  # pragma: no cover
+        elif previous_last_quarter < next_new < next_first_quarter < next_full < next_last_quarter:
             return 'Waning Crescent'
 
 
@@ -14071,7 +14106,7 @@ class AjaxAstroPanelView(BaseView):
                 positions.append(obs.previous_rising(body))
                 positions.append(obs.next_transit(body))
                 positions.append(obs.next_setting(body))
-            elif ephem.localtime(obs.previous_rising(body)).date() == ephem.localtime(obs.date).date() and obs.date < obs.next_rising(body) < obs.next_transit(body) < obs.next_setting(body):  # pragma: no cover
+            elif ephem.localtime(obs.previous_rising(body)).date() == ephem.localtime(obs.date).date() and obs.date < obs.next_rising(body) < obs.next_transit(body) < obs.next_setting(body):
                 positions.append(obs.next_rising(body))
                 positions.append(obs.next_transit(body))
                 positions.append(obs.next_setting(body))
@@ -14085,7 +14120,7 @@ class AjaxAstroPanelView(BaseView):
                     positions.append('-')
                     positions.append(obs.previous_transit(body))
                     positions.append('-')
-                elif ephem.localtime(obs.previous_transit(body)).date() == ephem.localtime(obs.date).date() and obs.next_transit(body) > obs.date:  # pragma: no cover
+                elif ephem.localtime(obs.previous_transit(body)).date() == ephem.localtime(obs.date).date() and obs.next_transit(body) > obs.date:
                     positions.append('-')
                     positions.append(obs.next_transit(body))
                     positions.append('-')
@@ -14180,9 +14215,9 @@ class AjaxAstroPanelView(BaseView):
         pha = lst - polaris_ra_deg
 
         # normalize
-        if pha < 0:  # pragma: no cover
+        if pha < 0:
             pha += 360
-        elif pha > 360:  # pragma: no cover
+        elif pha > 360:
             pha -= 360
 
         # append polaris hour angle
@@ -14222,6 +14257,10 @@ class WsShellView(BaseView):
         import threading
         import select
         import simple_websocket
+        from .misc import is_valid_ws_origin
+
+        if not is_valid_ws_origin(request):
+            return 'Forbidden', 403
 
         if not current_user.is_authenticated:
             return 'Unauthorized', 401
@@ -14269,12 +14308,12 @@ class WsShellView(BaseView):
                             'type': 'output',
                             'data': data.decode('utf-8', errors='replace')
                         }))
-            except (simple_websocket.ConnectionClosed, OSError):  # pragma: no cover
+            except (simple_websocket.ConnectionClosed, OSError):
                 pass
             finally:
                 try:
                     ws.close()
-                except Exception:  # pragma: no cover
+                except Exception:
                     pass
 
         t = threading.Thread(target=read_thread)
@@ -14300,7 +14339,7 @@ class WsShellView(BaseView):
                             set_winsize(master_fd, rows, cols)
                 except Exception as e:
                     app.logger.error("Error processing websocket message: %s", e)
-        except simple_websocket.ConnectionClosed:  # pragma: no cover
+        except simple_websocket.ConnectionClosed:
             pass
         finally:
             # Cleanup
@@ -14332,6 +14371,10 @@ class WsEventsView(BaseView):
     def dispatch_request(self):
         import simple_websocket
         from ..events import event_manager
+        from .misc import is_valid_ws_origin
+
+        if not is_valid_ws_origin(request):
+            return 'Forbidden', 403
 
         api_key = request.args.get('api_key') or request.args.get('token') or request.headers.get('X-API-Key')
         if not api_key and request.headers.get('Authorization'):
@@ -14341,6 +14384,7 @@ class WsEventsView(BaseView):
 
         auth_required = app.config.get('INDI_ALLSKY_AUTH_ALL_VIEWS', False)
         if auth_required and not current_user.is_authenticated:
+            import hmac
             valid_keys = set()
             db_ws_key = str(getattr(self, 'indi_allsky_config', {}).get('WEBSOCKET_API_KEY', '')).strip()
             if db_ws_key:
@@ -14348,11 +14392,9 @@ class WsEventsView(BaseView):
             flask_ws_key = str(app.config.get('WEBSOCKET_API_KEY', '')).strip()
             if flask_ws_key:
                 valid_keys.add(flask_ws_key)
-            secret_key = str(app.config.get('SECRET_KEY', '')).strip()
-            if secret_key and secret_key != 'CHANGEME':
-                valid_keys.add(secret_key)
 
-            if not api_key or api_key.strip() not in valid_keys:
+            provided_key = api_key.strip() if api_key else ''
+            if not provided_key or not any(hmac.compare_digest(provided_key, k) for k in valid_keys):
                 return 'Unauthorized', 401
 
         ws = simple_websocket.Server.accept(request.environ)
@@ -14457,6 +14499,10 @@ class WsControlView(BaseView):
     def dispatch_request(self):
         import simple_websocket
         from ..events import event_manager
+        from .misc import is_valid_ws_origin
+
+        if not is_valid_ws_origin(request):
+            return 'Forbidden', 403
 
         api_key = request.args.get('api_key') or request.args.get('token') or request.headers.get('X-API-Key')
         if not api_key and request.headers.get('Authorization'):
@@ -14464,7 +14510,8 @@ class WsControlView(BaseView):
             if auth_h.startswith('Bearer '):
                 api_key = auth_h[7:].strip()
 
-        # Control endpoint ALWAYS requires authentication
+        # Control endpoint ALWAYS requires admin session (+ admin network) or dedicated API key
+        import hmac
         valid_keys = set()
         db_ws_key = str(getattr(self, 'indi_allsky_config', {}).get('WEBSOCKET_API_KEY', '')).strip()
         if db_ws_key:
@@ -14472,13 +14519,14 @@ class WsControlView(BaseView):
         flask_ws_key = str(app.config.get('WEBSOCKET_API_KEY', '')).strip()
         if flask_ws_key:
             valid_keys.add(flask_ws_key)
-        secret_key = str(app.config.get('SECRET_KEY', '')).strip()
-        if secret_key and secret_key != 'CHANGEME':
-            valid_keys.add(secret_key)
 
-        if not current_user.is_authenticated and (not api_key or api_key.strip() not in valid_keys):
-            app.logger.warning("WS control auth failed for client %s (provided: '%s', valid_keys count: %d)", request.remote_addr, api_key, len(valid_keys))
-            return 'Unauthorized - API key or admin session required for /ws/control', 401
+        provided_key = api_key.strip() if api_key else ''
+        key_valid = bool(provided_key and any(hmac.compare_digest(provided_key, k) for k in valid_keys))
+
+        if not key_valid:
+            if not current_user.is_authenticated or not current_user.is_admin or not self.verify_admin_network():
+                app.logger.warning("WS control auth failed for client %s (valid_keys count: %d)", request.remote_addr, len(valid_keys))
+                return 'Unauthorized - API key or admin session required for /ws/control', 401
 
         ws = simple_websocket.Server.accept(request.environ)
         event_manager.register(ws)
@@ -14595,7 +14643,14 @@ class WsControlView(BaseView):
                             'allsky': app.config.get('ALLSKY_SERVICE_NAME', 'indi-allsky.service'),
                             'gunicorn': app.config.get('GUNICORN_SERVICE_NAME', 'gunicorn-indi-allsky.service'),
                         }
-                        unit_name = unit_map.get(service_name, service_name)
+                        unit_name = unit_map.get(service_name)
+                        if not unit_name:
+                            ws.send(json.dumps({
+                                "event": "error",
+                                "timestamp": time.time(),
+                                "data": {"message": "Unknown service"}
+                            }, default=str))
+                            continue
                         try:
                             if msg_type == 'stop_service':
                                 self.stopSystemdUnit(unit_name)
@@ -14643,7 +14698,7 @@ class WsControlView(BaseView):
 
 
 class ESP32ImageView(BaseView):
-    decorators = []
+    decorators = [login_optional_media]
 
     VALID_SIZES = (240, 280, 320, 720, 800)
     DEFAULT_SIZE = 240
@@ -14755,11 +14810,14 @@ class ESP32ImageView(BaseView):
                 return None
 
 
-# images are normally served directly by the web server, this is a backup method
+# images are normally served through Flask media auth when enabled
 @bp_allsky.route('/images/<path:path>')  # noqa: E302
+@login_optional_media
 def images_folder(path):
     app.logger.warning('Serving image file: %s', path)
-    return send_from_directory(app.config['INDI_ALLSKY_IMAGE_FOLDER'], path)
+    response = send_from_directory(app.config['INDI_ALLSKY_IMAGE_FOLDER'], path)
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    return response
 
 
 bp_allsky.add_url_rule('/ajax/status_update', view_func=AjaxStatusUpdateView.as_view('ajax_status_update_view'))

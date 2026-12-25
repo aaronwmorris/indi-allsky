@@ -715,7 +715,7 @@ def match_pairs(records, max_pair_seconds, checkpoint_callback=None):
         if after:
             references.append(min(after, key=lambda item: item.timestamp))
         if not references and candidates:
-            references.append(  # pragma: no cover  # Defensive fallback for nearest candidate when both before and after partitions are empty.
+            references.append(
                 min(
                     candidates,
                     key=lambda item: abs(item.timestamp - bad.timestamp),
@@ -1488,7 +1488,7 @@ def infer_detection_populations(
     ])
     if numpy.all(raw_centroids[0] < raw_centroids[1]):
         purple_label = 1
-    elif numpy.all(raw_centroids[1] < raw_centroids[0]):  # pragma: no cover  # Initial centroids always place argmin score at 0 and argmax at 1.
+    elif numpy.all(raw_centroids[1] < raw_centroids[0]):
         purple_label = 0
     else:
 

@@ -4,6 +4,9 @@ on:
   pull_request:
     branches:
       - main
+  push:
+    branches:
+      - main
 
 jobs:
   pytest:
@@ -47,13 +50,18 @@ jobs:
           node-version: '24'
           cache: 'npm'
 
-      - name: Install Environment & Dependencies (Frontend + Python .venv)
+      - name: Install Frontend Dependencies
         run: |
-          npm install
+          npm ci
+
+      - name: Set up Python Test Virtualenv
+        run: |
+          npm run setup:venv
 
       - name: Verify CSS Build
         run: |
           npm run build
+          git diff --exit-code indi_allsky/flask/static/css/dist.css indi_allsky/flask/static/js/cally.js
 
       - name: Run Test Suite
         run: |

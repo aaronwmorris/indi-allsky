@@ -36,7 +36,9 @@ from .smoke import IndiAllskySmokeUpdate
 from .satellite_download import IndiAllskyUpdateSatelliteData
 from .maskProcessing import MaskProcessor
 from .backup import IndiAllskyDatabaseBackup
+from .events import broadcast_media_complete
 
+from .worker_init import configure_worker_logging
 from .flask import create_app
 from .flask import db
 from .flask.miscDb import miscDb
@@ -99,28 +101,24 @@ class VideoWorker(Process):
         upload_q,
         night_av,
         binning_av,
+        misc_q=None,
     ):
         super(VideoWorker, self).__init__()
 
         self.name = 'Video-{0:d}'.format(idx)
 
-        os.nice(19)  # lower priority
-
         self.config = config
 
         self.error_q = error_q
         self.video_q = video_q
+        self.misc_q = misc_q
         self.upload_q = upload_q
 
         self.night_av = night_av
         self.binning_av = binning_av
 
-        self._miscDb = miscDb(self.config)
-        self._miscUpload = miscUpload(
-            self.config,
-            self.upload_q,
-            self.night_av,
-        )
+        self._miscDb = None
+        self._miscUpload = None
 
         self.f_lock = None
 
@@ -165,11 +163,24 @@ class VideoWorker(Process):
 
 
     def run(self):
+        configure_worker_logging()
+        try:
+            os.nice(19)  # lower priority
+        except OSError:
+            pass
+
         # setup signal handling after detaching from the main process
         signal.signal(signal.SIGHUP, self.sighup_handler_worker)
         signal.signal(signal.SIGTERM, self.sigterm_handler_worker)
         signal.signal(signal.SIGINT, self.sigint_handler_worker)
         signal.signal(signal.SIGALRM, self.sigalarm_handler_worker)
+
+        self._miscDb = miscDb(self.config)
+        self._miscUpload = miscUpload(
+            self.config,
+            self.upload_q,
+            self.night_av,
+        )
 
 
         # Calibration has its own serial thread so a long retained-FITS scan
@@ -182,6 +193,14 @@ class VideoWorker(Process):
         )
         calibration_thread.start()
 
+        if self.misc_q is not None:
+            misc_thread = threading.Thread(
+                target=self._miscTaskWorker,
+                name='{0:s}-misc-tasks'.format(self.name),
+                daemon=True,
+            )
+            misc_thread.start()
+
         ### use this as a method to log uncaught exceptions
         try:
             self.saferun()
@@ -191,6 +210,29 @@ class VideoWorker(Process):
             raise e
         finally:
             self._asi676mc_calibration_q.put(None)
+            if self.misc_q is not None:
+                try:
+                    self.misc_q.put_nowait({'stop' : True})
+                except Exception:
+                    pass
+
+
+    def _miscTaskWorker(self):
+        """Process lightweight periodic network/data tasks without blocking on ffmpeg."""
+        while not self._shutdown:
+            try:
+                m_dict = self.misc_q.get(timeout=61)  # prime number
+            except queue.Empty:
+                continue
+
+            if m_dict.get('stop') or self._shutdown:
+                return
+
+            try:
+                with app.app_context():
+                    self.processTask(m_dict)
+            except Exception:
+                logger.exception('Unhandled error in misc task worker')
 
 
     def saferun(self):
@@ -767,6 +809,13 @@ class VideoWorker(Process):
 
             task.setFailed('Failed to generate timelapse: {0:s}'.format(str(video_file)))
             return
+
+
+        # the video is written and marked successful; announce it before the uploads
+        if video_file.exists():
+            broadcast_media_complete('timelapse_complete', video_entry)
+        else:
+            logger.error('Timelapse reported success but %s does not exist', video_file)
 
 
         task.setSuccess('Generated timelapse: {0:s}'.format(str(video_file)))
@@ -1876,6 +1925,7 @@ class VideoWorker(Process):
             keogram_file.relative_to(self.image_dir),
             camera.id,
             keogram_metadata,
+            broadcast=False,  # keogram_complete is sent once the file is written
         )
 
 
@@ -1884,6 +1934,7 @@ class VideoWorker(Process):
                 startrail_file.relative_to(self.image_dir),
                 camera.id,
                 startrail_metadata,
+                broadcast=False,  # startrail_complete is sent once the file is written
             )
         else:
             startrail_entry = None
@@ -2157,6 +2208,9 @@ class VideoWorker(Process):
 
 
             if keogram_file.exists():
+                # the keogram is written and marked successful; announce it before the uploads
+                broadcast_media_complete('keogram_complete', keogram_entry)
+
                 self._miscUpload.s3_upload_keogram(keogram_entry, keogram_metadata)
                 self._miscUpload.syncapi_keogram(keogram_entry, keogram_metadata)
                 self._miscUpload.upload_keogram(keogram_entry)
@@ -2173,6 +2227,9 @@ class VideoWorker(Process):
 
 
             if startrail_file.exists():
+                # the star trail image is written and marked successful; announce it before the uploads
+                broadcast_media_complete('startrail_complete', startrail_entry)
+
                 self._miscUpload.syncapi_startrail(startrail_entry, startrail_metadata)  # syncapi before S3
                 self._miscUpload.s3_upload_startrail(startrail_entry, startrail_metadata)
                 self._miscUpload.upload_startrail(startrail_entry)
