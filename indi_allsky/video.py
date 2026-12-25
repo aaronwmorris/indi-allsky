@@ -280,7 +280,8 @@ class VideoWorker(Process):
         """Load a queued video task and dispatch its action.
 
         The task is looked up in the video queue and marked running before its
-        action is called.
+        action is called. A task whose action is not allowed is marked failed
+        instead.
         """
         task_id = v_dict['task_id']
 
