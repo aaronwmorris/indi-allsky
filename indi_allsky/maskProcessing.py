@@ -94,7 +94,7 @@ class MaskProcessor(object):
         mod_width = rot_width % 2
 
         if mod_height or mod_width:
-            # width and height needs to be divisible by 2 for timelapse
+            # width and height need to be divisible by 2 for timelapse
             crop_height = rot_height - mod_height
             crop_width = rot_width - mod_width
 
