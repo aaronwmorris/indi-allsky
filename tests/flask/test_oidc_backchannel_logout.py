@@ -51,7 +51,7 @@ from flask import Flask
 from flask_login import LoginManager
 
 template_config = Path(__file__).resolve().parents[2] / 'flask.json_template'
-os.environ['INDI_ALLSKY_FLASK_CONFIG'] = str(template_config)
+os.environ.setdefault('INDI_ALLSKY_FLASK_CONFIG', str(template_config))
 
 from indi_allsky.flask.auth_views import OIDCBackchannelLogoutView
 
