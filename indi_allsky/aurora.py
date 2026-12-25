@@ -470,11 +470,23 @@ class IndiAllskyAuroraUpdate(object):
 
 
     def processSolarWindPlasmaData(self, json_data):
+        """Return recent mean proton density, speed and temperature.
+
+        Only records from the configured solar-wind source are used. Entries
+        with null timestamps or plasma values are skipped, and the remaining
+        readings are restricted to the last 20 minutes. Non-null timestamps
+        and values are converted directly, so malformed values can raise
+        conversion errors. If no valid readings remain in the time window,
+        calculating the means raises StatisticsError.
+
+        The returned tuple contains mean density, mean speed and mean
+        temperature; temperature is converted to an integer.
+        """
         # Only entries from the correct source
-        solar_wind_mag_source_filtered = filter(lambda x: x['source'] == self.solar_wind_mag_source, json_data)
+        solar_wind_plasma_source_filtered = filter(lambda x: x['source'] == self.solar_wind_mag_source, json_data)
 
         plasma_data_list = list()
-        for entry in solar_wind_mag_source_filtered:
+        for entry in solar_wind_plasma_source_filtered:
             time_tag = entry['time_tag']
             proton_density = entry['proton_density']
             proton_speed = entry['proton_speed']
