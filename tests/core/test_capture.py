@@ -754,7 +754,9 @@ def test_capture_worker_sensor_labels_errors_and_temps(capture_worker_setup):
 
     # Valid sensor class with labels and psutil temps with and without label
     mock_sensor_cls = MagicMock()
-    mock_sensor_cls.METADATA = {'count': 1, 'name': 'MockSensor'}
+    mock_sensor_cls.METADATA = {
+        'count': 1, 'name': 'MockSensor', 'labels': ['Probe A'], 'types': [0],
+    }
     mock_sensor_cls.get_labels.return_value = ['Probe A']
 
     mock_temp_item1 = MagicMock(label='Core 0')

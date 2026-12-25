@@ -25,6 +25,11 @@ from indi_allsky.version import __config_level__
 from tests.test_sensor_slots import execute, method, owner, tree
 
 
+@pytest.fixture(autouse=True)
+def capture_sensor_logs(monkeypatch):
+    monkeypatch.setattr(logging.getLogger('indi_allsky'), 'propagate', True)
+
+
 @pytest.fixture
 def config_endpoint(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
@@ -86,7 +91,7 @@ def config_endpoint(monkeypatch, tmp_path):
                             email='system@example.org', active=True, admin=True))
         Config = namespace['IndiAllSkyConfig']
         defaults = copy.deepcopy(Config._base_config)
-        defaults.update(IMAGE_FOLDER='.', VARLIB_FOLDER='.')
+        defaults.update(IMAGE_FOLDER='.', VARLIB_FOLDER='.', IMAGE_EXPORT_FOLDER='.')
         for letter in sensor_slots.SENSOR_LETTERS[6:]:
             for field in sensor_slots.SENSOR_FIELDS:
                 del defaults['TEMP_SENSOR'][letter + '_' + field]

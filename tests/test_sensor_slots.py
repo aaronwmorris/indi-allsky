@@ -20,6 +20,11 @@ from indi_allsky.devices.exceptions import SensorException
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@pytest.fixture(autouse=True)
+def capture_sensor_logs(monkeypatch):
+    monkeypatch.setattr(logging.getLogger('indi_allsky'), 'propagate', True)
+
+
 def tree(path):
     return ast.parse((ROOT / path).read_text(encoding='utf-8'))
 
