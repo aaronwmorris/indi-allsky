@@ -184,6 +184,44 @@ def test_series_restores_the_frame_before_the_plan_is_checked_again(capture, mon
     assert steps == ['restore', 'read', 'check']
 
 
+@pytest.mark.parametrize('target,readings,captured,planned', (
+    # one reading before every set, then the readings while waiting
+    (10.0, [20.0, 18.0, 16.0, 14.0, 12.0, 10.0], [20.0, 18.0, 16.0, 14.0, 12.0, 10.0], [6, 6, 6, 6, 6, 6]),
+    # A quick drop passes several steps: one set covers them all.
+    (10.0, [20.0, 12.5, 12.3, 12.1, 12.0, 10.0], [20.0, 12.5, 12.0, 10.0], [6, 4, 4, 4]),
+    (10.0, [20.0, 18.5, 5.0], [20.0, 5.0], [6, 2]),
+    # Small swings and a rise do not repeat a step.
+    (10.0, [20.0, 18.0, 18.4, 17.9, 19.0, 16.0, 9.0], [20.0, 18.0, 16.0, 9.0], [6, 6, 6, 4]),
+    (None, [20.0, 12.5, 12.3, 11.9, 9.9], [20.0, 12.5, 11.9, 9.9], [None, None, None, None]),
+))
+def test_series_captures_each_temperature_step_once(capture, target, readings, captured, planned):
+    remaining = iter(readings)
+    sets = []
+
+    def read():
+        value = next(remaining, None)
+        if value is None:
+            raise KeyboardInterrupt
+        capture.sensors_temp_av[darks_module.constants.SENSOR_TEMP_CCD_TEMP] = value
+        return value
+
+    capture._initialize = capture._pre_run_tasks = lambda: None
+    capture._sleep_interruptibly = lambda seconds: None
+    capture._read_temperature_series_value = read
+    capture.temp_delta = 2.0
+    capture.temperature_target = target
+    capture._run = lambda stacking_class: sets.append((
+        capture.sensors_temp_av[darks_module.constants.SENSOR_TEMP_CCD_TEMP],
+        capture._progress_planned_temperature_sets,
+    ))
+    try:
+        capture._run_temperature_series(IndiAllSkyDarksAverage)
+    except KeyboardInterrupt:
+        assert target is None
+    assert [temperature for temperature, _ in sets] == pytest.approx(captured)
+    assert [count for _, count in sets] == planned
+
+
 @pytest.mark.parametrize('completed,outcome', (
     ([], 'no dark frames were taken'),
     ([{'gain': 1}], 'completed master sets remain active'),

@@ -1203,11 +1203,6 @@ class IndiAllSkyDarks(object):
         while True:
             self._check_shutdown()
             self._progress_temperature_set = temperature_set
-            if (
-                    self._progress_planned_temperature_sets is not None
-                    and temperature_set > self._progress_planned_temperature_sets
-            ):
-                self._progress_planned_temperature_sets = temperature_set
             self._progress_temperature_set_started_utc = datetime.now().astimezone().isoformat()
             self._progress_next_temperature = next_temp_thold
             if self.automation_manifest.get('temperature_series'):
@@ -1272,20 +1267,19 @@ class IndiAllSkyDarks(object):
                 next_temp_thold,
                 self.temp_delta,
             )
+            # The next set covers every step that a quick drop has already passed.
+            temperature_set += 1
             if target_temperature is None:
                 next_temp_thold -= self.temp_delta
-            elif current_temperature <= target_temperature + 0.000001:
-                pending_thresholds = []
-                next_temp_thold = target_temperature
+                while self.temp_delta > 0 and current_temperature <= next_temp_thold:
+                    next_temp_thold -= self.temp_delta
             else:
-                if pending_thresholds:
-                    pending_thresholds.pop(0)
-                next_temp_thold = (
-                    pending_thresholds[0]
-                    if pending_thresholds
-                    else target_temperature
-                )
-            temperature_set += 1
+                pending_thresholds = [
+                    threshold for threshold in pending_thresholds
+                    if threshold < current_temperature - 0.000001
+                ]
+                next_temp_thold = pending_thresholds[0] if pending_thresholds else target_temperature
+                self._progress_planned_temperature_sets = temperature_set + len(pending_thresholds)
 
 
     def _read_temperature_series_value(self):
