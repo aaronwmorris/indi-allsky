@@ -108,7 +108,11 @@ def get_cloudiness_ground_sensor_offsets(classname):
 
 
 def get_fresh_sensor_value(values, read_times, index, now=None, max_age=60.0):
-    """Return a fresh reading for a non-negative, in-range sensor index."""
+    """Return a finite reading only when its recorded update is recent enough.
+
+    Missing timestamps, invalid values and readings older than max_age are treated as
+    unavailable; zero remains a valid sensor value when it has a fresh timestamp.
+    """
     if read_times is None:
         return None
 
@@ -150,7 +154,13 @@ def _normalize_cloudiness_calibration(
     clear_ground_temp, cloudy_ground_temp,
     temp_unit='c', coefficient=1.0,
 ):
-    """Return (clear reference delta, clear-to-cloudy delta span) in Celsius, or None."""
+    """Return clear-reference delta and clear-to-cloudy span in Celsius, or None.
+
+    Normalizing the four reference temperatures before comparing them allows the
+    configured display unit to vary without changing the calibration's meaning.
+    The coefficient applies to sky readings only, matching the sensor calibration
+    model; a span of 2 C or less is too small for a useful separation.
+    """
     try:
         coefficient = float(coefficient)
         references = tuple(_display_temperature_to_celsius(float(value), temp_unit)
@@ -179,7 +189,11 @@ def validate_cloudiness_calibration(
     clear_ground_temp, cloudy_ground_temp,
     temp_unit='c', coefficient=1.0,
 ):
-    """Require a finite calibration separation greater than 2 C in any reference unit."""
+    """Check that the supplied references form a usable, finite calibration.
+
+    This lightweight validator shares the normalization rules used by the runtime
+    calculation, so form validation cannot accept a calibration the worker rejects.
+    """
     return _normalize_cloudiness_calibration(
         clear_sky_temp, cloudy_sky_temp, clear_ground_temp, cloudy_ground_temp,
         temp_unit=temp_unit, coefficient=coefficient) is not None
