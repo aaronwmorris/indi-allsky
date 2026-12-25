@@ -55,6 +55,9 @@ jobs:
           python -m venv .venv --system-site-packages
           .venv/bin/python -m pip install --upgrade pip
           .venv/bin/python -m pip install -r requirements/requirements_testing.txt
+          # The system INDI development packages do not install Python bindings.
+          # Install the same PyIndi client used by the supported setup script.
+          .venv/bin/python -m pip install 'pyindi-client >= 2.3.0'
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
 
       # Build the frontend assets to catch build-time errors. The generated
