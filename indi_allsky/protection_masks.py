@@ -99,11 +99,36 @@ def _apply_star_dilation(mask: np.ndarray, expand_radius: int | None) -> np.ndar
     return mask
 
 
+def _extract_centroids(tbl):
+    """Extract x and y centroid columns from an Astropy Table, dict, or mapping.
+
+    Prefers modern photutils column names ('x_centroid', 'y_centroid') and falls
+    back to legacy column names ('xcentroid', 'ycentroid') without triggering
+    deprecated column access warnings or Table row membership comparison errors.
+    """
+    colnames = getattr(tbl, 'colnames', None)
+    if colnames is not None:
+        if 'x_centroid' in colnames:
+            return tbl['x_centroid'], tbl['y_centroid']
+        if 'xcentroid' in colnames:
+            return tbl['xcentroid'], tbl['ycentroid']
+    if isinstance(tbl, dict):
+        if 'x_centroid' in tbl:
+            return tbl['x_centroid'], tbl['y_centroid']
+        if 'xcentroid' in tbl:
+            return tbl['xcentroid'], tbl['ycentroid']
+        return tbl.get('x_centroid', []), tbl.get('y_centroid', [])
+    try:
+        return tbl['x_centroid'], tbl['y_centroid']
+    except (KeyError, IndexError, TypeError):
+        return tbl['xcentroid'], tbl['ycentroid']
+
+
 def _paint_stars_from_table(tbl, shape: tuple, fwhm: float) -> np.ndarray:
     """Paint detected stars as convolved impulses.
 
     Args:
-        tbl: Astropy table with x_centroid, y_centroid columns
+        tbl: Astropy table with xcentroid / x_centroid, ycentroid / y_centroid columns
         shape: (height, width) of output mask
         fwhm: full-width half-max of stars for stamp generation
 
@@ -114,8 +139,9 @@ def _paint_stars_from_table(tbl, shape: tuple, fwhm: float) -> np.ndarray:
     if tbl is None or len(tbl) == 0:
         return impulses
 
-    xs = np.rint(tbl['x_centroid']).astype(int)
-    ys = np.rint(tbl['y_centroid']).astype(int)
+    x_col, y_col = _extract_centroids(tbl)
+    xs = np.rint(x_col).astype(int)
+    ys = np.rint(y_col).astype(int)
     xs = np.clip(xs, 0, shape[1] - 1)
     ys = np.clip(ys, 0, shape[0] - 1)
     impulses[ys, xs] = 1.0
@@ -183,31 +209,41 @@ logger = logging.getLogger('indi_allsky')
 
 
 def get_last_star_profile() -> dict:
-    """Return profiling info from the last `_generate_star_mask` invocation.
+    """Return profiling data from the most recent star-mask generation.
 
-    Keys: `sigma_time`, `dao_time`, `stamp_time`, `total_time`, `n_stars`.
+    Keys: sigma_time, dao_time, stamp_time, total_time (seconds), n_stars and
+    expand_radius (pixels). Empty until a mask has been generated.
     """
     return dict(_last_profile)
 
 
-# Async helper to compute star mask without blocking caller; returns a Future. FWHM and other parameters can be passed via kwargs. See `star_mask` for details.
 def async_star_mask(img: np.ndarray, percentile: float = DEFAULT_PERCENTILE, threshold_sigma: float = DEFAULT_THRESHOLD_SIGMA, fwhm: float = DEFAULT_FWHM, expand_radius: int = 0):
-    """Return a future computing ``star_mask(img,...)``."""
+    """Submit star_mask to the shared executor and return its future.
+
+    Unlike star_mask, expand_radius defaults to 0 (no expansion), not
+    DEFAULT_EXPAND_RADIUS.
+    """
     return _executor.submit(star_mask, img, percentile=percentile,
                             threshold_sigma=threshold_sigma, fwhm=fwhm, expand_radius=expand_radius)
 
 
 def star_mask(img: np.ndarray, percentile: float = DEFAULT_PERCENTILE, expand_radius: int | None = None, **pu_kwargs) -> np.ndarray:
-    """Return a mask marking bright stars in ``img``.
+    """Return a float32 protection mask for stars detected in a grayscale image.
 
-    Parameters
-    ----------
-    img : ndarray
-        Grayscale image (float or uint) normalized to whatever range it uses.
-    percentile : float
-        Pixels whose Laplacian value is above this percentile are marked as
-        containing stars. The default of 95%% is a reasonable starting point
-        but can be adjusted based on image characteristics.
+    The detection threshold is the greater of a background-noise threshold
+    and the selected image-intensity percentile minus the background median.
+    The resulting mask uses 1.0 for unprotected sky and 0.0 for protected
+    star regions.
+
+    Args:
+        img: Grayscale image, in its existing numeric intensity range.
+        percentile: Image-intensity percentile used to help set the detection
+            threshold.
+        expand_radius: Number of pixels by which to expand protected star
+            regions. Defaults to DEFAULT_EXPAND_RADIUS.
+        **pu_kwargs: Optional detection settings. Supported keys are
+            threshold_sigma (background-noise multiplier) and fwhm (assumed
+            star width in pixels).
     """
 
     # if caller didn't provide a radius, use module default
@@ -309,10 +345,11 @@ def fast_star_mask(img: np.ndarray, downsample: int = 4, patch_size: int = 32,
             tbl = daofind(patch)
         except Exception:
             tbl = None
-        if tbl is None:
+        if tbl is None or len(tbl) == 0:
             continue
+        x_col, y_col = _extract_centroids(tbl)
         # stamp each detection, translating coords to image space
-        for xcent, ycent in zip(tbl['x_centroid'], tbl['y_centroid']):
+        for xcent, ycent in zip(x_col, y_col):
             gx = int(round(x0 + xcent))
             gy = int(round(y0 + ycent))
             y0s = max(gy - hh, 0)

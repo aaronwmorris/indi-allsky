@@ -178,7 +178,7 @@ class IndiAllSky(object):
         ### temperature values in this array should always be in Celsius
         # 0 ccd temp
         # 1-9 reserved for future use
-        # 10-89 system temperatures
+        # 10-59 system temperatures
         self.sensors_temp_av = Array('f', [0.0 for x in range(60)])
 
         # sensors (temp, humidity, wind, sqm, etc)
@@ -957,6 +957,7 @@ class IndiAllSky(object):
                 'type'        : constants.CAMERA,
                 'name'        : camera_name.rstrip(),
                 'driver'      : 'import',
+                'serialNumber': None,
                 'latitude'    : 0.0,
                 'longitude'   : 0.0,
                 'elevation'   : 0,
@@ -1395,6 +1396,11 @@ class IndiAllSky(object):
 
 
     def _getFolderFilesByExt(self, folder, file_list, extension_list=None):
+        """Recursively append matching files under folder to file_list.
+
+        Matches extension_list, or the configured image type if it is empty or
+        omitted.
+        """
         if not extension_list:
             extension_list = [self.config['IMAGE_FILE_TYPE']]
 
@@ -1533,11 +1539,11 @@ class IndiAllSky(object):
 
                 else:
                     logger.error('Unknown action: %s', action)
-                    task.setFailed()
+                    task.setFailed('Unknown action: {0:s}'.format(action))
 
             else:
                 logger.error('Unmanaged queue %s', task.queue.name)
-                task.setFailed()
+                task.setFailed('Unmanaged queue {0:s}'.format(task.queue.name))
 
 
     def _periodic_tasks(self):
