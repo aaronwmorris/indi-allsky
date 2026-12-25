@@ -3438,6 +3438,12 @@ def SENSOR_SLOT_validator(form, field):
         raise ValidationError('Invalid selection')
 
 
+def CUSTOM_CHART_MIN_validator(form, field):
+    """Retain validation compatibility for legacy custom-chart minima."""
+    if not isinstance(field.data, (int, float)):
+        raise ValidationError('Please enter a valid number')
+
+
 def SENSOR_USER_VAR_SLOT_validator(form, field):
     if field.data not in list(zip(*form.SENSOR_USER_VAR_SLOT_choices))[0]:
         raise ValidationError('Invalid selection')
