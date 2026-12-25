@@ -67,16 +67,20 @@ def library(app, tmp_path):
     db.session.commit()
 
 
-def _calibrate(library, shape=SHAPE, gain=100.0, exposure=10.0, bpm=False):
-    """Return the level that was subtracted from an image of 1000 ADU."""
+def _calibrated_image(library, shape=SHAPE, gain=100.0, exposure=10.0, bpm=False):
     processor = ImageProcessor.__new__(ImageProcessor)
     processor.config = {'IMAGE_CALIBRATE_BPM': bpm}
     processor.sensors_temp_av = {constants.SENSOR_TEMP_CCD_TEMP: 10.0}
     data = numpy.full(shape, 1000, dtype=numpy.uint16)
-    calibrated = processor._apply_calibration(SimpleNamespace(
+    return processor._apply_calibration(SimpleNamespace(
         hdulist=[SimpleNamespace(data=data)], camera_id=library.camera.id, image_bitpix=16,
         binning=1, gain=gain, exposure=exposure,
     ))
+
+
+def _calibrate(library, **image):
+    """Return the level that was subtracted from an image of 1000 ADU."""
+    calibrated = _calibrated_image(library, **image)
     assert calibrated.min() == calibrated.max()
     return 1000 - int(calibrated.min())
 
@@ -90,6 +94,9 @@ UNUSABLE = {
     'other size in the file only': {'shape': (3, 4)},
     'other size without recorded dimensions': {'shape': (3, 4), 'size': None},
     'other sensor position': {'origin': (0, 0)},
+    'slightly larger without a known position': {'shape': (8, 16), 'size': (8, 16)},
+    'slightly larger at another position': {'shape': (8, 16), 'size': (8, 16), 'origin': (0, 0)},
+    'much larger': {'shape': (6, 40), 'size': (6, 40), 'origin': (100, 50)},
 }
 
 
@@ -121,6 +128,19 @@ def test_matching_and_unknown_sensor_positions_are_used(library):
     assert _calibrate(library) == 40
     library.dark(50, origin=(100, 50))
     assert _calibrate(library) == 50
+
+
+@pytest.mark.parametrize('size', (True, False), ids=('recorded size', 'unknown size'))
+def test_masters_cover_a_frame_that_the_driver_has_cut_since(library, size):
+    # ZWO and PlayerOne drivers can leave a slightly smaller frame at Bin 1
+    # after an image with another binning.
+    larger = (SHAPE[0] + 2, SHAPE[1] + 8)
+    pattern = numpy.arange(larger[0] * larger[1], dtype=numpy.uint16).reshape(larger)
+    library.dark(pattern, shape=larger, size=larger if size else None, origin=(100, 50))
+    library.bpm(pattern * 2, shape=larger, size=larger if size else None, origin=(100, 50))
+
+    calibrated = _calibrated_image(library, bpm=True)
+    numpy.testing.assert_array_equal(1000 - calibrated, pattern[:SHAPE[0], :SHAPE[1]] * 2)
 
 
 def test_color_images_use_color_masters(library):

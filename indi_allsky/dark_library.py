@@ -36,6 +36,9 @@ COVERAGE_STATUSES = (
 DEFAULT_TEMPERATURE_RANGE = 5.0
 # Capture shares gains as whole thousandths and rounds them down.
 GAIN_TOLERANCE = 0.0011
+# Drivers cut a binned frame to a multiple of 8 pixels at most. Some keep this
+# frame at Bin 1, which is less than 32 pixels smaller after Bin 4.
+MAX_FRAME_CUT = 32
 MIN_TEMPERATURE_RANGE = 0.1
 MAX_TEMPERATURE_RANGE = 50.0
 DARK_LIBRARY_CAMERA_DATA_KEY = 'dark_library'
@@ -75,6 +78,21 @@ def capability_origin(capabilities):
 
 def origins_compatible(first, second):
     return first is None or second is None or tuple(first) == tuple(second)
+
+
+def frame_size_fits(size, origin, master_size, master_origin):
+    """Accept masters of the same frame, also if the driver has cut it slightly since."""
+    if not origins_compatible(origin, master_origin):
+        return False
+    cuts = [
+        master - current
+        for current, master in zip(size, master_size)
+        if current is not None and master is not None
+    ]
+    if not any(cuts):
+        return True
+    # The frame is cut at the right and bottom, so both must start at the same pixel.
+    return None not in (origin, master_origin) and all(0 <= cut < MAX_FRAME_CUT for cut in cuts)
 
 
 def _db_to_gain(exposure_mode, gain_db):
@@ -434,13 +452,7 @@ def frame_matches_plan_profile(plan, frame):
             continue
         if frame.binning != target.binning:
             continue
-        if target.width is not None and frame.width is not None:
-            if frame.width != target.width:
-                continue
-        if target.height is not None and frame.height is not None:
-            if frame.height != target.height:
-                continue
-        if not origins_compatible(target.origin, frame.origin):
+        if not _frame_size_compatible(target, frame):
             continue
         return True
     return False
@@ -915,13 +927,13 @@ def _base_compatible(target, frame):
         return False
     if frame.binning != target.binning:
         return False
-    if target.width is not None and frame.width is not None and frame.width != target.width:
-        return False
-    if target.height is not None and frame.height is not None and frame.height != target.height:
-        return False
-    if not origins_compatible(target.origin, frame.origin):
-        return False
-    return True
+    return _frame_size_compatible(target, frame)
+
+
+def _frame_size_compatible(target, frame):
+    return frame_size_fits(
+        (target.width, target.height), target.origin, (frame.width, frame.height), frame.origin,
+    )
 
 
 def _directionally_compatible(target, frame):

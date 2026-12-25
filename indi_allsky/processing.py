@@ -42,8 +42,10 @@ from .overlay.lightgraphOverlay import IndiAllSkyLightgraphOverlay
 from .overlay.imageOverlay import IndiAllSkyImageOverlay
 
 from .capture_state import CameraCapabilities
+from .dark_library import MAX_FRAME_CUT
 from .dark_library import capability_origin
 from .dark_library import frame_origin
+from .dark_library import frame_size_fits
 from .dark_library import origins_compatible
 
 from .flask import db
@@ -81,8 +83,8 @@ def _usable_calibration_frame(query, model, shape, origin):
 
     height, width = shape[-2:]  # color images store their planes first
     query = query\
-        .filter(or_(model.width == width, model.width.is_(None), model.width == 0))\
-        .filter(or_(model.height == height, model.height.is_(None), model.height == 0))
+        .filter(or_(model.width.between(width, width + MAX_FRAME_CUT), model.width.is_(None), model.width == 0))\
+        .filter(or_(model.height.between(height, height + MAX_FRAME_CUT), model.height.is_(None), model.height == 0))
 
     skipped = []
     result = None, None
@@ -99,11 +101,15 @@ def _usable_calibration_frame(query, model, shape, origin):
             skipped.append('{0:s} ({1:s})'.format(str(path), str(e)))
             continue
 
-        if data is None or data.shape != shape:
+        if (
+                data is None
+                or data.shape[:-2] != shape[:-2]
+                or not frame_size_fits(shape[-2:], origin, data.shape[-2:], frame_origin(entry))
+        ):
             skipped.append('{0:s} (other image size)'.format(str(path)))
             continue
 
-        result = path, data
+        result = path, data[..., :height, :width]
         break
 
     if skipped:

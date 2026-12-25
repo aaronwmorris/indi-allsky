@@ -3430,6 +3430,25 @@ def test_masters_of_another_sensor_position_do_not_count():
     assert action((0, 0)) == 'rebuild'
 
 
+@pytest.mark.parametrize('cut,origin,action', (
+    ((8, 0), (0, 0), 'none'),
+    ((12, 4), (0, 0), 'none'),
+    ((8, 0), None, 'rebuild'),
+    ((8, 0), (8, 0), 'rebuild'),
+    ((32, 0), (0, 0), 'rebuild'),
+    ((-8, 0), (0, 0), 'rebuild'),
+))
+def test_masters_count_after_the_driver_has_cut_the_frame(cut, origin, action):
+    full = replace(_capabilities(), frame_x=0, frame_y=0, frame_width=3096, frame_height=2080)
+    config = _config(exposure_max=1)
+    config['CCD_CONFIG']['MOONMODE']['BINNING'] = 1
+    _, plan = _plan(config, full)
+    inventory = [replace(frame, origin=origin) for target in plan.targets for frame in _inventory_pair(target)]
+    _, plan = _plan(config, replace(full, frame_width=3096 - cut[0], frame_height=2080 - cut[1]))
+    assert analyze_dark_plan(plan, inventory, temperature=20).suggested_action == action
+    assert all(frame_matches_plan_profile(plan, frame) for frame in inventory) is (action == 'none')
+
+
 def test_new_masters_do_not_retire_those_of_another_sensor_position():
     def master(origin):
         return SimpleNamespace(
