@@ -331,6 +331,70 @@ def test_update_purges_legacy_groups(mock_get, flask_app, db):
     assert all_entries[0].group == constants.SATELLITE_VISUAL
 
 
+def test_allsky_sat_task_scheduling_fresh(flask_app, tmp_path):
+    """IndiAllSky startup schedules sat task 3 days out when TLE data is fresh"""
+    from indi_allsky.allsky import IndiAllSky
+    from indi_allsky.flask.miscDb import miscDb
+
+    mock_config = {
+        'LOCATION_LATITUDE': -34.9285,
+        'LOCATION_LONGITUDE': 138.6007,
+        'LOCATION_ELEVATION': 50,
+        'IMAGE_FOLDER': str(tmp_path),
+        'VARLIB_FOLDER': str(tmp_path),
+        'UPLOAD_WORKERS': 1,
+    }
+
+    misc_db = miscDb(mock_config)
+    now = int(time.time())
+    misc_db.setState('SATELLITE_TLE_TS', now - 3600)  # 1 hour ago
+    misc_db.setState('SATELLITE_TLE_NEXT_ATTEMPT_TS', 0)
+
+    with patch('indi_allsky.allsky.IndiAllSkyConfig') as mock_cfg_cls:
+        mock_cfg_inst = MagicMock()
+        mock_cfg_inst.config = mock_config
+        mock_cfg_inst.config_id = 1
+        mock_cfg_inst.config_level = 1
+        mock_cfg_cls.return_value = mock_cfg_inst
+
+        with patch('indi_allsky.allsky.__config_level__', 1):
+            allsky = IndiAllSky()
+            # Must be scheduled for last_ts + 259200
+            expected = (now - 3600) + allsky.sat_data_tasks_offset
+            assert abs(allsky.sat_data_tasks_time - expected) < 5
+
+
+def test_allsky_sat_task_scheduling_cooldown(flask_app, tmp_path):
+    """IndiAllSky startup schedules sat task at cooldown timestamp if active"""
+    from indi_allsky.allsky import IndiAllSky
+    from indi_allsky.flask.miscDb import miscDb
+
+    mock_config = {
+        'LOCATION_LATITUDE': -34.9285,
+        'LOCATION_LONGITUDE': 138.6007,
+        'LOCATION_ELEVATION': 50,
+        'IMAGE_FOLDER': str(tmp_path),
+        'VARLIB_FOLDER': str(tmp_path),
+        'UPLOAD_WORKERS': 1,
+    }
+
+    misc_db = miscDb(mock_config)
+    now = int(time.time())
+    cooldown_target = now + 7200
+    misc_db.setState('SATELLITE_TLE_NEXT_ATTEMPT_TS', cooldown_target)
+
+    with patch('indi_allsky.allsky.IndiAllSkyConfig') as mock_cfg_cls:
+        mock_cfg_inst = MagicMock()
+        mock_cfg_inst.config = mock_config
+        mock_cfg_inst.config_id = 1
+        mock_cfg_inst.config_level = 1
+        mock_cfg_cls.return_value = mock_cfg_inst
+
+        with patch('indi_allsky.allsky.__config_level__', 1):
+            allsky = IndiAllSky()
+            assert allsky.sat_data_tasks_time == cooldown_target
+
+
 def test_satellite_download_exceptions(flask_app):
     import requests
     import urllib3

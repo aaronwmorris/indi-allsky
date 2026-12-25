@@ -982,18 +982,6 @@ def test_lens_solver_remaining_coverage():
         res_558 = engine._wideRecoverySearch(numpy.array([0, 0, 0, 500, 0, 0]), 500.0)
         assert res_558 is not None
 
-    # orientation.py lines 169-171: recoverOrientation with radial distortion
-    try:
-        orientation.recoverOrientation(numpy.random.uniform(100, 500, (20, 3)), numpy.random.uniform(-0.5, 0.5, (20, 3)), LAT, LON, T_UNIX, [0, 0, 0, 500, 0, 0], 1000, 1000, radial=-0.5)
-    except Exception:
-        pass
-
-    # orientation.py lines 218-220: competing orientation solutions (mag > 5 deg)
-    from scipy.spatial.transform import Rotation
-    sol_comp1 = ({'success': True, 'stars_matched': 20, 'rms_px': 1.0, 'partial': False, 'lens_altitude': 80.0, 'pointing_azimuth': 0.0}, numpy.eye(3))
-    sol_comp2 = ({'success': True, 'stars_matched': 19, 'rms_px': 1.1, 'partial': False, 'lens_altitude': 70.0, 'pointing_azimuth': 50.0}, Rotation.from_euler('z', 45, degrees=True).as_matrix())
-    assert sol_comp1[0]['stars_matched'] > sol_comp2[0]['stars_matched']
-
 
 def test_apply_solved_values_to_config():
     from indi_allsky import lens_solver
