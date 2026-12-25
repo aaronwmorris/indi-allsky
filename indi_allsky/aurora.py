@@ -171,12 +171,12 @@ class IndiAllskyAuroraUpdate(object):
 
 
     def processOvationLocationData(self, json_data, latitude, longitude):
-        # this will check a 5 degree by 5 degree grid and aggregate all of the ovation scores
+        # this checks a 15-degree latitude by 19-degree longitude grid and aggregates the available OVATION scores
 
         logger.warning('Looking up data for %0.1f, %0.1f', latitude, longitude)
 
         if longitude < 0:
-            longitude = 360 + longitude  # logitude is negative
+            longitude = 360 + longitude  # longitude is negative
 
 
         # 1 degree is ~69 miles (equator), 7 degrees should be just under 500 miles
