@@ -361,7 +361,7 @@ class IndiAllskyAuroraUpdate(object):
         readings are restricted to the last 20 minutes. Non-null timestamps
         and field values are converted directly, so malformed values can raise
         conversion errors. If no valid readings remain in the time window,
-        calculating the mean raises ValueError.
+        calculating the mean raises StatisticsError.
 
         Averaging this window smooths individual measurements while keeping
         the result responsive to current solar-wind conditions. The returned
