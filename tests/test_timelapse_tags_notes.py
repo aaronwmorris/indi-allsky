@@ -38,8 +38,7 @@ class TestNormalizeVideoTags:
 
 
 class TestVideoMetadataAndTagFilter:
-    def test_save_metadata_and_filter_videos(self):
-        flask_app = create_app()
+    def test_save_metadata_and_filter_videos(self, flask_app):
         flask_app.config['LOGIN_DISABLED'] = True
         flask_app.config['WTF_CSRF_ENABLED'] = False
 
