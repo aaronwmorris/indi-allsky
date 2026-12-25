@@ -168,7 +168,10 @@ def format_named_sensors(sensor_temp: List[float], sensor_user: List[float], con
     for idx, val in enumerate(sensor_user):
         if idx in slot_map:
             meta = slot_map[idx]
-            if val != 0.0 or idx in (0, 1, 4):
+            # Configured user sensor slots (>= 10) are only added to slot_map when
+            # explicitly configured, so always expose them even when their value is 0.0
+            # (e.g. idle AS3935 lightning counts, 0 wind/rain/lux, or 0.0 C readings).
+            if val != 0.0 or idx in (0, 1, 4) or idx >= 10:
                 named_sensors[meta["key"]] = {
                     "name": meta["name"],
                     "value": round(val, 2) if isinstance(val, float) else val,
