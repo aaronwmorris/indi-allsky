@@ -1,6 +1,7 @@
 """Dark planning and captures resolve gains without optional image features."""
 import ast
 import logging
+import math
 from multiprocessing import Array
 from pathlib import Path
 from types import SimpleNamespace
@@ -106,3 +107,17 @@ def test_dark_camera_command_and_startup_current_pending_use_planned_gain(info, 
                      gain_normalizer=CameraCapabilities.from_ccd_info(worker.ccd_info).snap_gain)
     exec(compile(ast.Module(body=assignments, type_ignores=[]), 'capture-startup', 'exec'), namespace)
     assert worker._expUtils.GAIN_CURRENT == worker._expUtils.GAIN_NEXT == expected
+
+
+@pytest.mark.parametrize('gain,expected', [(16.1, 16.1), (4.03, 4.03), (64.9, 64.9), (2.0004, 2.001), (0, 0)])
+def test_day_images_use_the_planned_day_gain(gain, expected):
+    source = (ROOT / 'capture.py').read_text(encoding='utf-8')
+    assignment = next(n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Assign)
+                      and ast.unparse(n.targets[0]) == 'config_day_gain')
+    config = _config()
+    config['CCD_CONFIG']['DAY']['GAIN'] = gain
+    namespace = {'self': SimpleNamespace(config=config), 'math': math}
+    exec(compile(ast.Module(body=[assignment], type_ignores=[]), 'capture-day-gain', 'exec'), namespace)
+    state = build_effective_capture_state(config, capabilities(0))
+    planned = next(profile.gain_min for profile in state.profiles if profile.name == 'day')
+    assert namespace['config_day_gain'] == planned == expected

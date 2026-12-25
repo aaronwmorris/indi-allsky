@@ -1358,7 +1358,8 @@ class CaptureWorker(Process):
 
         config_night_gain = math.floor(float(self.config['CCD_CONFIG']['NIGHT']['GAIN']) * 1000) / 1000
         config_moonmode_gain = math.floor(float(self.config['CCD_CONFIG']['MOONMODE']['GAIN']) * 1000) / 1000
-        config_day_gain = math.ceil(float(self.config['CCD_CONFIG']['DAY']['GAIN']) * 1000) / 1000
+        # 16.1 * 1000 is 16100.000000000002, which must not become 16.101
+        config_day_gain = math.ceil(round(float(self.config['CCD_CONFIG']['DAY']['GAIN']) * 1000, 6)) / 1000
         config_sqm_gain = math.floor(float(self.config.get('CAMERA_SQM', {}).get('GAIN', 10.0)) * 1000) / 1000
 
 
