@@ -1666,7 +1666,7 @@ class IndiAllSkyDarks(object):
 
 
         # turn off dew heater
-        # an inverted dew heater will be ACTIVE by default, initilize dew heater and then turn it off
+        # an inverted dew heater will be ACTIVE by default, initialize dew heater and then turn it off
         if self.config['DEW_HEATER']['CLASSNAME']:
             logger.warning('Disabling DEW HEATER')
 
