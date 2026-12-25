@@ -295,12 +295,15 @@ def test_changed_plan_says_whether_masters_were_kept(capture, completed, outcome
 
 # Unusable images and masters
 
-def _start_exposures(capture, images, stacking_class=IndiAllSkyDarksAverage, count=3, shoot=lambda *args, **kwargs: None):
+def _start_exposures(
+        capture, images, stacking_class=IndiAllSkyDarksAverage, count=3,
+        shoot=lambda *args, **kwargs: None, temperatures=lambda: 10.0,
+):
     capture.count = count
     capture._pre_shoot_reconfigure = lambda: None
     capture._resolve_automation_geometry = lambda *args: None
     capture.shoot = shoot
-    capture.getCcdTemperature = lambda: 10.0
+    capture.getCcdTemperature = temperatures
     capture._wait_for_image = images
     return capture._take_exposures(1.0, 1.0, 1, 'dark_{2:d}.fit', 'bpm_{2:d}.fit', stacking_class)
 
@@ -315,6 +318,37 @@ def test_camera_that_only_returns_bad_images_stops_the_run(capture):
     with pytest.raises(RuntimeError, match='no usable image 5 times in a row: Invalid frame'):
         _start_exposures(capture, bad_image)
     assert len(attempts) == 5
+
+
+@pytest.mark.parametrize('readings,stored', (
+    ([15.1, 15.0, 17.9, 21.8], 17.45),  # a sensor that warms up during the set
+    ([-9.9, -10.1, -10.0, -10.0], -10.0),
+    ([15.0, -300.0, 17.0, -273.15], 16.0),  # a reading can fail
+    ([-273.15] * 4, -273.15),  # camera without a sensor
+))
+def test_dark_is_stored_with_the_average_temperature_of_its_images(capture, readings, stored):
+    remaining = iter(readings)
+    capture.camera_id = 1
+    masters = []
+
+    class Finished(Exception):
+        pass
+
+    class Stacker:
+        def __init__(self, *args):
+            pass
+
+        def stack(self, *args, master_temperature=None):
+            masters.append(master_temperature)
+            raise Finished
+
+    with pytest.raises(Finished):
+        _start_exposures(
+            capture,
+            lambda exposure: fits.HDUList([fits.PrimaryHDU(numpy.ones((4, 4), dtype=numpy.uint16))]),
+            stacking_class=Stacker, count=4, temperatures=lambda: next(remaining),
+        )
+    assert masters == pytest.approx([stored])
 
 
 @pytest.mark.parametrize('position', ({}, {'current': 0}))

@@ -12,6 +12,7 @@ import numpy
 import pytest
 
 from indi_allsky.temperature import master_capture_temperature
+from indi_allsky.temperature import usable_temperature
 from indi_allsky import dark_automation
 
 
@@ -100,6 +101,7 @@ def acquisition(tmp_path, monkeypatch):
             rollback=lambda: events.append(('rollback', clock.now)),
         )),
         'master_capture_temperature': master_capture_temperature,
+        'usable_temperature': usable_temperature,
         'logger': logging.getLogger(__name__),
         'time': SimpleNamespace(monotonic=lambda: clock.now, time=lambda: clock.now, sleep=sleep),
         'tempfile': SimpleNamespace(

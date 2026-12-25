@@ -2086,6 +2086,7 @@ class IndiAllSkyDarks(object):
         image_bitpix = None
         capture_dimensions = None
         master_temperature = None
+        source_temperatures = []
 
         i = 1
         rejected_images = 0
@@ -2194,15 +2195,22 @@ class IndiAllSkyDarks(object):
             logger.info('Image average adu: %0.2f', m_avg)
 
             measured_temperature = self.getCcdTemperature()
-            # The final source image temperature becomes the single value used
-            # by the filename, database rows, manifests, and both FITS headers.
-            master_temperature = master_capture_temperature(
+            source_temperature = master_capture_temperature(
                 measured_temperature,
                 # Sensorless cameras use the same -273.15°C marker as the
                 # legacy CLI and normal image processing.
                 preserve_legacy_value=True,
             )
-            self._progress_current_temperature = master_temperature
+            if usable_temperature(source_temperature) is not None:
+                source_temperatures.append(source_temperature)
+            # The sensor can warm up or cool down during the set. The average
+            # becomes the single value used by the filename, database rows,
+            # manifests, and both FITS headers.
+            master_temperature = (
+                round(sum(source_temperatures) / len(source_temperatures), 2)
+                if source_temperatures else source_temperature
+            )
+            self._progress_current_temperature = source_temperature
             logger.info('Camera temperature: %0.1f', measured_temperature)
             self._publish_progress(
                 'capturing',
