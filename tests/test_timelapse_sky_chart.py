@@ -56,9 +56,7 @@ class TestBuildVideoChartSummary:
 
 
 class TestVideoViewerChartSummary:
-    def test_get_videos_exposes_chart_summary(self):
-        flask_app = create_app()
-        flask_app.config['WTF_CSRF_ENABLED'] = False
+    def test_get_videos_exposes_chart_summary(self, flask_app):
         with flask_app.app_context(), flask_app.test_request_context():
             db.create_all()
             cam = IndiAllSkyDbCameraTable(
@@ -91,9 +89,7 @@ class TestVideoViewerChartSummary:
             assert len(videos) == 1
             assert videos[0]['chart_summary'] == chart_summary
 
-    def test_get_videos_hides_chart_summary_for_day(self):
-        flask_app = create_app()
-        flask_app.config['WTF_CSRF_ENABLED'] = False
+    def test_get_videos_hides_chart_summary_for_day(self, flask_app):
         with flask_app.app_context(), flask_app.test_request_context():
             db.create_all()
             cam = IndiAllSkyDbCameraTable(
