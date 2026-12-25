@@ -184,6 +184,57 @@ def test_second_camera_of_the_same_model_is_refused(capture, connected, allowed)
     assert not capture._miscDb.addCamera.called
 
 
+class _CuttingDriver:
+    """Cuts the frame for a binned image to whole steps and keeps it cut."""
+
+    def __init__(self, width, height, binning, refuses=False):
+        self.frame = [0, 0, width, height]
+        self.binning = binning
+        self.refuses = refuses
+        self.commands = 0
+
+    def setCcdBinning(self, binning):
+        self.commands += 1
+        self.binning = binning
+        self.frame[2] = self.frame[2] // (binning * 4) * binning * 4
+        self.frame[3] = self.frame[3] // (binning * 2) * binning * 2
+
+    def setCcdFrame(self, *frame):
+        self.commands += 1
+        if not self.refuses:
+            self.frame = list(frame)
+
+    def getCcdFrame(self):
+        return {name: {'current': value} for name, value in zip(('X', 'Y', 'WIDTH', 'HEIGHT'), self.frame)}
+
+    def getCcdBinning(self):
+        return {'current': self.binning}
+
+    def getCcdInfo(self):
+        return {'CCD_FRAME': self.getCcdFrame(), 'BINNING_INFO': self.getCcdBinning()}
+
+
+@pytest.mark.parametrize('live,planned,refuses,expected', (
+    ((9568, 6384, 4), (0, 0, 9576, 6388), False, ([0, 0, 9576, 6388], 1)),
+    # Another frame, an unchanged one and a camera without a planned frame are left alone.
+    ((4800, 3200, 1), (0, 0, 9576, 6388), False, None),
+    ((9576, 6388, 1), (0, 0, 9576, 6388), False, None),
+    ((9568, 6384, 4), None, False, None),
+    ((9568, 6384, 4), (0, 0, None, None), False, None),
+    ((9568, 6384, 4), (0, 0, 9576, 6388), True, ([0, 0, 9568, 6384], 1)),
+))
+def test_frame_cut_by_a_binned_normal_image_is_undone(capture, live, planned, refuses, expected):
+    driver = capture.indiclient = _CuttingDriver(*live, refuses=refuses)
+    capture.automation_manifest['source_frame'] = planned
+    info = capture._undo_frame_cut(driver.getCcdInfo())
+    assert info == driver.getCcdInfo()
+    if expected is None:
+        assert not driver.commands
+        assert (*driver.frame[2:], driver.binning) == live
+    else:
+        assert (driver.frame, driver.binning) == expected
+
+
 def test_series_restores_the_frame_before_the_plan_is_checked_again(capture, monkeypatch):
     steps = []
     capture._restore_camera_geometry = lambda: steps.append('restore')

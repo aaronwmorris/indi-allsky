@@ -1950,6 +1950,7 @@ def run_task(app, task_id, repository_root, stop_requested=None):
                 'config_signature': str(task_data['config_signature']),
                 'plan_signature': str(task_data['plan_signature']),
                 'capability_signature': capabilities.signature,
+                'source_frame': capabilities.source_frame,
                 'expected_camera_uuid': expected_camera_uuid,
                 'expected_camera_name': str(camera.name or ''),
                 'expected_camera_driver': str(camera.driver or ''),

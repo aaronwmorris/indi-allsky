@@ -51,6 +51,7 @@ from .temperature import usable_temperature
 from .temperature import wait_for_cooling
 from .dark_library import DEFAULT_TEMPERATURE_RANGE
 from .dark_library import capability_origin
+from .dark_library import frame_size_fits
 
 from .flask import create_app
 from .flask import db
@@ -594,7 +595,7 @@ class IndiAllSkyDarks(object):
 
 
         # get CCD information
-        ccd_info = self.indiclient.getCcdInfo()
+        ccd_info = self._undo_frame_cut(self.indiclient.getCcdInfo())
         self.ccd_info = ccd_info
         self._camera_geometry = camera_geometry_from_ccd_info(ccd_info)
         live_capabilities = CameraCapabilities.from_ccd_info(ccd_info)
@@ -1573,6 +1574,26 @@ class IndiAllSkyDarks(object):
     def report_failure(self, error):
         """Give the controller the cause instead of the last line of the log."""
         self._publish_progress('failed', str(error) or type(error).__name__)
+
+
+    def _undo_frame_cut(self, ccd_info):
+        """Some drivers cut the frame for a binned image and keep it that way afterwards."""
+        planned = tuple(self.automation_manifest.get('source_frame') or ())
+        geometry = camera_geometry_from_ccd_info(ccd_info)
+        if geometry is None or not planned or None in planned:
+            return ccd_info
+        live = (geometry['x'], geometry['y'], geometry['width'], geometry['height'])
+        if live == planned or not frame_size_fits(live[2:], live[:2], planned[2:], planned[:2]):
+            return ccd_info
+
+        logger.warning('Restoring the frame %s that the driver has cut to %s', planned, live)
+        geometry = dict(zip(('x', 'y', 'width', 'height'), planned), binning=(1, 1))
+        try:
+            restore_camera_geometry(self.indiclient, geometry)
+        except Exception as e:
+            # The changed frame is reported when the plan is checked.
+            logger.error('Unable to restore the frame: %s', str(e))
+        return self.indiclient.getCcdInfo()
 
 
     def _restore_camera_geometry(self):
