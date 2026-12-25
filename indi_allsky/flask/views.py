@@ -1980,7 +1980,6 @@ class AjaxDarkAutomationStartView(BaseView):
             }), 409
 
         response = _dark_task_status(task)
-        response['service_start_warning'] = service_start_warning
         return jsonify(response)
 
 
@@ -2209,7 +2208,6 @@ class AjaxDarkLibraryFlushView(BaseView):
             }), 409
 
         response = _dark_task_status(task)
-        response['service_start_warning'] = service_start_warning
         return jsonify(response)
 
 

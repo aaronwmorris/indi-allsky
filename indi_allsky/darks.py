@@ -1546,7 +1546,6 @@ class IndiAllSkyDarks(object):
             'capture_profile': self.capture_profile,
             'current_frame': current_frame,
             'current_frame_count': self.count,
-            'updated_utc': datetime.now().astimezone().isoformat(),
         }
         self.progress_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         temporary_name = None
