@@ -1325,6 +1325,13 @@ class ImageWorker(Process):
 
 
     def getSqmData(self, camera_id):
+        """Return maximum, minimum and average SQM for a camera's recent images.
+
+        The history window is deliberately limited to sqm_history_minutes so
+        the displayed values describe recent sky conditions rather than the
+        camera's entire archive. Aggregating in the database avoids loading
+        every matching image record into the capture process.
+        """
         now_minus_minutes = datetime.now() - timedelta(minutes=self.sqm_history_minutes)
 
         sqm_images = IndiAllSkyDbImageTable.query\
