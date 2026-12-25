@@ -1,6 +1,15 @@
+import math
 from types import SimpleNamespace
 
+import pytest
+
 from indi_allsky import constants
+from indi_allsky.exposure.autogain_exposurepriority_dB import (
+    IndiAllSky_Exposure_AutoGain_ExposurePriority_dB,
+    IndiAllSky_Exposure_AutoGain_ExposurePriority_dB_1_10,
+    IndiAllSky_Exposure_AutoGain_ExposurePriority_ISO,
+    IndiAllSky_Exposure_AutoGain_ExposurePriority_ISO_1_100,
+)
 from indi_allsky.exposure.basic import IndiAllSky_Exposure_Basic
 
 
@@ -58,3 +67,32 @@ def test_recalculate_exposure_accepts_target_when_in_bounds():
     exp = _make_basic_exposure(night=True, min_night=2.0, max_exp=15.0)
     exp.recalculate_exposure(3.5, 180.0, 65.0, 65.0, 55.0, 75.0, 1.0)
     assert exp.target_adu_found is True
+
+
+@pytest.mark.parametrize('exposure_class, gain_min, current_gain', [
+    (IndiAllSky_Exposure_AutoGain_ExposurePriority_dB_1_10, 100.0, 120.0),
+    (IndiAllSky_Exposure_AutoGain_ExposurePriority_dB, 10.0, 12.0),
+    (IndiAllSky_Exposure_AutoGain_ExposurePriority_ISO, 200.0, 250.0),
+    (IndiAllSky_Exposure_AutoGain_ExposurePriority_ISO, 50.0, 60.0),
+    (IndiAllSky_Exposure_AutoGain_ExposurePriority_ISO_1_100, 2.0, 2.5),
+])
+def test_autogain_exposure_priority_reduces_exposure_below_minimum_gain(exposure_class, gain_min, current_gain):
+    exp = exposure_class.__new__(exposure_class)
+    exp.night_av = [False] * (max(constants.NIGHT_NIGHT, constants.NIGHT_MOONMODE) + 1)
+    exp.night_av[constants.NIGHT_NIGHT] = True
+    exp._expUtils = SimpleNamespace(
+        EXPOSURE_MIN_NIGHT=0.001,
+        EXPOSURE_MAX=15.0,
+        GAIN_MIN_NIGHT=gain_min,
+        GAIN_MAX_NIGHT=current_gain * 2,
+    )
+
+    # the brightness has to be halved, which is more than the gain alone can provide
+    next_exposure, next_gain, _, _ = exp.adjust_exposure_gain(15.0, current_gain, 7.5)
+
+    assert next_gain == pytest.approx(gain_min)
+    assert 7.5 < next_exposure < 15.0
+
+    # the gain and exposure reductions together match the requested reduction
+    total_dB = 20 * math.log10(next_exposure / 15.0) + exp.gain2dB(next_gain) - exp.gain2dB(current_gain)
+    assert total_dB == pytest.approx(20 * math.log10(0.5))
