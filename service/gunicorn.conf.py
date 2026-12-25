@@ -11,3 +11,17 @@ umask                   = 0o0022
 
 # Restrict forwarded headers to local reverse proxy
 forwarded_allow_ips     = '127.0.0.1'
+
+
+def post_fork(server, worker):
+    import logging
+    from indi_allsky.otel import init_otel
+
+    init_otel(
+        service_name='indi-allsky-web',
+        component='gunicorn-worker',
+        loggers=[
+            logging.getLogger('indi_allsky'),
+            logging.getLogger('gunicorn.error'),
+        ],
+    )
