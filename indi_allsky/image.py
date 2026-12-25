@@ -2,6 +2,7 @@ import os
 import io
 import json
 import re
+import math
 from pathlib import Path
 from datetime import datetime
 from datetime import timedelta
@@ -32,13 +33,7 @@ from fractions import Fraction
 from . import constants
 from . import asi676mc
 
-from .processing import ImageProcessor
-from .panorama import panoramaSourceCircleClipped
-from .miscUpload import miscUpload
-from .adsb import AdsbAircraftHttpWorker
-
-from . import exposure as exposure_module
-
+from .worker_init import configure_worker_logging
 from .flask import create_app
 from .flask import db
 from .flask.miscDb import miscDb
@@ -49,6 +44,13 @@ from .flask.models import IndiAllSkyDbCameraTable
 from .flask.models import IndiAllSkyDbFitsImageTable
 from .flask.models import IndiAllSkyDbImageTable
 from .flask.models import IndiAllSkyDbTaskQueueTable
+
+from .processing import ImageProcessor
+from .panorama import panoramaSourceCircleClipped
+from .miscUpload import miscUpload
+from .adsb import AdsbAircraftHttpWorker
+
+from . import exposure as exposure_module
 
 from sqlalchemy import func
 #from sqlalchemy.orm.exc import NoResultFound
@@ -125,44 +127,10 @@ class ImageWorker(Process):
         # frame is classified; the default bad/following path uses no cache.
         self.asi676mc_diagnostic_previous = {}
 
-        self.image_processor = ImageProcessor(
-            self.config,
-            self.position_av,
-            self.exposure_av,
-            self.gain_av,
-            self.binning_av,
-            self.sensors_temp_av,
-            self.sensors_user_av,
-            self.night_av,
-            self.astro_av,
-        )
-
-
-        exposure_class_str = self.config.get('CCD_CONFIG', {}).get('EXPOSURE_CLASSNAME', 'exposure_basic')
-        logger.warning('Exposure Class: %s', exposure_class_str)
-
-        try:
-            exposure_class = getattr(exposure_module, exposure_class_str)
-        except AttributeError:
-            logger.error('Unknown exposure class: %s', exposure_class_str)
-            exposure_class = getattr(exposure_module, 'exposure_basic')
-
-
-        self.exposure_o = exposure_class(
-            self.config,
-            self.exposure_av,
-            self.gain_av,
-            self.binning_av,
-            self.night_av,
-        )
-
-
-        self._miscDb = miscDb(self.config)
-        self._miscUpload = miscUpload(
-            self.config,
-            self.upload_q,
-            self.night_av,
-        )
+        self.image_processor = None
+        self.exposure_o = None
+        self._miscDb = None
+        self._miscUpload = None
 
 
         self.image_save_hook_process = None  # used for both pre- and post-hooks
@@ -224,11 +192,49 @@ class ImageWorker(Process):
 
 
     def run(self):
+        configure_worker_logging()
+
         # setup signal handling after detaching from the main process
         signal.signal(signal.SIGHUP, self.sighup_handler_worker)
         signal.signal(signal.SIGTERM, self.sigterm_handler_worker)
         signal.signal(signal.SIGINT, self.sigint_handler_worker)
         signal.signal(signal.SIGALRM, self.sigalarm_handler_worker)
+
+        self.image_processor = ImageProcessor(
+            self.config,
+            self.position_av,
+            self.exposure_av,
+            self.gain_av,
+            self.binning_av,
+            self.sensors_temp_av,
+            self.sensors_user_av,
+            self.night_av,
+            self.astro_av,
+        )
+
+        exposure_class_str = self.config.get('CCD_CONFIG', {}).get('EXPOSURE_CLASSNAME', 'exposure_basic')
+        logger.warning('Exposure Class: %s', exposure_class_str)
+
+        try:
+            exposure_class = getattr(exposure_module, exposure_class_str)
+        except AttributeError:
+            logger.error('Unknown exposure class: %s', exposure_class_str)
+            exposure_class = getattr(exposure_module, 'exposure_basic')
+
+        self.exposure_o = exposure_class(
+            self.config,
+            self.exposure_av,
+            self.gain_av,
+            self.binning_av,
+            self.night_av,
+        )
+
+        self._miscDb = miscDb(self.config)
+        self._miscUpload = miscUpload(
+            self.config,
+            self.upload_q,
+            self.night_av,
+        )
 
 
         ### use this as a method to log uncaught exceptions
@@ -492,7 +498,7 @@ class ImageWorker(Process):
         }
         exif_ifd = {
             piexif.ExifIFD.DateTimeOriginal  : exp_date_utc.strftime('%Y:%m:%d %H:%M:%S'),
-            piexif.ExifIFD.LensModel         : camera.lensName,
+            piexif.ExifIFD.LensModel         : camera.lensName or '',
             piexif.ExifIFD.LensSpecification : (focal_length, focal_length, f_number, f_number),
             piexif.ExifIFD.FocalLength       : focal_length,
             piexif.ExifIFD.FNumber           : f_number,
@@ -1114,17 +1120,28 @@ class ImageWorker(Process):
 
 
                 sensor_topic = 'sensor_temp_{0:d}'.format(i)
-                mqtt_data[sensor_topic] = round(v_temp, 1)
+                if math.isnan(v):
+                    mqtt_data[sensor_topic] = None
+                else:
+                    mqtt_data[sensor_topic] = round(v_temp, 1)
 
 
             # user sensors
             for i in range(60):
                 sensor_topic = 'sensor_user_{0:d}'.format(i)
-                mqtt_data[sensor_topic] = round(self.sensors_user_av[i], 3)
+                val = self.sensors_user_av[i]
+                if math.isnan(val):
+                    mqtt_data[sensor_topic] = None
+                else:
+                    mqtt_data[sensor_topic] = round(val, 3)
 
             for i in range(100, 110):
                 sensor_topic = 'sensor_user_{0:d}'.format(i)
-                mqtt_data[sensor_topic] = round(self.sensors_user_av[i], 3)
+                val = self.sensors_user_av[i]
+                if math.isnan(val):
+                    mqtt_data[sensor_topic] = None
+                else:
+                    mqtt_data[sensor_topic] = round(val, 3)
 
 
             if new_filename:
@@ -1227,17 +1244,19 @@ class ImageWorker(Process):
 
 
             sensor_topic = 'sensor_temp_{0:d}'.format(i)
-            metadata[sensor_topic] = v_temp
+            metadata[sensor_topic] = None if math.isnan(v_temp) else v_temp
 
 
         # user sensors
         for i in range(60):
             sensor_topic = 'sensor_user_{0:d}'.format(i)
-            metadata[sensor_topic] = self.sensors_user_av[i]
+            val = self.sensors_user_av[i]
+            metadata[sensor_topic] = None if math.isnan(val) else val
 
         for i in range(100, 110):
             sensor_topic = 'sensor_user_{0:d}'.format(i)
-            metadata[sensor_topic] = self.sensors_user_av[i]
+            val = self.sensors_user_av[i]
+            metadata[sensor_topic] = None if math.isnan(val) else val
 
 
         with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.json', encoding='utf-8') as f_tmp_metadata:
@@ -1996,7 +2015,7 @@ class ImageWorker(Process):
             else:
                 img = Image.fromarray(cv2.cvtColor(scaled_data_8, cv2.COLOR_BGR2RGB))
 
-            img.save(str(tmpfile_name), quality=self.config['IMAGE_FILE_COMPRESSION']['jpg'], exif=jpeg_exif)
+            img.save(str(tmpfile_name), quality=self.config['IMAGE_FILE_COMPRESSION']['jpg'], exif=jpeg_exif or b"")
         elif self.config['IMAGE_EXPORT_RAW'] in ('png',):
             # Pillow does not support 16-bit RGB data
             # opencv is faster than Pillow with PNG
@@ -2227,7 +2246,7 @@ class ImageWorker(Process):
         if self.config['IMAGE_FILE_TYPE'] in ('jpg', 'jpeg'):
             # opencv is faster but we have exif data
             img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
-            img_rgb.save(str(tmpfile_name), quality=self.config['IMAGE_FILE_COMPRESSION']['jpg'], exif=jpeg_exif)
+            img_rgb.save(str(tmpfile_name), quality=self.config['IMAGE_FILE_COMPRESSION']['jpg'], exif=jpeg_exif or b"")
         elif self.config['IMAGE_FILE_TYPE'] in ('png',):
             # exif does not appear to work with png
             #img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
@@ -2237,7 +2256,7 @@ class ImageWorker(Process):
             cv2.imwrite(str(tmpfile_name), data, [cv2.IMWRITE_PNG_COMPRESSION, self.config['IMAGE_FILE_COMPRESSION']['png']])
         elif self.config['IMAGE_FILE_TYPE'] in ('webp',):
             img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
-            img_rgb.save(str(tmpfile_name), quality=90, lossless=False, exif=jpeg_exif)
+            img_rgb.save(str(tmpfile_name), quality=90, lossless=False, exif=jpeg_exif or b"")
         elif self.config['IMAGE_FILE_TYPE'] in ('tif', 'tiff'):
             # exif does not appear to work with tiff
             img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
@@ -2265,6 +2284,13 @@ class ImageWorker(Process):
         except FileNotFoundError:
             pass
 
+        # Remove stale latest files with other extensions
+        for old_ext in ('jpg', 'jpeg', 'png', 'webp', 'tif', 'tiff'):
+            if old_ext != self.config['IMAGE_FILE_TYPE']:
+                try:
+                    self.image_dir.joinpath(f'latest.{old_ext}').unlink()
+                except FileNotFoundError:
+                    pass
 
         shutil.copy2(str(tmpfile_name), str(latest_file))
         latest_file.chmod(0o644)
@@ -2364,17 +2390,19 @@ class ImageWorker(Process):
 
 
             sensor_topic = 'sensor_temp_{0:d}'.format(i)
-            status[sensor_topic] = v_temp
+            status[sensor_topic] = None if math.isnan(v_temp) else v_temp
 
 
         # user sensors
         for i in range(60):
             sensor_topic = 'sensor_user_{0:d}'.format(i)
-            status[sensor_topic] = self.sensors_user_av[i]
+            val = self.sensors_user_av[i]
+            status[sensor_topic] = None if math.isnan(val) else val
 
         for i in range(100, 110):
             sensor_topic = 'sensor_user_{0:d}'.format(i)
-            status[sensor_topic] = self.sensors_user_av[i]
+            val = self.sensors_user_av[i]
+            status[sensor_topic] = None if math.isnan(val) else val
 
 
         indi_allsky_status_p = self.varlib_folder_p.joinpath('indi_allsky_status.json')
@@ -2446,7 +2474,7 @@ class ImageWorker(Process):
         # write to temporary file
         if self.config['IMAGE_FILE_TYPE'] in ('jpg', 'jpeg'):
             img_rgb = Image.fromarray(cv2.cvtColor(pano_data, cv2.COLOR_BGR2RGB))
-            img_rgb.save(str(tmpfile_name), quality=self.config['IMAGE_FILE_COMPRESSION']['jpg'], exif=jpeg_exif)
+            img_rgb.save(str(tmpfile_name), quality=self.config['IMAGE_FILE_COMPRESSION']['jpg'], exif=jpeg_exif or b"")
         elif self.config['IMAGE_FILE_TYPE'] in ('png',):
             # exif does not appear to work with png
             #img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
@@ -2456,7 +2484,7 @@ class ImageWorker(Process):
             cv2.imwrite(str(tmpfile_name), pano_data, [cv2.IMWRITE_PNG_COMPRESSION, self.config['IMAGE_FILE_COMPRESSION']['png']])
         elif self.config['IMAGE_FILE_TYPE'] in ('webp',):
             img_rgb = Image.fromarray(cv2.cvtColor(pano_data, cv2.COLOR_BGR2RGB))
-            img_rgb.save(str(tmpfile_name), quality=90, lossless=False, exif=jpeg_exif)
+            img_rgb.save(str(tmpfile_name), quality=90, lossless=False, exif=jpeg_exif or b"")
         elif self.config['IMAGE_FILE_TYPE'] in ('tif', 'tiff'):
             # exif does not appear to work with tiff
             img_rgb = Image.fromarray(cv2.cvtColor(pano_data, cv2.COLOR_BGR2RGB))
@@ -2587,7 +2615,7 @@ class ImageWorker(Process):
         # write to temporary file
         if self.config['IMAGE_FILE_TYPE'] in ('jpg', 'jpeg'):
             img_rgb = Image.fromarray(cv2.cvtColor(circular_image_data, cv2.COLOR_BGR2RGB))
-            img_rgb.save(str(tmpfile_name), quality=self.config['IMAGE_FILE_COMPRESSION']['jpg'], exif=jpeg_exif)
+            img_rgb.save(str(tmpfile_name), quality=self.config['IMAGE_FILE_COMPRESSION']['jpg'], exif=jpeg_exif or b"")
         elif self.config['IMAGE_FILE_TYPE'] in ('png',):
             # exif does not appear to work with png
             #img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
@@ -2597,7 +2625,7 @@ class ImageWorker(Process):
             cv2.imwrite(str(tmpfile_name), circular_image_data, [cv2.IMWRITE_PNG_COMPRESSION, self.config['IMAGE_FILE_COMPRESSION']['png']])
         elif self.config['IMAGE_FILE_TYPE'] in ('webp',):
             img_rgb = Image.fromarray(cv2.cvtColor(circular_image_data, cv2.COLOR_BGR2RGB))
-            img_rgb.save(str(tmpfile_name), quality=90, lossless=False, exif=jpeg_exif)
+            img_rgb.save(str(tmpfile_name), quality=90, lossless=False, exif=jpeg_exif or b"")
         elif self.config['IMAGE_FILE_TYPE'] in ('tif', 'tiff'):
             # exif does not appear to work with tiff
             img_rgb = Image.fromarray(cv2.cvtColor(circular_image_data, cv2.COLOR_BGR2RGB))
@@ -2627,9 +2655,10 @@ class ImageWorker(Process):
 
 
     def write_realtime_keogram(self, data, camera):
-        if isinstance(data, type(None)):
+        if isinstance(data, type(None)) or getattr(data, 'size', 0) == 0:
             logger.warning('Realtime keogram data empty')
             return
+
 
 
         save_interval = self.config.get('REALTIME_KEOGRAM', {}).get('SAVE_INTERVAL', 25)

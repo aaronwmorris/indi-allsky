@@ -27,7 +27,6 @@ from ..version import __version__
 from .. import constants
 from .. import asi676mc
 from .. import asi676mc_calibration
-from ..processing import ImageProcessor
 from ..lens_solver import IndiAllSkyLensSolver
 from ..lens_solver import parseSolverRequestValues
 from ..lens_solver import applySolvedValuesToConfig
@@ -53,6 +52,7 @@ from flask_login import login_required
 from flask_login import current_user
 
 from .misc import login_optional_media
+from .misc import admin_required
 
 from . import db
 
@@ -662,7 +662,7 @@ class LatestRawImageRedirect(LatestImageRedirect):
 
 class LatestThumbnailRedirect(LatestImageRedirect):
 
-    def getLatestImage(self, camera_id):
+    def getLatestImage(self, camera_id, night=None):
         latest_image_thumbnail_entry = db.session.query(
             IndiAllSkyDbImageTable,
             IndiAllSkyDbThumbnailTable,
@@ -1311,16 +1311,17 @@ class JsonImageLoopView(JsonView):
     def getLoopImages(self, camera_id, loop_dt, history_seconds):
         ts_minus_seconds = loop_dt - timedelta(seconds=history_seconds)
 
+        query_filters = [
+            IndiAllSkyDbCameraTable.id == camera_id,
+            self.model.createDate > ts_minus_seconds,
+            self.model.createDate < loop_dt,
+        ]
+        if hasattr(self.model, 'exclude'):
+            query_filters.append(self.model.exclude == sa_false())
+
         latest_images_q = self.model.query\
             .join(self.model.camera)\
-            .filter(
-                and_(
-                    IndiAllSkyDbCameraTable.id == camera_id,
-                    self.model.exclude == sa_false(),
-                    self.model.createDate > ts_minus_seconds,
-                    self.model.createDate < loop_dt,
-                )
-            )
+            .filter(and_(*query_filters))
 
 
         local = True  # default to local assets
@@ -1701,8 +1702,8 @@ class JsonRawImageLoopView(JsonImageLoopView):
             'last' : 0,
         }
 
-        # jsqm, camera, device
-        return sqm_data, sqm_data, sqm_data
+        # jsqm, camera sqm mag, camera sqm adu, device sqm mag
+        return sqm_data, sqm_data, sqm_data, sqm_data
 
 
     def getStarsData(self, *args):
@@ -2134,6 +2135,14 @@ class JsonChartView(JsonView):
 
         _sqm_mask = self._load_detection_mask(latest_image.binmode)
 
+        if not isinstance(_sqm_mask, type(None)) and _sqm_mask.shape != image_data.shape[:2]:
+            app.logger.error(
+                'Detection mask shape %s does not match image shape %s, ignoring mask',
+                _sqm_mask.shape,
+                image_data.shape[:2],
+            )
+            _sqm_mask = None
+
 
         if isinstance(_sqm_mask, type(None)):
             sqm_roi = self.indi_allsky_config.get('SQM_ROI', [])
@@ -2328,7 +2337,7 @@ class SensorPanelView(TemplateView):
 
 class ConfigView(FormView):
     page_title = 'Config'
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
     def get_context(self):
         context = super(ConfigView, self).get_context()
@@ -2353,7 +2362,7 @@ class ConfigView(FormView):
         context['camera_maxBinning'] = self.camera.maxBinning
         context['camera_minExposure'] = self.camera.minExposure
 
-        if self.camera.maxExposure > 120:
+        if self.camera.maxExposure and self.camera.maxExposure > 120:
             context['camera_maxExposure'] = 120
         else:
             context['camera_maxExposure'] = self.camera.maxExposure
@@ -3011,6 +3020,7 @@ class ConfigView(FormView):
             'ALLSKYMAP__MAP_LATITUDE'        : self.indi_allsky_config.get('ALLSKYMAP', {}).get('MAP_LATITUDE', ''),
             'ALLSKYMAP__MAP_LONGITUDE'       : self.indi_allsky_config.get('ALLSKYMAP', {}).get('MAP_LONGITUDE', ''),
             'ALLSKYMAP__UPLOAD_IMAGE'        : self.indi_allsky_config.get('ALLSKYMAP', {}).get('UPLOAD_IMAGE', True),
+            'ALLSKYMAP__ALLOW_RESEARCH'      : self.indi_allsky_config.get('ALLSKYMAP', {}).get('ALLOW_RESEARCH', True),
             'ALLSKYMAP__INTERVAL'            : self.indi_allsky_config.get('ALLSKYMAP', {}).get('INTERVAL', 10),
             'YOUTUBE__ENABLE'                : self.indi_allsky_config.get('YOUTUBE', {}).get('ENABLE', False),
             'YOUTUBE__SECRETS_FILE'          : self.indi_allsky_config.get('YOUTUBE', {}).get('SECRETS_FILE', ''),
@@ -4102,6 +4112,7 @@ class AjaxConfigView(BaseView):
         self.indi_allsky_config['ALLSKYMAP']['MAP_LATITUDE']            = str(request.json['ALLSKYMAP__MAP_LATITUDE'])
         self.indi_allsky_config['ALLSKYMAP']['MAP_LONGITUDE']           = str(request.json['ALLSKYMAP__MAP_LONGITUDE'])
         self.indi_allsky_config['ALLSKYMAP']['UPLOAD_IMAGE']            = bool(request.json['ALLSKYMAP__UPLOAD_IMAGE'])
+        self.indi_allsky_config['ALLSKYMAP']['ALLOW_RESEARCH']          = bool(request.json['ALLSKYMAP__ALLOW_RESEARCH'])
         self.indi_allsky_config['ALLSKYMAP']['INTERVAL']                = int(request.json['ALLSKYMAP__INTERVAL'])
         self.indi_allsky_config['YOUTUBE']['ENABLE']                    = bool(request.json['YOUTUBE__ENABLE'])
         self.indi_allsky_config['YOUTUBE']['SECRETS_FILE']              = str(request.json['YOUTUBE__SECRETS_FILE'])
@@ -4562,6 +4573,19 @@ class AjaxAllskyMapRequestKeyView(BaseView):
         api_url = request.json.get('API_URL') if request.json else None
         if not api_url:
             api_url = self.indi_allsky_config.get('ALLSKYMAP', {}).get('API_URL', 'https://allsky-map.com')
+
+        import ipaddress
+        import socket
+        from urllib.parse import urlsplit
+        parsed_url = urlsplit(str(api_url))
+        if parsed_url.scheme != 'https' or not parsed_url.hostname:
+            return jsonify({'error': 'Invalid API_URL'}), 400
+        try:
+            for info in socket.getaddrinfo(parsed_url.hostname, None):
+                if not ipaddress.ip_address(info[4][0]).is_global:
+                    return jsonify({'error': 'Invalid API_URL target'}), 400
+        except (OSError, ValueError):
+            return jsonify({'error': 'Unable to resolve API_URL'}), 400
 
         from ..allsky_map import request_allsky_map_api_key
         success, res = request_allsky_map_api_key(api_url, app.logger)
@@ -5149,6 +5173,8 @@ class Fits2JpegView(BaseView):
         astro_av = Array('f', [0.0, 0.0, 0.0])
 
         hdulist.close()
+
+        from ..processing import ImageProcessor
 
         image_processor = ImageProcessor(
             p_config,
@@ -5813,14 +5839,19 @@ class SystemInfoView(TemplateView):
         else:
             context['cpu_bits'] = 32
 
-        context['gunicorn_version'] = importlib.metadata.version('gunicorn')
-        context['cryptography_version'] = importlib.metadata.version('cryptography')
-        context['ephem_version'] = importlib.metadata.version('ephem')
-        context['numpy_version'] = importlib.metadata.version('numpy')
-        context['astropy_version'] = importlib.metadata.version('astropy')
-        context['flask_version'] = importlib.metadata.version('flask')
-        context['dbus_python_version'] = importlib.metadata.version('dbus-python')
+        def _get_package_version(name, fallback="Not installed"):
+            try:
+                return importlib.metadata.version(name)
+            except (importlib.metadata.PackageNotFoundError, Exception):
+                return fallback
 
+        context['gunicorn_version'] = _get_package_version('gunicorn')
+        context['cryptography_version'] = _get_package_version('cryptography')
+        context['ephem_version'] = _get_package_version('ephem')
+        context['numpy_version'] = _get_package_version('numpy')
+        context['astropy_version'] = _get_package_version('astropy')
+        context['flask_version'] = _get_package_version('flask')
+        context['dbus_python_version'] = _get_package_version('dbus-python')
 
         try:
             import pkgconfig
@@ -5831,37 +5862,16 @@ class SystemInfoView(TemplateView):
         except pkgconfig.pkgconfig.PackageNotFoundError:
             context['libindi_version'] = 'Info not available'
 
+        context['pyindi_client_version'] = _get_package_version('pyindi-client')
 
-        try:
-            context['pyindi_client_version'] = importlib.metadata.version('pyindi-client')
-        except importlib.metadata.PackageNotFoundError:
-            context['pyindi_client_version'] = 'Not installed'
+        opencv_ver = _get_package_version('opencv-python-headless', None)
+        if not opencv_ver:
+            opencv_ver = _get_package_version('opencv-python', 'Not installed')
+        context['opencv_python_version'] = opencv_ver
 
-
-        try:
-            context['opencv_python_version'] = importlib.metadata.version('opencv-python-headless')
-        except importlib.metadata.PackageNotFoundError:
-            try:
-                context['opencv_python_version'] = importlib.metadata.version('opencv-python')
-            except importlib.metadata.PackageNotFoundError:
-                context['opencv_python'] = 'Not installed'
-
-
-        try:
-            context['pycurl_version'] = importlib.metadata.version('pycurl')
-        except importlib.metadata.PackageNotFoundError:
-            context['pycurl_version'] = 'Not installed'
-
-        try:
-            context['pahomqtt_version'] = importlib.metadata.version('paho_mqtt')
-        except importlib.metadata.PackageNotFoundError:
-            context['pahomqtt_version'] = 'Not installed'
-
-
-        try:
-            context['skyfield_version'] = importlib.metadata.version('skyfield')
-        except importlib.metadata.PackageNotFoundError:
-            context['skyfield_version'] = 'Not installed'
+        context['pycurl_version'] = _get_package_version('pycurl')
+        context['pahomqtt_version'] = _get_package_version('paho_mqtt')
+        context['skyfield_version'] = _get_package_version('skyfield')
 
 
         context['now'] = self.camera_now
@@ -6357,7 +6367,7 @@ class AjaxSystemInfoView(BaseView):
                         continue
 
 
-                    fs_free_mb = disk_usage.total / 1024.0 / 1024.0
+                    fs_free_mb = disk_usage.free / 1024.0 / 1024.0
                     if fs_free_mb < 1000:
                         errors_data = {
                             'COMMAND_HIDDEN' : ['Not enough available space on {0:s} filesystem'.format(fs.mountpoint)],
@@ -8062,7 +8072,7 @@ class AjaxFocusControllerView(BaseView):
         direction = str(request.json['DIRECTION'])
         degrees = int(request.json['STEP_DEGREES'])
 
-        app.logger.info('Focusing: {0:s}', direction)
+        app.logger.info('Focusing: %s', direction)
 
         try:
             focuser_interface = IndiAllSkyFocuserInterface(self.indi_allsky_config)
@@ -8129,6 +8139,10 @@ class AjaxLensSolverView(BaseView):
 
 
     def solve(self):
+        if not app.config['LOGIN_DISABLED']:
+            if not current_user.is_admin:
+                return jsonify({'success': False, 'message': 'You do not have permission to run the lens solver'}), 403
+
         values, error = parseSolverRequestValues(request.json)
         if error:
             return jsonify({'success': False, 'message': error}), 400
@@ -8198,7 +8212,7 @@ class AjaxLensSolverView(BaseView):
             result = solver.solve(
                 image_file, latitude, longitude, obstime_unix, values,
                 lens_altitude=values.get('LENS_ALTITUDE', self.camera.alt),
-                pointing_azimuth=values.get('POINTING_AZIMUTH', self.camera.data.get('vs_pointing_azimuth', 0.0)),
+                pointing_azimuth=values.get('POINTING_AZIMUTH', (self.camera.data or {}).get('vs_pointing_azimuth', 0.0)),
                 **hints)
             if result.get('calibration'):
                 result['calibration']['camera_uuid'] = self.camera.uuid
@@ -9506,6 +9520,7 @@ class JsonImageProcessingView(JsonView):
                 'processing_elapsed_s' : 0.0,
                 'message' : 'No FITS images found',
             }
+            return jsonify(json_data)
         try:
             filename_p = fits_entry.getLocalOrCachedPath(s3_prefix=self.s3_prefix)
         except Exception as e:
@@ -9736,6 +9751,8 @@ class JsonImageProcessingView(JsonView):
         astro_av = Array('f', [0.0, 0.0, 0.0])
 
         hdulist.close()
+
+        from ..processing import ImageProcessor
 
         image_processor = ImageProcessor(
             p_config,
@@ -10068,7 +10085,7 @@ class JsonImageProcessingView(JsonView):
 class LogView(TemplateView):
     page_title = 'Log Viewer'
     log_stream_view = 'indi_allsky.stream_log_view'
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
 
     def get_context(self):
@@ -10082,7 +10099,7 @@ class LogView(TemplateView):
 class LogIndiserverLogView(TemplateView):
     page_title = 'Indiserver Log Viewer'
     log_stream_view = 'indi_allsky.stream_indiserver_log_view'
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
 
     def get_context(self):
@@ -10094,7 +10111,7 @@ class LogIndiserverLogView(TemplateView):
 
 
 class StreamLogViewBase(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
     methods = ['GET']
 
     def __init__(self, **kwargs):
@@ -10173,7 +10190,7 @@ class StreamIndiserverLogView(StreamLogViewBase):
 
 
 class LogDownloadView(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
     methods = ['GET']
 
 
@@ -10228,7 +10245,7 @@ class LogDownloadView(BaseView):
 
 
 class LogWebappDownloadView(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
     methods = ['GET']
 
 
@@ -10283,7 +10300,7 @@ class LogWebappDownloadView(BaseView):
 
 
 class LogSyslogDownloadView(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
     methods = ['GET']
 
 
@@ -10338,7 +10355,7 @@ class LogSyslogDownloadView(BaseView):
 
 
 class LogKernDownloadView(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
     methods = ['GET']
 
 
@@ -10393,7 +10410,7 @@ class LogKernDownloadView(BaseView):
 
 
 class LogDownloadJournalViewBase(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
     methods = ['GET']
 
 
@@ -10457,7 +10474,7 @@ class LogUpgradeDownloadView(LogDownloadJournalViewBase):
 
 class SupportInfoView(TemplateView):
     page_title = 'Support Info'
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
     def get_context(self):
         context = super(SupportInfoView, self).get_context()
@@ -10465,7 +10482,7 @@ class SupportInfoView(TemplateView):
 
 
 class JsonSupportInfoView(JsonView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
     def __init__(self, **kwargs):
         super(JsonSupportInfoView, self).__init__(**kwargs)
@@ -10663,11 +10680,14 @@ class UserInfoView(TemplateView):
 
 class AjaxCustomCssView(BaseView):
     methods = ['POST']
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
     def dispatch_request(self):
+        import re
         data = request.get_json(force=True, silent=True) or {}
         custom_css_new = str(data.get('custom_css', ''))
+        if re.search(r'@(plugin|import|source|config)\b', custom_css_new, re.IGNORECASE):
+            return jsonify({'success': False, 'error': 'Disallowed CSS directive'}), 400
         custom_css_path = os.path.join(app.static_folder, 'css', 'custom.css')
 
         try:
@@ -10780,7 +10800,7 @@ class UsersView(TemplateView):
 
 class ConfigListView(TemplateView):
     page_title = 'Config History'
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
     def get_context(self):
         context = super(ConfigListView, self).get_context()
@@ -10804,12 +10824,13 @@ class ConfigListView(TemplateView):
 
 
 class ConfigDownloadView(BaseView):
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
     methods = ['GET']
 
 
     redact_dict = {
         'OWNER' : 'REDACTED',
+        'WEBSOCKET_API_KEY' : 'REDACTED',
         'FILETRANSFER' : {
             'PASSWORD' : 'REDACTED',
             'PASSWORD_E' : '',
@@ -11291,7 +11312,7 @@ class AjaxImageExcludeView(BaseView):
 
 class AjaxUploadYoutubeView(BaseView):
     methods = ['POST']
-    decorators = [login_required]
+    decorators = [login_required, admin_required]
 
 
     def __init__(self, **kwargs):
@@ -14246,6 +14267,10 @@ class WsShellView(BaseView):
         import threading
         import select
         import simple_websocket
+        from .misc import is_valid_ws_origin
+
+        if not is_valid_ws_origin(request):
+            return 'Forbidden', 403
 
         if not current_user.is_authenticated:
             return 'Unauthorized', 401
@@ -14356,6 +14381,10 @@ class WsEventsView(BaseView):
     def dispatch_request(self):
         import simple_websocket
         from ..events import event_manager
+        from .misc import is_valid_ws_origin
+
+        if not is_valid_ws_origin(request):
+            return 'Forbidden', 403
 
         api_key = request.args.get('api_key') or request.args.get('token') or request.headers.get('X-API-Key')
         if not api_key and request.headers.get('Authorization'):
@@ -14365,6 +14394,7 @@ class WsEventsView(BaseView):
 
         auth_required = app.config.get('INDI_ALLSKY_AUTH_ALL_VIEWS', False)
         if auth_required and not current_user.is_authenticated:
+            import hmac
             valid_keys = set()
             db_ws_key = str(getattr(self, 'indi_allsky_config', {}).get('WEBSOCKET_API_KEY', '')).strip()
             if db_ws_key:
@@ -14372,11 +14402,9 @@ class WsEventsView(BaseView):
             flask_ws_key = str(app.config.get('WEBSOCKET_API_KEY', '')).strip()
             if flask_ws_key:
                 valid_keys.add(flask_ws_key)
-            secret_key = str(app.config.get('SECRET_KEY', '')).strip()
-            if secret_key and secret_key != 'CHANGEME':
-                valid_keys.add(secret_key)
 
-            if not api_key or api_key.strip() not in valid_keys:
+            provided_key = api_key.strip() if api_key else ''
+            if not provided_key or not any(hmac.compare_digest(provided_key, k) for k in valid_keys):
                 return 'Unauthorized', 401
 
         ws = simple_websocket.Server.accept(request.environ)
@@ -14481,6 +14509,10 @@ class WsControlView(BaseView):
     def dispatch_request(self):
         import simple_websocket
         from ..events import event_manager
+        from .misc import is_valid_ws_origin
+
+        if not is_valid_ws_origin(request):
+            return 'Forbidden', 403
 
         api_key = request.args.get('api_key') or request.args.get('token') or request.headers.get('X-API-Key')
         if not api_key and request.headers.get('Authorization'):
@@ -14488,7 +14520,8 @@ class WsControlView(BaseView):
             if auth_h.startswith('Bearer '):
                 api_key = auth_h[7:].strip()
 
-        # Control endpoint ALWAYS requires authentication
+        # Control endpoint ALWAYS requires admin session (+ admin network) or dedicated API key
+        import hmac
         valid_keys = set()
         db_ws_key = str(getattr(self, 'indi_allsky_config', {}).get('WEBSOCKET_API_KEY', '')).strip()
         if db_ws_key:
@@ -14496,13 +14529,14 @@ class WsControlView(BaseView):
         flask_ws_key = str(app.config.get('WEBSOCKET_API_KEY', '')).strip()
         if flask_ws_key:
             valid_keys.add(flask_ws_key)
-        secret_key = str(app.config.get('SECRET_KEY', '')).strip()
-        if secret_key and secret_key != 'CHANGEME':
-            valid_keys.add(secret_key)
 
-        if not current_user.is_authenticated and (not api_key or api_key.strip() not in valid_keys):
-            app.logger.warning("WS control auth failed for client %s (provided: '%s', valid_keys count: %d)", request.remote_addr, api_key, len(valid_keys))
-            return 'Unauthorized - API key or admin session required for /ws/control', 401
+        provided_key = api_key.strip() if api_key else ''
+        key_valid = bool(provided_key and any(hmac.compare_digest(provided_key, k) for k in valid_keys))
+
+        if not key_valid:
+            if not current_user.is_authenticated or not current_user.is_admin or not self.verify_admin_network():
+                app.logger.warning("WS control auth failed for client %s (valid_keys count: %d)", request.remote_addr, len(valid_keys))
+                return 'Unauthorized - API key or admin session required for /ws/control', 401
 
         ws = simple_websocket.Server.accept(request.environ)
         event_manager.register(ws)
@@ -14619,7 +14653,14 @@ class WsControlView(BaseView):
                             'allsky': app.config.get('ALLSKY_SERVICE_NAME', 'indi-allsky.service'),
                             'gunicorn': app.config.get('GUNICORN_SERVICE_NAME', 'gunicorn-indi-allsky.service'),
                         }
-                        unit_name = unit_map.get(service_name, service_name)
+                        unit_name = unit_map.get(service_name)
+                        if not unit_name:
+                            ws.send(json.dumps({
+                                "event": "error",
+                                "timestamp": time.time(),
+                                "data": {"message": "Unknown service"}
+                            }, default=str))
+                            continue
                         try:
                             if msg_type == 'stop_service':
                                 self.stopSystemdUnit(unit_name)
@@ -14667,7 +14708,7 @@ class WsControlView(BaseView):
 
 
 class ESP32ImageView(BaseView):
-    decorators = []
+    decorators = [login_optional_media]
 
     VALID_SIZES = (240, 280, 320, 720, 800)
     DEFAULT_SIZE = 240
@@ -14779,11 +14820,14 @@ class ESP32ImageView(BaseView):
                 return None
 
 
-# images are normally served directly by the web server, this is a backup method
+# images are normally served through Flask media auth when enabled
 @bp_allsky.route('/images/<path:path>')  # noqa: E302
+@login_optional_media
 def images_folder(path):
     app.logger.warning('Serving image file: %s', path)
-    return send_from_directory(app.config['INDI_ALLSKY_IMAGE_FOLDER'], path)
+    response = send_from_directory(app.config['INDI_ALLSKY_IMAGE_FOLDER'], path)
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    return response
 
 
 bp_allsky.add_url_rule('/ajax/status_update', view_func=AjaxStatusUpdateView.as_view('ajax_status_update_view'))
