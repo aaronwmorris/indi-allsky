@@ -2149,7 +2149,7 @@ class ImageWorker(Process):
             return
 
 
-        shutil.copy2(str(latest_file), str(filename))
+        shutil.copy2(str(tmpfile_name), str(filename))
         filename.chmod(0o644)
 
         tmpfile_name.unlink()
