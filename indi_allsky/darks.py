@@ -37,6 +37,7 @@ from .capture_state import CameraCapabilities
 from .capture_state import build_effective_capture_state
 from .capture_state import camera_geometry_from_ccd_info
 from .capture_state import record_binning_dimensions
+from .capture_state import restore_camera_geometry
 from .capture_state import validate_captured_geometry
 from .dark_validation import dark_adu_maximum
 from .dark_validation import validate_dark_master_data
@@ -1532,42 +1533,7 @@ class IndiAllSkyDarks(object):
 
 
     def _restore_camera_geometry(self):
-        geometry = self._camera_geometry
-        if geometry is None:
-            return
-
-        set_frame = getattr(self.indiclient, 'setCcdFrame', None)
-        if not callable(set_frame):
-            return
-
-        # Restore the unbinned frame first. Some INDI drivers crop the active
-        # ROI while changing binning and keep that cropped ROI afterwards.
-        self.indiclient.setCcdBinning((1, 1))
-        set_frame(
-            geometry['x'],
-            geometry['y'],
-            geometry['width'],
-            geometry['height'],
-        )
-        self.indiclient.setCcdBinning(geometry['binning'])
-
-        get_frame = getattr(self.indiclient, 'getCcdFrame', None)
-        if not callable(get_frame):
-            return
-        frame_info = get_frame()
-        binning_info = self.indiclient.getCcdBinning()
-        restored_info = {
-            'CCD_FRAME': frame_info,
-            'BINNING_INFO': binning_info,
-        }
-        restored = camera_geometry_from_ccd_info(restored_info)
-        if restored != geometry:
-            raise RuntimeError(
-                'Camera geometry restoration failed: expected {0!r}, received {1!r}'.format(
-                    geometry,
-                    restored,
-                )
-            )
+        restore_camera_geometry(self.indiclient, self._camera_geometry)
 
 
     def _resolve_automation_geometry(self, image_width, image_height, requested_binning):

@@ -125,6 +125,10 @@ class IndiClientPassive(IndiClient):
             # Assume default
             return
 
+        if isinstance(bin_value, (list, tuple)):
+            # the shared value only tracks a single bin mode
+            bin_value = int(bin_value[0])
+
         # Update shared bin value
         self._expUtils.BINNING_CURRENT = bin_value
 

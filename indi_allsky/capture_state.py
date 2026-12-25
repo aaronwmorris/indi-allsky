@@ -552,6 +552,46 @@ def camera_geometry_from_ccd_info(ccd_info):
     return frame
 
 
+def restore_camera_geometry(client, geometry):
+    """Restore an unbinned ROI, then verify both the ROI and the binning."""
+    if geometry is None or not callable(getattr(client, 'setCcdFrame', None)):
+        return
+
+    geometry = {**geometry, 'binning': tuple(geometry['binning'])}
+
+    def live_geometry():
+        return camera_geometry_from_ccd_info({
+            'CCD_FRAME': client.getCcdFrame(),
+            'BINNING_INFO': client.getCcdBinning(),
+        })
+
+    readable = callable(getattr(client, 'getCcdFrame', None))
+    if readable and live_geometry() == geometry:
+        # Passive and read-only cameras must not receive commands for a state
+        # that has not changed.
+        return
+
+    # Restore the unbinned frame first. Some INDI drivers crop the active ROI
+    # while changing binning and keep that cropped ROI afterwards.
+    client.setCcdBinning(1)
+    client.setCcdFrame(geometry['x'], geometry['y'], geometry['width'], geometry['height'])
+
+    horizontal, vertical = geometry['binning']
+    client.setCcdBinning(horizontal if horizontal == vertical else (horizontal, vertical))
+
+    if not readable:
+        return
+
+    restored = live_geometry()
+    if restored != geometry:
+        raise RuntimeError(
+            'Camera geometry restoration failed: expected {0!r}, received {1!r}'.format(
+                geometry,
+                restored,
+            )
+        )
+
+
 def validate_captured_geometry(image_width, image_height, requested_binning, frame_info, binning_info):
     """Verify live INDI geometry while treating the received FITS shape as authoritative."""
     requested_binning = int(requested_binning)
