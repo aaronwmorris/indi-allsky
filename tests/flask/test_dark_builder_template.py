@@ -43,6 +43,9 @@ def _render_builder(
             'camera_count': 0,
             'entry_count': 0,
             'size': '0 B',
+            'active_selection_batches': [],
+            'inactive_selection_batches': [],
+            'activatable_selection_batches': [],
         }
     if darkframe_list is None:
         darkframe_list = []
@@ -112,7 +115,6 @@ def _render_builder(
         'temperature_ready_target_count': temperature_ready_count,
         'temperature_checked': True,
         'temperature': 20,
-        'temperature_status_label': 'Covered',
         'target_temperatures': [],
         'counts': {
             'exact': ready_count,
@@ -624,6 +626,9 @@ def test_library_removal_explains_temperature_groups_and_master_status():
         'camera_count': 1,
         'entry_count': 4,
         'size': '4.0 KiB',
+        'active_selection_batches': [{'camera_id': 1, 'selection': {'dark_ids': [1], 'bpm_ids': [11]}}],
+        'inactive_selection_batches': [{'camera_id': 1, 'selection': {'dark_ids': [2], 'bpm_ids': [12]}}],
+        'activatable_selection_batches': [{'camera_id': 1, 'selection': {'dark_ids': [2], 'bpm_ids': [12]}}],
         'cameras': [{
             'id': 1,
             'name': 'Test Camera',

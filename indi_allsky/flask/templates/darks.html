@@ -2496,16 +2496,16 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                 <div class="dark-library-action-buttons">
                     <button type="button" class="dark-eligibility-selection tw:btn tw:btn-sm tw:btn-success tw:btn-outline"
                         data-active="true" data-label="all inactive master sets"
-                        data-selections='{{ dark_library_catalog.activatable_selection_batches | default([]) | tojson | forceescape }}'
-                        {% if dark_library_task_active or not (dark_library_catalog.activatable_selection_batches | default([])) %}disabled{% endif %}>Activate all inactive</button>
+                        data-selections='{{ dark_library_catalog.activatable_selection_batches | tojson | forceescape }}'
+                        {% if dark_library_task_active or not dark_library_catalog.activatable_selection_batches %}disabled{% endif %}>Activate all inactive</button>
                     <button type="button" class="dark-eligibility-selection tw:btn tw:btn-sm tw:btn-warning tw:btn-outline"
                         data-active="false" data-label="all active master sets"
-                        data-selections='{{ dark_library_catalog.active_selection_batches | default([]) | tojson | forceescape }}'
-                        {% if dark_library_task_active or not (dark_library_catalog.active_selection_batches | default([])) %}disabled{% endif %}>Deactivate all active</button>
+                        data-selections='{{ dark_library_catalog.active_selection_batches | tojson | forceescape }}'
+                        {% if dark_library_task_active or not dark_library_catalog.active_selection_batches %}disabled{% endif %}>Deactivate all active</button>
                     <button type="button" class="dark-remove-selection tw:btn tw:btn-sm tw:btn-error tw:btn-outline"
                         data-label="all inactive or replaced library files"
-                        data-selections='{{ dark_library_catalog.inactive_selection_batches | default([]) | tojson | forceescape }}'
-                        {% if dark_library_task_active or not (dark_library_catalog.inactive_selection_batches | default([])) %}disabled{% endif %}>Delete all inactive</button>
+                        data-selections='{{ dark_library_catalog.inactive_selection_batches | tojson | forceescape }}'
+                        {% if dark_library_task_active or not dark_library_catalog.inactive_selection_batches %}disabled{% endif %}>Delete all inactive</button>
                 </div>
             </div>
 
@@ -2519,8 +2519,8 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                                 data-kind="camera library" data-camera-id="{{ library.id }}"
                                 data-label="camera library {{ library.friendly_name }}"
                                 data-selection='{{ library.selection | tojson | forceescape }}'
-                                data-activate-selection='{{ library.activatable_selection | default(library.inactive_selection) | tojson | forceescape }}'
-                                data-deactivate-selection='{{ library.active_selection | default(library.selection) | tojson | forceescape }}'
+                                data-activate-selection='{{ library.activatable_selection | tojson | forceescape }}'
+                                data-deactivate-selection='{{ library.active_selection | tojson | forceescape }}'
                                 aria-label="Add camera library {{ library.friendly_name }} to the selection"
                                 {% if dark_library_task_active %}disabled{% endif %}>
                             <button type="button" class="dark-library-scope-nav" data-scope-kind="Camera library"
@@ -2531,8 +2531,8 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                                 data-label="camera library {{ library.friendly_name }}"
                                 data-selection='{{ library.selection | tojson | forceescape }}'
                                 data-inactive-selection='{{ library.inactive_selection | tojson | forceescape }}'
-                                data-activate-selection='{{ library.activatable_selection | default(library.inactive_selection) | tojson | forceescape }}'
-                                data-deactivate-selection='{{ library.active_selection | default(library.selection) | tojson | forceescape }}'>
+                                data-activate-selection='{{ library.activatable_selection | tojson | forceescape }}'
+                                data-deactivate-selection='{{ library.active_selection | tojson | forceescape }}'>
                                 <span class="dark-library-scope-nav-main"><strong>{{ library.friendly_name }}</strong>{% if library.current %}<span class="tw:badge tw:badge-ghost tw:badge-sm">Current</span>{% endif %}<span class="dark-library-scope-role-badge dark-library-action-scope-badge tw:badge tw:badge-neutral">Actions</span></span>
                                 <span class="dark-library-scope-nav-meta"><span>{{ library.master_set_count }} sets · temperature groups ±{{ "%g"|format(library.temperature_range) }}°C</span><span>{{ library.size }}</span></span>
                             </button>
@@ -2552,8 +2552,8 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                                 data-kind="image profile" data-camera-id="{{ library.id }}"
                                 data-label="{{ profile.width if profile.width is not none else '?' }}×{{ profile.height if profile.height is not none else '?' }}, bin {{ profile.binning }}, {{ profile.bit_depth if profile.bit_depth is not none else 'unknown' }}-bit image profile"
                                 data-selection='{{ profile.selection | tojson | forceescape }}'
-                                data-activate-selection='{{ profile.activatable_selection | default(profile.selection) | tojson | forceescape }}'
-                                data-deactivate-selection='{{ profile.active_selection | default(profile.selection) | tojson | forceescape }}'
+                                data-activate-selection='{{ profile.activatable_selection | tojson | forceescape }}'
+                                data-deactivate-selection='{{ profile.active_selection | tojson | forceescape }}'
                                 aria-label="Add this image profile to the selection"
                                 {% if dark_library_task_active %}disabled{% endif %}>
                             <button type="button" class="dark-library-scope-nav" data-scope-kind="Image profile"
@@ -2563,9 +2563,9 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                                 data-profile-target="{{ profile_key }}"
                                 data-label="this image profile for {{ library.friendly_name }}"
                                 data-selection='{{ profile.selection | tojson | forceescape }}'
-                                data-inactive-selection='{{ profile.inactive_selection | default(profile.selection) | tojson | forceescape }}'
-                                data-activate-selection='{{ profile.activatable_selection | default(profile.selection) | tojson | forceescape }}'
-                                data-deactivate-selection='{{ profile.active_selection | default(profile.selection) | tojson | forceescape }}'>
+                                data-inactive-selection='{{ profile.inactive_selection | tojson | forceescape }}'
+                                data-activate-selection='{{ profile.activatable_selection | tojson | forceescape }}'
+                                data-deactivate-selection='{{ profile.active_selection | tojson | forceescape }}'>
                                 <span class="dark-library-scope-nav-main"><strong>{{ profile.width if profile.width is not none else '?' }}×{{ profile.height if profile.height is not none else '?' }}</strong><span class="dark-library-scope-role-badge dark-library-action-scope-badge tw:badge tw:badge-neutral">Actions</span></span>
                                 <span class="dark-library-scope-nav-meta"><span>bin {{ profile.binning }} · {{ profile.bit_depth if profile.bit_depth is not none else 'unknown' }} bit</span><span>{{ profile.master_set_count }} sets</span></span>
                             </button>
@@ -2589,8 +2589,8 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                                 data-kind="temperature group" data-camera-id="{{ library.id }}"
                                 data-label="{{ layer.temperature_label }} temperature group for {{ library.friendly_name }}"
                                 data-selection='{{ layer.selection | tojson | forceescape }}'
-                                data-activate-selection='{{ layer.activatable_selection | default(layer.selection) | tojson | forceescape }}'
-                                data-deactivate-selection='{{ layer.active_selection | default(layer.selection) | tojson | forceescape }}'
+                                data-activate-selection='{{ layer.activatable_selection | tojson | forceescape }}'
+                                data-deactivate-selection='{{ layer.active_selection | tojson | forceescape }}'
                                 aria-label="Add the {{ layer.temperature_label }} temperature group to the selection"
                                 {% if dark_library_task_active %}disabled{% endif %}>
                             <button type="button" class="dark-library-scope-nav" data-scope-kind="Temperature group"
@@ -2600,9 +2600,9 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                                 data-layer-target="{{ layer_key }}"
                                 data-label="the {{ layer.temperature_label }} temperature group for {{ library.friendly_name }}"
                                 data-selection='{{ layer.selection | tojson | forceescape }}'
-                                data-inactive-selection='{{ layer.inactive_selection | default(layer.selection) | tojson | forceescape }}'
-                                data-activate-selection='{{ layer.activatable_selection | default(layer.selection) | tojson | forceescape }}'
-                                data-deactivate-selection='{{ layer.active_selection | default(layer.selection) | tojson | forceescape }}'>
+                                data-inactive-selection='{{ layer.inactive_selection | tojson | forceescape }}'
+                                data-activate-selection='{{ layer.activatable_selection | tojson | forceescape }}'
+                                data-deactivate-selection='{{ layer.active_selection | tojson | forceescape }}'>
                                 <span class="dark-library-scope-nav-main"><strong>{{ layer.temperature_label }}</strong><span class="dark-library-scope-role-badge dark-library-action-scope-badge tw:badge tw:badge-neutral">Actions</span><span class="dark-library-scope-role-badge dark-library-table-scope-badge tw:badge tw:badge-outline">Listed below</span></span>
                                 <span class="dark-library-scope-nav-meta"><span>{{ layer.active_master_set_count }} active · {{ layer.inactive_master_set_count }} inactive</span><span>{{ layer.master_set_count }}</span></span>
                             </button>
@@ -2657,16 +2657,16 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                                         data-kind="master set" data-camera-id="{{ library.id }}"
                                         data-label="gain {{ '%g'|format(master.gain) }}, {{ '%g'|format(master.exposure) }}s master set for {{ library.friendly_name }}"
                                         data-selection='{{ master.selection | tojson | forceescape }}'
-                                        data-activate-selection='{{ master.activatable_selection | default(master.selection) | tojson | forceescape }}'
-                                        data-deactivate-selection='{{ master.active_selection | default(master.selection) | tojson | forceescape }}'
+                                        data-activate-selection='{{ master.activatable_selection | tojson | forceescape }}'
+                                        data-deactivate-selection='{{ master.active_selection | tojson | forceescape }}'
                                         aria-label="Add gain {{ '%g'|format(master.gain) }}, {{ '%g'|format(master.exposure) }} second master set to the selection"
                                         {% if dark_library_task_active %}disabled{% endif %}></td>
                                     <td><span class="dark-library-master-details"><span class="tw:font-mono tw:font-semibold">gain {{ "%g"|format(master.gain) }} · {{ "%g"|format(master.exposure) }}s · {% if master.temperature is not none and master.temperature < -100 %}no camera temperature{% elif master.temperature is not none %}{{ "%0.1f"|format(master.temperature) }}°C{% else %}no temperature{% endif %}</span><span class="tw:text-base-content/50">{% if master.paired %}dark + map{% else %}unpaired{% endif %}{% if master.eligibility_reason_label and not master.staged %} · {{ master.eligibility_reason_label }}{% endif %}</span></span></td>
                                     <td>{% if master.staged %}<span class="tw:badge tw:badge-info tw:badge-sm">Being captured</span>{% elif master.status == 'active' %}<span class="tw:badge tw:badge-success tw:badge-sm">Active</span>{% elif master.status == 'inactive' %}<span class="tw:badge tw:badge-warning tw:badge-sm">Inactive</span>{% else %}<span class="tw:badge tw:badge-warning tw:badge-outline tw:badge-sm">Mixed</span>{% endif %}</td>
                                     <td class="tw:whitespace-nowrap tw:text-base-content/60">{{ master.size }}</td>
                                     <td><span class="dark-library-master-buttons">
-                                        {% if master.status in ('active', 'mixed') and not master.staged %}<button type="button" class="dark-eligibility-selection tw:btn tw:btn-xs tw:btn-warning tw:btn-outline" data-camera-id="{{ library.id }}" data-active="false" data-label="gain {{ '%g'|format(master.gain) }}, {{ '%g'|format(master.exposure) }}s master set for {{ library.friendly_name }}" data-selection='{{ master.active_selection | default(master.selection) | tojson | forceescape }}' {% if dark_library_task_active %}disabled{% endif %}>Deactivate</button>{% endif %}
-                                        {% if master.status in ('inactive', 'mixed') and not master.staged %}<button type="button" class="dark-eligibility-selection tw:btn tw:btn-xs tw:btn-success tw:btn-outline" data-camera-id="{{ library.id }}" data-active="true" data-label="gain {{ '%g'|format(master.gain) }}, {{ '%g'|format(master.exposure) }}s master set for {{ library.friendly_name }}" data-selection='{{ master.activatable_selection | default(master.selection) | tojson | forceescape }}' {% if dark_library_task_active %}disabled{% endif %}>Activate</button>{% endif %}
+                                        {% if master.status in ('active', 'mixed') and not master.staged %}<button type="button" class="dark-eligibility-selection tw:btn tw:btn-xs tw:btn-warning tw:btn-outline" data-camera-id="{{ library.id }}" data-active="false" data-label="gain {{ '%g'|format(master.gain) }}, {{ '%g'|format(master.exposure) }}s master set for {{ library.friendly_name }}" data-selection='{{ master.active_selection | tojson | forceescape }}' {% if dark_library_task_active %}disabled{% endif %}>Deactivate</button>{% endif %}
+                                        {% if master.status in ('inactive', 'mixed') and not master.staged %}<button type="button" class="dark-eligibility-selection tw:btn tw:btn-xs tw:btn-success tw:btn-outline" data-camera-id="{{ library.id }}" data-active="true" data-label="gain {{ '%g'|format(master.gain) }}, {{ '%g'|format(master.exposure) }}s master set for {{ library.friendly_name }}" data-selection='{{ master.activatable_selection | tojson | forceescape }}' {% if dark_library_task_active %}disabled{% endif %}>Activate</button>{% endif %}
                                         <button type="button" class="dark-remove-selection tw:btn tw:btn-xs tw:btn-error tw:btn-outline" data-camera-id="{{ library.id }}" data-label="gain {{ '%g'|format(master.gain) }}, {{ '%g'|format(master.exposure) }}s master set for {{ library.friendly_name }}" data-selection='{{ master.selection | tojson | forceescape }}' {% if dark_library_task_active %}disabled{% endif %}>Delete</button>
                                     </span></td>
                                 </tr>
@@ -4984,7 +4984,7 @@ function darkSetCurrentScope(navButton) {
     darkConfigureScopeAction('#dark-library-scope-activate', navButton, 'data-activate-selection', 'inactive files in');
     darkConfigureScopeAction('#dark-library-scope-deactivate', navButton, 'data-deactivate-selection', 'active files in');
     darkConfigureScopeAction('#dark-library-scope-delete-inactive', navButton, 'data-inactive-selection', 'inactive files in');
-    darkConfigureScopeAction('#dark-library-scope-delete', navButton, 'data-selection', 'the complete');
+    darkConfigureScopeAction('#dark-library-scope-delete', navButton, 'data-selection', 'all files in');
     $('#dark-library-scope-delete').text('Delete ' + scopeKind.toLowerCase());
 }
 
