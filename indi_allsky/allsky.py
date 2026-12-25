@@ -1352,6 +1352,15 @@ class IndiAllSky(object):
 
 
     def _getFolderFilesByExt(self, folder, file_list, extension_list=None):
+        """Append matching files from a directory tree to an existing list.
+
+        The scan is recursive because images and generated products are stored
+        in date-based subdirectories. Passing an explicit extension list lets
+        callers reuse the same traversal for other file types; when omitted,
+        the configured image format is used. The list is updated in place so
+        callers can collect results across the entire tree without creating
+        intermediate lists.
+        """
         if not extension_list:
             extension_list = [self.config['IMAGE_FILE_TYPE']]
 
