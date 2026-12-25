@@ -209,7 +209,7 @@ def _label_processor(config, sensors_temp_av, sensors_user_av, night_av):
         'get_adsb_aircraft_text', 'get_satellite_tracking_text',
     ))]
     namespace = dict(
-        constants=constants, Fraction=Fraction, Path=Path, io=io, logger=logging.getLogger('indi_allsky'),
+        constants=constants, Fraction=Fraction, Path=Path, io=io, math=math, logger=logging.getLogger('indi_allsky'),
     )
     exec(compile(ast.Module(body=[cls], type_ignores=[]), 'processing-label-methods', 'exec'), namespace)
 
