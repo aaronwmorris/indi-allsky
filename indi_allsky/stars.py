@@ -61,7 +61,7 @@ class IndiAllSkyStars(object):
         original image before the detected positions are returned.
         """
         if isinstance(self._star_mask_dict[binning], type(None)):
-            # This only needs to be done once if a mask is not provided
+            # Generate and cache the star mask when it is missing for this binning.
             self._generateStarMask(original_data, binning)
 
         masked_img = cv2.bitwise_and(original_data, original_data, mask=self._star_mask_dict[binning])
