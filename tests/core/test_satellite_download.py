@@ -350,8 +350,7 @@ def test_allsky_sat_task_scheduling_fresh(flask_app, tmp_path):
     misc_db.setState('SATELLITE_TLE_TS', now - 3600)  # 1 hour ago
     misc_db.setState('SATELLITE_TLE_NEXT_ATTEMPT_TS', 0)
 
-    with patch('indi_allsky.allsky.IndiAllSkyConfig') as mock_cfg_cls, \
-            patch('indi_allsky.allsky.app', flask_app):
+    with patch('indi_allsky.allsky.IndiAllSkyConfig') as mock_cfg_cls:
         mock_cfg_inst = MagicMock()
         mock_cfg_inst.config = mock_config
         mock_cfg_inst.config_id = 1
@@ -384,8 +383,7 @@ def test_allsky_sat_task_scheduling_cooldown(flask_app, tmp_path):
     cooldown_target = now + 7200
     misc_db.setState('SATELLITE_TLE_NEXT_ATTEMPT_TS', cooldown_target)
 
-    with patch('indi_allsky.allsky.IndiAllSkyConfig') as mock_cfg_cls, \
-            patch('indi_allsky.allsky.app', flask_app):
+    with patch('indi_allsky.allsky.IndiAllSkyConfig') as mock_cfg_cls:
         mock_cfg_inst = MagicMock()
         mock_cfg_inst.config = mock_config
         mock_cfg_inst.config_id = 1

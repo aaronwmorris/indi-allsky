@@ -29,21 +29,20 @@ from indi_allsky.flask.models import IndiAllSkyDbConfigTable, IndiAllSkyDbStateT
 
 
 def test_ws_rejects_mismatched_origin(tmp_path, monkeypatch):
-    config = {
+    flask_cfg = {
+        'SECRET_KEY': 'ws-test-secret',
+        'PASSWORD_KEY': 'k8Z_5n6f7q-q4M2_GjT5vB3-m9yW7xP2e1rL6sT0uV4=',
+        'SQLALCHEMY_DATABASE_URI': f'sqlite:///{tmp_path / "ws_origin.sqlite"}',
         'SQLALCHEMY_TRACK_MODIFICATIONS': False,
         'MIGRATION_FOLDER': str(tmp_path / 'migrations'),
-        'SECRET_KEY': 'test-secret',
-        'PASSWORD_KEY': Fernet.generate_key().decode(),
-        'INDI_ALLSKY_DOCROOT': str(tmp_path / 'html'),
         'INDI_ALLSKY_IMAGE_FOLDER': str(tmp_path / 'images'),
-        'LOGIN_DISABLED': False,
         'INDI_ALLSKY_AUTH_ALL_VIEWS': False,
         'INDI_ALLSKY_AUTH_MEDIA_VIEWS': False,
     }
-    config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///:memory:'
-    config_file = tmp_path / 'flask.json'
-    config_file.write_text(json.dumps(config), encoding='utf-8')
-    monkeypatch.setenv('INDI_ALLSKY_FLASK_CONFIG', str(config_file))
+    flask_json_p = tmp_path / 'flask.json'
+    flask_json_p.write_text(json.dumps(flask_cfg), encoding='utf-8')
+    monkeypatch.setenv('INDI_ALLSKY_FLASK_CONFIG', str(flask_json_p))
+
     app = create_app()
     app.config['TESTING'] = True
     with app.app_context():
