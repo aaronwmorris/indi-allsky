@@ -174,10 +174,10 @@ class IndiAllskyAuroraUpdate(object):
         """Return the maximum and mean OVATION scores around an observing site.
 
         The NOAA grid is searched over the 15-degree latitude by 19-degree
-        longitude neighbourhood. Negative longitudes are converted to the
-        0–360 convention used by the feed so locations either side of the date
-        line can be matched. Returning both values gives callers a peak score
-        and a broader indication of nearby auroral activity.
+        longitude neighbourhood. The feed uses longitudes in the 0–360 range,
+        so the supplied observing longitude is converted when it is negative.
+        Returning both values gives callers a peak score and a broader
+        indication of nearby auroral activity.
 
         The input is expected to contain NOAA coordinate records; the result
         is a (maximum_score, mean_score) pair.
