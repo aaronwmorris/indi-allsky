@@ -28,6 +28,7 @@ function page() {
     const document = {hidden: false};
     const context = vm.createContext({$, document, Date, console: {log() {}}, setTimeout() {},
         VirtualSkyCalibration: {install() {}, maskImage() {}},
+        drawSkyReticleOverlays() {},
         Image: class {
             constructor() { this.naturalWidth = 2408; this.naturalHeight = 2348; images.push(this); }
         },
