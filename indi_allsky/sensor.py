@@ -24,6 +24,11 @@ logger = logging.getLogger('indi_allsky')
 
 
 def _write_sensor_data(values, sensor, sensor_data):
+    """Write a complete sensor result while the shared values lock is held.
+
+    Convert all supplied values before changing the array so a malformed reading
+    cannot leave a mixture of old and new values in the sensor's assigned slots.
+    """
     # Caller must hold the values lock.
     # Convert every reading first so a bad value cannot leave a partial write behind;
     # returns the number of slot values written.
@@ -50,6 +55,11 @@ def _write_sensor_data(values, sensor, sensor_data):
 
 
 def _record_sensor_read_times(read_times, sensor, read_count):
+    """Mark which slots received fresh values during this sensor update.
+
+    A zero timestamp invalidates unused or missing readings, preventing a previous
+    successful value from being treated as current after a partial update.
+    """
     # Caller must hold the sensor values lock.
     if read_times is None:
         return
