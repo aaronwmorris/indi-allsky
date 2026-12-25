@@ -39,6 +39,13 @@ class IndiAllskyDetectLines(object):
 
 
     def detectLines(self, original_img, binning):
+        """Detect line segments inside the configured observing region.
+
+        The SQM region limits where edges are considered, and its blurred mask
+        prevents the region boundary from being detected as a line. Canny edge
+        detection feeds the probabilistic Hough transform; detected segments
+        are returned and optionally drawn on the original image.
+        """
         if isinstance(self._line_mask_dict[binning], type(None)):
             # This only needs to be done once if a mask is not provided
             self._generateLineMask(original_img, binning)
