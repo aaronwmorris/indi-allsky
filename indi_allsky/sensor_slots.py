@@ -55,6 +55,11 @@ def sensor_reading_count(sensor_class):
 
 
 def sensor_form_data(config):
+    """Expand compact A–Z settings into the field names expected by the form.
+
+    Defaults are supplied for older configurations that predate the additional
+    slots, so opening and saving the editor does not require a database migration.
+    """
     settings = config.get('TEMP_SENSOR', {})
     return {
         'TEMP_SENSOR__{0}_{1}'.format(letter, field): settings.get('{0}_{1}'.format(letter, field), default)
