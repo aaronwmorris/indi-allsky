@@ -348,10 +348,10 @@ class AdsbAircraftHttpWorker(Thread):
     def dropoff(self, c_m):
         """Return the Earth's surface drop-off over a ground distance in metres.
 
-        This uses the spherical-Earth sagitta calculation and the class's
-        Earth-radius constant. The result estimates how far the surface falls
-        below a local tangent as distance increases; adsb_calculate() uses it
-        to account approximately for curvature when judging aircraft visibility.
+        This approximates the Earth's curvature drop below the observer's
+        local tangent using a spherical-Earth model and the class's Earth-radius
+        constant. adsb_calculate() uses the result to account for curvature
+        when judging aircraft visibility.
         """
         return self.R_EARTH_m - (self.R_EARTH_m * math.cos(c_m / self.R_EARTH_m))
 
