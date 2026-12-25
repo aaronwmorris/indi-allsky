@@ -134,11 +134,13 @@ class AdsbAircraftHttpWorker(Thread):
 
         Dump1090 can report several altitude fields, so geometric altitude is
         preferred, followed by barometric altitude and then the generic
-        altitude field. Records without an altitude or with missing coordinate fields are
-        skipped. Altitude and coordinate values are expected to be numeric. Earth-curvature drop-off is subtracted before calculating
-        apparent altitude; this avoids treating distant aircraft below the
-        geometric horizon as visible. The configured minimum apparent altitude
-        is then applied to keep low aircraft out of the overlay.
+        altitude field. Records without an altitude or required coordinate
+        keys are skipped. Coordinate values and numeric altitude values are
+        converted directly; malformed values can raise conversion errors.
+        Earth-curvature drop-off is subtracted before calculating apparent
+        altitude; this avoids treating distant aircraft below the geometric
+        horizon as visible. The configured minimum apparent altitude is then
+        applied to keep low aircraft out of the overlay.
 
         Results include identifying, position, distance, elevation, altitude
         and azimuth fields, and are sorted by apparent altitude (highest first).
