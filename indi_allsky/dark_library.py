@@ -749,7 +749,8 @@ def _coverage_for_frame_type(plan, target, inventory, frame_type, temperature):
 
     selected_frame = sorted(
         temperature_frames,
-        key=lambda frame: _runtime_frame_order(frame, temperature),
+        # a dark made for this target counts before one that is a thousandth of gain lower
+        key=lambda frame: (not _same_capture_cell(target, frame), _runtime_frame_order(frame, temperature)),
     )[0]
     gain_delta = selected_frame.gain - target.gain
     if abs(gain_delta) <= GAIN_TOLERANCE:

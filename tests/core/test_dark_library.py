@@ -3379,6 +3379,16 @@ def test_moon_mode_covers_a_day_gain_above_the_other_gains():
     assert max(target.gain for target in plan.targets if target.binning == 2) == 250
 
 
+def test_plan_is_complete_when_two_gains_are_a_thousandth_apart():
+    config = _config(EXPOSURE_MODE_DB_1_10)
+    config['CCD_CONFIG']['DAY']['GAIN'] = 0
+    config['CAMERA_SQM'].update(ENABLE=True, GAIN=60.001, EXPOSURE=1)
+    _, plan = _plan(config, _capabilities())
+    assert {60.0, 60.001} <= {target.gain for target in plan.targets}
+    inventory = [frame for target in plan.targets for frame in _inventory_pair(target)]
+    assert not analyze_dark_plan(plan, inventory, temperature=20).completion_targets
+
+
 def test_iso_exposure_mode_explains_why_gain_zero_cannot_be_used():
     with pytest.raises(ValueError, match='cannot use a gain of 0'):
         _plan(_config(EXPOSURE_MODE_ISO_1_100), _capabilities())
