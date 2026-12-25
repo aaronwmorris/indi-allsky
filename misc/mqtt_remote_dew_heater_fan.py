@@ -191,7 +191,7 @@ class MqttRemoteDewHeaterFan(object):
     def on_subscribe(self, client, userdata, mid, reason_code_list, properties):
         # only report a single channel
         if reason_code_list[0].is_failure:
-            logger.error('Broker rejected you subscription: %s', reason_code_list[0])
+            logger.error('Broker rejected your subscription: %s', reason_code_list[0])
         else:
             logger.info('Broker granted the following QoS: %d', reason_code_list[0].value)
 
