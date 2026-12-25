@@ -1356,6 +1356,13 @@ class ImageWorker(Process):
 
 
     def getStarsData(self, camera_id):
+        """Return maximum, minimum and average detected-star counts recently.
+
+        Only images inside stars_history_minutes are included. This keeps the
+        displayed range representative of current observing conditions, while
+        database-side aggregation avoids fetching each image record merely to
+        calculate three summary values.
+        """
         now_minus_minutes = datetime.now() - timedelta(minutes=self.stars_history_minutes)
 
         stars_images = IndiAllSkyDbImageTable.query\
