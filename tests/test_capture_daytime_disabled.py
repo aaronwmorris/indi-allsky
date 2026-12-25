@@ -75,6 +75,8 @@ def _make_worker(monkeypatch, config, states):
     )
 
     worker._initialize = lambda: None
+    worker._restoreDarkCaptureGeometry = lambda **_kwargs: None
+    worker.camera_ready = SimpleNamespace(set=lambda: None)
     worker._pre_run_tasks = lambda: worker._miscDb.setState('STATUS', constants.STATUS_RUNNING)
     worker.getCcdTemperature = lambda: None
     worker.getTelescopeRaDec = lambda: None
