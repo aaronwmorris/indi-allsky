@@ -163,7 +163,7 @@ class IndiAllskyStacker(object):
             # min_area default = 10
 
             try:
-                ### Find transform using a crop of the image
+                ### Find transform using masked images
                 transform, (source_list, target_list) = astroalign.find_transform(
                     i_masked,
                     reference_masked,
@@ -210,7 +210,7 @@ class IndiAllskyStacker(object):
 
 
                 # if the new scale exceeds the limit, do not apply the transform
-                # scale should almost always be +/- 0.99
+                # Scale should normally remain close to 1.0
                 if abs(transform.scale) < self._scale_limit:
                     logger.error('Scale %0.6f exceeded limit of +/- %0.2f', transform.scale, self._scale_limit)
                     continue
