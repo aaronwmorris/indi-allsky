@@ -1486,3 +1486,35 @@ def test_status_json_includes_numeric_or_null_cloudiness(value, tmp_path):
     namespace['write_status_json'](worker, SimpleNamespace(**attributes), 100, 100)
     status = json.loads((tmp_path / 'indi_allsky_status.json').read_text(encoding='utf-8'))
     assert status['cloudiness_index'] == value
+
+
+
+def test_disabled_cloudiness_form_keeps_legacy_payloads_valid():
+    from types import SimpleNamespace
+
+    validator = _source_member('flask/forms.py', 'CLOUDINESS_INDEX_TEMP_UNIT_validator')
+    namespace = {}
+    _exec_source('flask/forms.py', [validator], namespace)
+
+    form = SimpleNamespace(
+        TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE=SimpleNamespace(data=False),
+        TEMP_DISPLAY_choices=(('c', 'Celsius'), ('f', 'Fahrenheit'), ('k', 'Kelvin')),
+    )
+    field = SimpleNamespace(data=None)
+    namespace['CLOUDINESS_INDEX_TEMP_UNIT_validator'](form, field)
+
+    assert field.data == 'c'
+
+
+def test_cloudiness_sensor_field_uses_its_configured_choice_validator():
+    field = _source_assignment(
+        _source_member('flask/forms.py', 'IndiAllskyConfigForm').body,
+        'TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR',
+    )
+    validate_choice = next(
+        keyword.value.value
+        for keyword in field.value.keywords
+        if keyword.arg == 'validate_choice'
+    )
+
+    assert validate_choice is False
