@@ -892,12 +892,13 @@ class IndiAllSkyDarks(object):
 
         if not filename_p.exists():
             #task.setFailed('Frame not found: {0:s}'.format(str(filename_p)))
-            raise Exception('Frame not found {0:s}'.format(str(filename_p)))
+            raise BadImage('Frame not found {0:s}'.format(str(filename_p)))
 
 
         if filename_p.stat().st_size == 0:
             #task.setFailed('Frame is empty: {0:s}'.format(str(filename_p)))
-            raise Exception('Frame is empty: {0:s}'.format(str(filename_p)))
+            filename_p.unlink()
+            raise BadImage('Frame is empty: {0:s}'.format(str(filename_p)))
 
 
 
@@ -2106,9 +2107,9 @@ class IndiAllSkyDarks(object):
             except BadImage as e:
                 logger.error('Bad Image: %s', str(e))
                 rejected_images += 1
-                if automation_capture and rejected_images >= MAX_REJECTED_IMAGES:
+                if rejected_images >= MAX_REJECTED_IMAGES:
                     raise RuntimeError(
-                        'The camera returned {0:d} unreadable images in a row: {1:s}'.format(
+                        'The camera returned no usable image {0:d} times in a row: {1:s}'.format(
                             rejected_images,
                             str(e),
                         )
@@ -2771,6 +2772,22 @@ class IndiAllSkyDarksProcessor(object):
         self._hotpixel_adu_percent = int(new_hotpixel_adu_percent)
 
 
+    @staticmethod
+    def _source_images(tmp_fit_dir_p):
+        """Open one source image at a time, all of them may not fit into memory."""
+        from astropy.io import fits
+
+        hdulist = None
+        for item in Path(tmp_fit_dir_p).iterdir():
+            #logger.info('Found item: %s', item)
+            if item.is_file() and item.suffix in ('.fit',):
+                #logger.info('Found fit: %s', item)
+                if hdulist is not None:
+                    hdulist.close()
+
+                hdulist = fits.open(item)
+                yield hdulist
+
 
     def buildBadPixelMap(
             self,
@@ -2780,8 +2797,6 @@ class IndiAllSkyDarksProcessor(object):
             image_bitpix,
             master_temperature=None,
     ):
-        from astropy.io import fits
-
         logger.info('Building bad pixel map for exposure %0.1fs, gain %0.3f, bin %d', exposure, self._expUtils.GAIN_CURRENT, self._expUtils.BINNING_CURRENT)
 
         if image_bitpix == 16:
@@ -2796,22 +2811,13 @@ class IndiAllSkyDarksProcessor(object):
             raise Exception('Unknown bits per pixel')
 
 
-        dark_data_list = list()
-        hdulist = None
-        for item in Path(tmp_fit_dir_p).iterdir():
-            #logger.info('Found item: %s', item)
-            if item.is_file() and item.suffix in ['.fit']:
-                #logger.info('Found fit: %s', item)
-                hdulist = fits.open(item)
-                dark_data_list.append(hdulist[0].data)
-
-
-        bpm = numpy.zeros(dark_data_list[0].shape, dtype=numpy_type)
-
-
         # take the max values of each pixel from each image
-        for dark in dark_data_list:
-            bpm = numpy.maximum(bpm, dark)
+        bpm = None
+        for hdulist in self._source_images(tmp_fit_dir_p):
+            if bpm is None:
+                bpm = numpy.zeros(hdulist[0].data.shape, dtype=numpy_type)
+
+            bpm = numpy.maximum(bpm, hdulist[0].data)
 
 
         max_val = numpy.amax(bpm)
@@ -2886,39 +2892,39 @@ class IndiAllSkyDarksAverage(IndiAllSkyDarksProcessor):
             image_bitpix,
             master_temperature=None,
     ):
-        from astropy.io import fits
-
         logger.info('Stacking dark frames for exposure %0.1fs, gain %0.3f, bin %d', exposure, self._expUtils.GAIN_CURRENT, self._expUtils.BINNING_CURRENT)
 
         if image_bitpix == 16:
             numpy_type = numpy.uint16
-            cast_type = numpy.uint32
+            sum_type = numpy.uint32
         elif image_bitpix == 8:
             numpy_type = numpy.uint8
-            cast_type = numpy.uint16
+            sum_type = numpy.uint32
         elif image_bitpix == -32:
             numpy_type = numpy.float32
-            cast_type = numpy.float32
+            sum_type = numpy.float64
         elif image_bitpix == 32:
             numpy_type = numpy.uint32
-            cast_type = numpy.float32
+            sum_type = numpy.float64
         else:
             raise Exception('Unknown bits per pixel')
 
-        dark_data_list = list()
-        hdulist = None
-        for item in Path(tmp_fit_dir_p).iterdir():
-            #logger.info('Found item: %s', item)
-            if item.is_file() and item.suffix in ('.fit',):
-                #logger.info('Found fit: %s', item)
-                hdulist = fits.open(item)
-                dark_data_list.append(hdulist[0].data.astype(cast_type))
-
-        #logger.info('Dark images found: %d', len(dark_data_list))
-
         start = time.time()
 
-        avg_data = (numpy.sum(dark_data_list, axis=0) / len(dark_data_list)).astype(numpy_type)
+        dark_sum = None
+        dark_count = 0
+        for hdulist in self._source_images(tmp_fit_dir_p):
+            if dark_sum is None:
+                dark_sum = numpy.zeros(hdulist[0].data.shape, dtype=sum_type)
+
+            numpy.add(dark_sum, hdulist[0].data, out=dark_sum, casting='unsafe')
+            dark_count += 1
+
+        #logger.info('Dark images found: %d', dark_count)
+
+        numpy.divide(dark_sum, dark_count, out=dark_sum, casting='unsafe')
+        avg_data = dark_sum.astype(numpy_type)
+        del dark_sum
         #logger.info('Avg dims: %s', str(avg_data.shape))
 
         validate_dark_master_data(avg_data)

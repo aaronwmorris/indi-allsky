@@ -5,6 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import cv2
 import numpy
 import pytest
 from astropy.io import fits
@@ -194,11 +195,11 @@ def test_changed_plan_says_whether_masters_were_kept(capture, completed, outcome
 
 # Unusable images and masters
 
-def _start_exposures(capture, images, stacking_class=IndiAllSkyDarksAverage, count=3):
+def _start_exposures(capture, images, stacking_class=IndiAllSkyDarksAverage, count=3, shoot=lambda *args, **kwargs: None):
     capture.count = count
     capture._pre_shoot_reconfigure = lambda: None
     capture._resolve_automation_geometry = lambda *args: None
-    capture.shoot = lambda *args, **kwargs: None
+    capture.shoot = shoot
     capture.getCcdTemperature = lambda: 10.0
     capture._wait_for_image = images
     return capture._take_exposures(1.0, 1.0, 1, 'dark_{2:d}.fit', 'bpm_{2:d}.fit', stacking_class)
@@ -211,9 +212,35 @@ def test_camera_that_only_returns_bad_images_stops_the_run(capture):
         attempts.append(exposure)
         raise BadImage('Invalid frame')
 
-    with pytest.raises(RuntimeError, match='5 unreadable images in a row: Invalid frame'):
+    with pytest.raises(RuntimeError, match='no usable image 5 times in a row: Invalid frame'):
         _start_exposures(capture, bad_image)
     assert len(attempts) == 5
+
+
+@pytest.mark.parametrize('content', (None, b''))
+def test_failed_exposure_is_taken_again(capture, tmp_path, content):
+    # libcamera programs that fail leave no image file or an empty one.
+    capture.image_q = MagicMock()
+    exposures = []
+
+    class Finished(Exception):
+        pass
+
+    def shoot(*args, **kwargs):
+        image = tmp_path / '{0:d}.png'.format(len(exposures))
+        exposures.append(image)
+        if len(exposures) == 4:
+            raise Finished
+        if len(exposures) != 2:
+            cv2.imwrite(str(image), numpy.ones((4, 4), dtype=numpy.uint16))
+        elif content is not None:
+            image.write_bytes(content)
+        capture.image_q.get.return_value = {'filename': str(image)}
+
+    with pytest.raises(Finished):
+        _start_exposures(capture, capture._wait_for_image, shoot=shoot, count=3)
+    assert _progress(capture)['current_frame'] == 3
+    assert not any(image.exists() for image in exposures)
 
 
 def test_single_bad_images_are_replaced(capture):
