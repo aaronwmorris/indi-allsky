@@ -2344,7 +2344,7 @@ class ImageWorker(Process):
             return latest_file, None
 
 
-        shutil.copy2(str(tmpfile_name), str(filename))
+        shutil.copy2(str(latest_file), str(filename))
         filename.chmod(0o644)
 
 
