@@ -72,41 +72,43 @@ if __name__ == '__main__':
 
 
 def test_flask_docs_routes(flask_app):
+    from unittest.mock import patch
     from indi_allsky.flask import db
     from indi_allsky.flask.models import IndiAllSkyDbConfigTable, IndiAllSkyDbUserTable
 
-    with flask_app.app_context():
-        user = IndiAllSkyDbUserTable(
-            username='admin',
-            password='x',
-            email='admin@localhost',
-            name='Admin',
-            apikey='test',
-            staff=True,
-            admin=True,
-            active=True,
-        )
-        db.session.add(user)
-        db.session.flush()
-        db.session.add(IndiAllSkyDbConfigTable(
-            data={'LOCATION_LATITUDE': 0.0, 'LOCATION_LONGITUDE': 0.0, 'LOCATION_ELEVATION': 0},
-            level='admin',
-            note='test seed',
-            user_id=user.id,
-        ))
-        db.session.commit()
+    with patch('psutil.boot_time', return_value=1700000000.0):
+        with flask_app.app_context():
+            user = IndiAllSkyDbUserTable(
+                username='admin',
+                password='x',
+                email='admin@localhost',
+                name='Admin',
+                apikey='test',
+                staff=True,
+                admin=True,
+                active=True,
+            )
+            db.session.add(user)
+            db.session.flush()
+            db.session.add(IndiAllSkyDbConfigTable(
+                data={'LOCATION_LATITUDE': 0.0, 'LOCATION_LONGITUDE': 0.0, 'LOCATION_ELEVATION': 0},
+                level='admin',
+                note='test seed',
+                user_id=user.id,
+            ))
+            db.session.commit()
 
-    with flask_app.test_client() as client:
-        res_home = client.get('/indi-allsky/docs')
-        assert res_home.status_code == 200
-        assert b'Documentation' in res_home.data
+        with flask_app.test_client() as client:
+            res_home = client.get('/indi-allsky/docs')
+            assert res_home.status_code == 200
+            assert b'Documentation' in res_home.data
 
-        res_cfg = client.get('/indi-allsky/docs/Configuration-Reference')
-        assert res_cfg.status_code == 200
-        assert b'Configuration' in res_cfg.data
+            res_cfg = client.get('/indi-allsky/docs/Configuration-Reference')
+            assert res_cfg.status_code == 200
+            assert b'Configuration' in res_cfg.data
 
-        res_missing = client.get('/indi-allsky/docs/NoSuchPageXYZ')
-        assert res_missing.status_code == 404
+            res_missing = client.get('/indi-allsky/docs/NoSuchPageXYZ')
+            assert res_missing.status_code == 404
 
-        res_trav = client.get('/indi-allsky/docs/..%2F..%2Fconfig')
-        assert res_trav.status_code == 404
+            res_trav = client.get('/indi-allsky/docs/..%2F..%2Fconfig')
+            assert res_trav.status_code == 404
