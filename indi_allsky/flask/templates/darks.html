@@ -2045,7 +2045,7 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                 <div>
                     <div class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/50 tw:mb-1">How the recommended grid is built</div>
                     <p class="tw:text-sm tw:text-base-content/70">
-                        The builder reads the saved day, night, moon and SQM profiles from Config → Camera. For each unique image profile, it combines the required gains with exposures from <span id="dark-recommendation-exposure-max">{{ "%g"|format(dark_execution_preview.exposure_max) }}</span> seconds down in <span id="dark-recommendation-exposure-step">{{ "%g"|format(dark_execution_preview.exposure_step) }}</span>-second steps. One second is always included, and duplicate combinations count once.
+                        The builder reads the saved day, night, moon and SQM profiles from Config → Camera. For each unique image profile, it combines the required gains with exposures from <span id="dark-recommendation-exposure-max">{{ "%g"|format(dark_execution_preview.exposure_max) }} second{% if dark_execution_preview.exposure_max != 1 %}s{% endif %}</span> down in <span id="dark-recommendation-exposure-step">{{ "%g"|format(dark_execution_preview.exposure_step) }}</span>-second steps. One second is always included, and duplicate combinations count once.
                     </p>
                     <p class="tw:text-sm tw:text-base-content/70 tw:mt-2">
                         This produces <span id="dark-recommendation-target-count">{{ dark_analysis.target_count }}</span> recommended master <span id="dark-recommendation-target-set-word">set{% if dark_analysis.target_count != 1 %}s{% endif %}</span>. Each needs a compatible dark and map. The builder checks the library and temperature rule to decide what to capture. Other stored files stay untouched.
@@ -2059,7 +2059,7 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                     <dl class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-[minmax(9rem,auto)_minmax(0,1fr)] tw:gap-x-4 tw:gap-y-2">
                         <dt class="tw:font-semibold tw:text-base-content">Camera settings · Config → Camera</dt>
                         <dd>
-                            Maximum exposure: <strong id="dark-saved-exposure-max">{{ "%g"|format(dark_execution_preview.exposure_max) }} seconds</strong> (capped by the camera if necessary) · Strategy: <strong>{{ dark_analysis.mode }}</strong> · Bin {{ dark_analysis.binnings | join(', ') }}{% if dark_analysis.bit_depths %} · {{ dark_analysis.bit_depths | join('/') }} bit{% endif %}
+                            Maximum exposure: <strong id="dark-saved-exposure-max">{{ "%g"|format(dark_execution_preview.exposure_max) }} second{% if dark_execution_preview.exposure_max != 1 %}s{% endif %}</strong> (capped by the camera if necessary) · Strategy: <strong>{{ dark_analysis.mode }}</strong> · Bin {{ dark_analysis.binnings | join(', ') }}{% if dark_analysis.bit_depths %} · {{ dark_analysis.bit_depths | join('/') }} bit{% endif %}
                         </dd>
                         <dt class="tw:font-semibold tw:text-base-content">Builder settings</dt>
                         <dd>
@@ -4073,7 +4073,9 @@ function renderDarkRecommendation(plan) {
     $('#dark-recommendation-no-action').toggleClass('tw:hidden', suggestedCount !== 0);
 
     if (plan.exposure_max !== undefined) {
-        $('#dark-recommendation-exposure-max').text(Number(plan.exposure_max).toString());
+        $('#dark-recommendation-exposure-max').text(
+            Number(plan.exposure_max) + (Number(plan.exposure_max) === 1 ? ' second' : ' seconds')
+        );
     }
     if (plan.exposure_step !== undefined) {
         $('#dark-recommendation-exposure-step, #dark-input-exposure-step')
@@ -5572,6 +5574,11 @@ function applyDarkLibraryFilter(tableId, filterName, focusedId) {
     table.draw();
 }
 
+// Sorts the matching entry, exposure, temperature and size by their data-order
+// number. The numeric type of DataTables would also align the columns right.
+DataTable.ext.type.order['dark-value-pre'] = Number;
+const darkTableColumns = [{targets: [3, 7, 8, 13], type: 'dark-value'}];
+
 const darkTableExportOptions = {
     columns: ':not(.dark-col-process)',
     customizeData: function(data) {
@@ -5583,6 +5590,7 @@ function init() {
     darkFramesDataTable = new DataTable('#darks-table', {
         searching: true,
         autoWidth: false,
+        columnDefs: darkTableColumns,
         order: [[1, 'desc']],
         layout: {
             topStart: ['pageLength', 'buttons'],
@@ -5598,6 +5606,7 @@ function init() {
     badPixelDataTable = new DataTable('#bpm-table', {
         searching: true,
         autoWidth: false,
+        columnDefs: darkTableColumns,
         order: [[1, 'desc']],
         layout: {
             topStart: ['pageLength', 'buttons'],

@@ -523,6 +523,10 @@ def test_library_tabs_show_health_pairing_compatibility_and_temperature_range():
     # Values with a unit or a label are sorted as numbers.
     for table, orders in ((dark_table, ('201', '30', '20.0', '1.5')), (bpm_table, ('101', '30', '-1000', '1.5'))):
         assert tuple(re.findall(r'data-order="([^"]*)"', table)) == orders
+    columns = re.findall(r'<th class="[^"]*">([^<]+)</th>', dark_table)
+    assert [columns[index] for index in (3, 7, 8, 13)] == ['Matching map', 'Exposure', 'Temperature', 'Size']
+    assert "targets: [3, 7, 8, 13], type: 'dark-value'" in html
+    assert html.count('columnDefs: darkTableColumns,') == 2
     # A missing file cannot be inspected.
     assert ' Inspect\n' in dark_table
     assert ' Inspect\n' not in bpm_table

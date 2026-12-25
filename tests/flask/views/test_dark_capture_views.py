@@ -1,6 +1,7 @@
 """Dark capture requests as the page sends them."""
 
 import copy
+import re
 from datetime import datetime, timedelta
 
 import pytest
@@ -135,6 +136,7 @@ def test_recommended_plan_with_a_maximum_below_a_second_can_be_started(dark_page
     field = page[page.index('id="dark-exposure-max"'):].split('>')[0]
     assert 'min="1" max="1.0"' in field
     assert 'value="1.0"' in field
+    assert '1 seconds' not in re.sub('<[^>]*>', '', page)
 
     status, plan = dark_page.plan(exposure_max=1)
     assert status == 200, plan
