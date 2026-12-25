@@ -78,7 +78,9 @@ class IndiAllSky_Mode3_Adaptive_MTF_Stretch(IndiAllSky_Stretch_Base):
     def _mtf(self, midtones, data):
         a = (midtones - 1) * data
         b = ((2 * midtones - 1) * data) - midtones
-        return numpy.divide(a, b, where=b != 0)
+
+        # b is only 0 at the end points, where MTF(0) = 0 and MTF(1) = 1
+        return numpy.divide(a, b, out=numpy.array(data, dtype=a.dtype), where=b != 0)
 
 
     def _normalize_to_range(self, a, min_value, max_value):
