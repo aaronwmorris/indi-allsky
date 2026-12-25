@@ -923,7 +923,7 @@ class ImageWorker(Process):
             image_add_data['windspeed_display'] = self.config.get('WINDSPEED_DISPLAY', 'ms')
 
 
-            if i_ref.cloudiness_index is not None:
+            if isinstance(i_ref.cloudiness_index, (int, float)):
                 image_add_data['cloudiness_index'] = i_ref.cloudiness_index
 
 
@@ -1154,7 +1154,8 @@ class ImageWorker(Process):
 
             if self.config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_ENABLE', False):
                 mqtt_data['cloudiness_index'] = (
-                    round(i_ref.cloudiness_index, 1) if i_ref.cloudiness_index is not None else ''
+                    round(i_ref.cloudiness_index, 1)
+                    if isinstance(i_ref.cloudiness_index, (int, float)) else ''
                 )
 
 
@@ -2369,7 +2370,7 @@ class ImageWorker(Process):
             'current_adu'         : adu,
             'adu_average'         : adu_average,
             'sqm'                 : i_ref.sqm_value,
-            'cloudiness_index'    : i_ref.cloudiness_index,
+            'cloudiness_index'    : (i_ref.cloudiness_index if isinstance(i_ref.cloudiness_index, (int, float)) else None),
             'stars'               : len(i_ref.stars),
             'detections'          : len(i_ref.lines),
             'time'                : i_ref.exp_date.strftime('%s'),
