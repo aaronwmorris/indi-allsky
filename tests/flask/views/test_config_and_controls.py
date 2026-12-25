@@ -539,6 +539,7 @@ def get_base_payload():
         'ALLSKYMAP__MAP_LONGITUDE': 138.6,
         'ALLSKYMAP__UPLOAD_IMAGE': True,
         'ALLSKYMAP__INTERVAL': 10,
+        'ALLSKYMAP__ALLOW_RESEARCH': True,
         'YOUTUBE__ENABLE': False,
         'YOUTUBE__SECRETS_FILE': '',
         'YOUTUBE__PRIVACY_STATUS': 'unlisted',

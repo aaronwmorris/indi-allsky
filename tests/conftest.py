@@ -160,6 +160,18 @@ def db(flask_app):
 
 
 @pytest.fixture(autouse=True)
+def reset_rate_limiter():
+    """Clear in-memory rate limit buckets between tests."""
+    from indi_allsky.flask.misc import _RATE_LIMIT_BUCKETS, _RATE_LIMIT_LOCK
+
+    with _RATE_LIMIT_LOCK:
+        _RATE_LIMIT_BUCKETS.clear()
+    yield
+    with _RATE_LIMIT_LOCK:
+        _RATE_LIMIT_BUCKETS.clear()
+
+
+@pytest.fixture(autouse=True)
 def clean_database_tables(flask_app):
     """Ensure a clean, isolated database state across tests."""
     with flask_app.app_context():

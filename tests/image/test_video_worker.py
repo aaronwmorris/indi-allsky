@@ -67,6 +67,10 @@ def video_worker_fixture(app, base_config, tmp_path):
             night_av=night_av,
             binning_av=binning_av,
         )
+        from indi_allsky.flask.miscDb import miscDb
+        from indi_allsky.miscUpload import miscUpload
+        worker._miscDb = miscDb(worker.config)
+        worker._miscUpload = miscUpload(worker.config, worker.upload_q, worker.night_av)
 
         return worker
 

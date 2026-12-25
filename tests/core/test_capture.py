@@ -131,6 +131,11 @@ def capture_worker_setup(app, base_config):
             night_av=night_av,
             astro_av=astro_av,
         )
+        from indi_allsky.flask.miscDb import miscDb
+        from indi_allsky.utils import IndiAllSkyExposureUtils, IndiAllSkyDateCalcs
+        worker._miscDb = miscDb(worker.config)
+        worker._expUtils = IndiAllSkyExposureUtils(worker.config, worker.exposure_av, worker.gain_av, worker.binning_av)
+        worker._dateCalcs = IndiAllSkyDateCalcs(worker.config, worker.position_av)
 
         return worker
 

@@ -88,6 +88,19 @@ def worker_setup(app, base_config, tmp_path):
             night_av=night_av,
             astro_av=astro_av,
         )
+        from indi_allsky.processing import ImageProcessor
+        from indi_allsky import exposure as exposure_module
+        from indi_allsky.flask.miscDb import miscDb
+        from indi_allsky.miscUpload import miscUpload
+        worker.image_processor = ImageProcessor(
+        worker.config, worker.position_av, worker.exposure_av, worker.gain_av,
+        worker.binning_av, worker.sensors_temp_av, worker.sensors_user_av,
+        worker.night_av, worker.astro_av,
+        )
+        exposure_class = getattr(exposure_module, worker.config.get('CCD_CONFIG', {}).get('EXPOSURE_CLASSNAME', 'exposure_basic'), exposure_module.exposure_basic)
+        worker.exposure_o = exposure_class(worker.config, worker.exposure_av, worker.gain_av, worker.binning_av, worker.night_av)
+        worker._miscDb = miscDb(worker.config)
+        worker._miscUpload = miscUpload(worker.config, worker.upload_q, worker.night_av)
 
         return worker
 
@@ -122,6 +135,19 @@ def test_image_worker_init_edge_cases(app, base_config, tmp_path):
         night_av=night_av,
         astro_av=astro_av,
     )
+    from indi_allsky.processing import ImageProcessor
+    from indi_allsky import exposure as exposure_module
+    from indi_allsky.flask.miscDb import miscDb
+    from indi_allsky.miscUpload import miscUpload
+    worker.image_processor = ImageProcessor(
+    worker.config, worker.position_av, worker.exposure_av, worker.gain_av,
+    worker.binning_av, worker.sensors_temp_av, worker.sensors_user_av,
+    worker.night_av, worker.astro_av,
+    )
+    exposure_class = getattr(exposure_module, worker.config.get('CCD_CONFIG', {}).get('EXPOSURE_CLASSNAME', 'exposure_basic'), exposure_module.exposure_basic)
+    worker.exposure_o = exposure_class(worker.config, worker.exposure_av, worker.gain_av, worker.binning_av, worker.night_av)
+    worker._miscDb = miscDb(worker.config)
+    worker._miscUpload = miscUpload(worker.config, worker.upload_q, worker.night_av)
     assert worker.name == 'Image-1'
     assert worker.image_dir.name == 'images'
 

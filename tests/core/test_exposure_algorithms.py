@@ -154,6 +154,8 @@ def test_exposure_base_properties_and_not_implemented(exposure_setup):
 def test_exposure_base_compare_exposure_zero_adu(exposure_setup):
     config, exp_av, gain_av, bin_av, night_av = exposure_setup
     base = IndiAllSky_Exposure_Base(config, exp_av, gain_av, bin_av, night_av)
+    base.exposure_min = 0.0001
+    base.exposure_max = 30.0
     base.gain_min = 100.0
     base.gain_max = 400.0
     base.adjust_exposure_gain = lambda cur_e, cur_g, next_e: (next_e, cur_g, next_e - cur_e, 0.0)
@@ -168,6 +170,8 @@ def test_exposure_base_daytime_short_exposure(exposure_setup):
     config, exp_av, gain_av, bin_av, night_av = exposure_setup
     night_av[constants.NIGHT_NIGHT] = 0  # DAY
     base = IndiAllSky_Exposure_Base(config, exp_av, gain_av, bin_av, night_av)
+    base.exposure_min = 0.0001
+    base.exposure_max = 30.0
     base.gain_min = 100.0
     base.gain_max = 400.0
     base.adjust_exposure_gain = lambda cur_e, cur_g, next_e: (next_e, cur_g, next_e - cur_e, 0.0)
@@ -181,11 +185,14 @@ def test_exposure_base_daytime_short_exposure(exposure_setup):
 def test_exposure_base_moving_average_and_limits(exposure_setup):
     config, exp_av, gain_av, bin_av, night_av = exposure_setup
     base = IndiAllSky_Exposure_Base(config, exp_av, gain_av, bin_av, night_av)
+    base.exposure_min = 0.0001
+    base.exposure_max = 30.0
     base.gain_min = 100.0
     base.gain_max = 400.0
     base.adjust_exposure_gain = lambda cur_e, cur_g, next_e: (next_e, cur_g, next_e - cur_e, 0.0)
 
     # Initial exposure matches target (100 +/- 10) -> target_adu_found becomes True
+    base._expUtils.BINNING_NEXT = base._expUtils.BINNING_NIGHT
     adu, avg = base.compare_exposure(100.0, 1.0, 100.0)
     assert base.target_adu_found is True
     assert base.current_adu_target == 100.0
@@ -221,6 +228,8 @@ def test_exposure_base_recalculate_gain_clamping_and_binning(exposure_setup):
     base = IndiAllSky_Exposure_Base(config, exp_av, gain_av, bin_av, night_av)
 
     # Test next_gain > gain_max clamping
+    base.exposure_min = 0.0001
+    base.exposure_max = 30.0
     base.gain_min = 100.0
     base.gain_max = 400.0
     base.adjust_exposure_gain = lambda cur_e, cur_g, next_e: (next_e, 500.0, 0.0, 100.0)

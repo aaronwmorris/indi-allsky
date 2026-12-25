@@ -41,7 +41,7 @@ class MockImporter:
     def exec_module(self, module):
         pass
 
-sys.meta_path.insert(0, MockImporter())
+sys.meta_path.append(MockImporter())
 
 import os
 import time
