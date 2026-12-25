@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 import math
 import os
 import shutil
@@ -15,8 +16,12 @@ from pathlib import Path
 
 from . import constants
 from .dark_library import DEFAULT_TEMPERATURE_RANGE
+from .dark_library import GAIN_TOLERANCE
 from .dark_library import camera_temperature_preferences
 from .temperature import NO_CAMERA_TEMPERATURE
+
+
+logger = logging.getLogger('indi_allsky')
 
 
 STRATEGY_COMPLETE = 'complete'
@@ -47,6 +52,21 @@ MAX_FRAME_COUNT = 50
 CAPTURE_ORDERS = ('long_first', 'short_first')
 TEMPERATURE_POLICIES = ('recommended', 'ignore')
 COVER_CONFIRMATION_MAX_AGE_SECONDS = 30 * 60
+QUEUE_TIMEOUT_SECONDS = 30 * 60
+CAPTURE_RESTORE_TIMEOUT_SECONDS = 5 * 60
+DATABASE_RETRY_SECONDS = 60.0
+WATCHDOG_REFRESH_SECONDS = 60.0
+
+# These markers live in their own rows of the state table. The task's JSON data
+# is rewritten as a whole by its current owner, so a cancellation stored only
+# there could be lost to a progress update made at the same moment.
+CANCEL_STATE_KEY = 'DARK_CANCEL_TASK'
+REMOVAL_STATE_KEY = 'DARK_REMOVAL_TASK'
+
+CANCEL_RESULT_CANCELLED = 'cancelled'
+CANCEL_RESULT_REQUESTED = 'requested'
+CANCEL_RESULT_FINISHED = 'finished'
+CANCEL_RESULT_TOO_LATE = 'too_late'
 CONTROLLER_HEARTBEAT_MAX_AGE_SECONDS = 10 * 60
 ETA_OVERHEAD_PRIOR_SETS = 3.0
 MIN_TEMPERATURE_DELTA = 0.1
@@ -78,16 +98,13 @@ ELIGIBILITY_REASON_LABELS = {
     ELIGIBILITY_REASON_MANUAL_RESTORE: 'Manually activated',
 }
 
+# The controller creates these folders and the capture process works inside them.
 DARK_CAPTURE_TEMP_PREFIXES = (
     'indi-allsky-dark-automation-',
     'indi-allsky-dark-temperature-',
-    'indi-allsky-dark-source-',
 )
-DARK_AUTOMATION_MASTER_FILE_PREFIXES = (
-    'dark_automation_',
-    'bpm_automation_',
-    '.dark-automation-',
-)
+# A master keeps this prefix until its library entry is ready to be committed.
+PENDING_MASTER_FILE_PREFIX = '.dark-automation-'
 
 
 class DarkAutomationError(RuntimeError):
@@ -114,7 +131,48 @@ def automation_master_filename(filename):
     raise DarkAutomationError('The builder produced an invalid master filename')
 
 
-def reject_task_for_config_drift(task, active_config_id):
+def pending_master_filename(task_id, filename):
+    """Name an unfinished master so that only its own task can discard it."""
+    return '{0:s}{1:s}-{2:s}'.format(PENDING_MASTER_FILE_PREFIX, str(task_id), str(filename))
+
+
+def configurations_match(first_config_id, second_config_id):
+    """Return whether two saved configurations contain the same settings.
+
+    Container start scripts save the unchanged configuration under a new ID
+    on every start, so a different ID alone does not mean different settings.
+    Credentials are ignored: dark capture does not depend on them, and their
+    encrypted form differs every time they are saved.
+    """
+    from .flask.models import IndiAllSkyDbConfigTable
+
+    if int(first_config_id) == int(second_config_id):
+        return True
+    entries = {
+        entry.id: entry
+        for entry in IndiAllSkyDbConfigTable.query.filter(
+            IndiAllSkyDbConfigTable.id.in_((int(first_config_id), int(second_config_id)))
+        )
+    }
+    if len(entries) != 2:
+        return False
+    first, second = (_settings_without_credentials(entry.data) for entry in entries.values())
+    return first == second
+
+
+def _settings_without_credentials(settings):
+    if not isinstance(settings, dict):
+        return settings
+    encrypted = {key for key in settings if str(key).endswith('_E')}
+    credentials = encrypted | {key[:-2] for key in encrypted}
+    return {
+        key: _settings_without_credentials(value)
+        for key, value in settings.items()
+        if key not in credentials
+    }
+
+
+def reject_task_for_config_drift(task, active_config_id, settings_match=None):
     """Expire a queued capture task when the controller has not loaded its config."""
     data = dict(task.data or {})
     if data.get('operation') == 'flush':
@@ -125,6 +183,8 @@ def reject_task_for_config_drift(task, active_config_id):
         return False
     try:
         matches = int(expected_config_id) == int(active_config_id)
+        if not matches and settings_match is not None:
+            matches = bool(settings_match(expected_config_id, active_config_id))
     except (TypeError, ValueError):
         matches = False
     if matches:
@@ -1453,7 +1513,10 @@ def _library_master_key(frame, automation_data):
         round(float(frame.exposure), 6),
     )
     if generation_id:
-        return ('automation', generation_id) + common
+        # Groups can share gain and exposure, for example cooled night and
+        # uncooled day darks. Each group still owns a separate master set.
+        group_id = str(automation_data.get('group_id') or '')
+        return ('automation', generation_id, group_id) + common
     create_date = getattr(frame, 'createDate', None)
     create_key = create_date.isoformat() if create_date is not None else ''
     temperature = getattr(frame, 'temp', None)
@@ -1636,8 +1699,127 @@ def _protect_cancel_requested_progress(data, progress):
     return progress
 
 
-def task_public_status(task):
+def write_state_marker(db, state_model, key, value):
+    """Commit one small state row that no other task update can overwrite."""
+    from sqlalchemy.exc import IntegrityError
+
+    for final_attempt in (False, True):
+        marker = state_model.query.filter(state_model.key == key).first()
+        if marker is None:
+            db.session.add(state_model(key=key, value=str(value), encrypted=False))
+        else:
+            marker.value = str(value)
+        try:
+            db.session.commit()
+            return
+        except IntegrityError:
+            # another process created the row first
+            db.session.rollback()
+            if final_attempt:
+                raise
+
+
+def _task_marker(task):
+    # SQLite can hand out the id of an old, deleted task again.
+    return '{0:d} {1!s}'.format(int(task.id), (task.data or {}).get('created_utc'))
+
+
+def _state_marker_is(db, state_model, key, task):
+    db.session.expire_all()
+    marker = state_model.query.filter(state_model.key == key).first()
+    return marker is not None and marker.value == _task_marker(task)
+
+
+def claim_task(db, task_model, task_id, expected_state, new_state):
+    """Move a task from one state to another unless another process did so first."""
+    changed = task_model.query\
+        .filter(task_model.id == int(task_id))\
+        .filter(task_model.state == expected_state)\
+        .update({task_model.state: new_state}, synchronize_session=False)
+    db.session.commit()
+    db.session.expire_all()
+    return changed == 1
+
+
+def task_cancel_requested(db, state_model, task):
+    """Return whether the user cancelled this task, from either record of it."""
+    if (task.data or {}).get('cancel_requested'):
+        return True
+    return _state_marker_is(db, state_model, CANCEL_STATE_KEY, task)
+
+
+def request_task_cancel(db, task_model, state_model, task_states, task_id):
+    """Record a cancellation and say what it can still achieve.
+
+    The marker is committed before the task is read again. ``begin_removal``
+    works in the opposite order, so an accepted cancellation is always seen
+    before the first file of a deletion is removed.
+    """
+    task_id = int(task_id)
+    task = task_model.query.filter(task_model.id == task_id).one()
+    write_state_marker(db, state_model, CANCEL_STATE_KEY, _task_marker(task))
+
+    if claim_task(db, task_model, task_id, task_states.MANUAL, task_states.EXPIRED):
+        task = task_model.query.filter(task_model.id == task_id).one()
+        data = dict(task.data or {})
+        data.update({
+            'cancel_requested': True,
+            'status': 'cancelled',
+            'completed_utc': _utc_now_text(),
+            'capture_restored': True,
+        })
+        progress = dict(data.get('progress') or {})
+        progress.update({
+            'phase': 'cancelled',
+            'message': (
+                'Library deletion was cancelled. No file was deleted.'
+                if data.get('operation') == 'flush'
+                else 'Dark capture was cancelled before normal capture paused.'
+            ),
+        })
+        data['progress'] = progress
+        task.data = data
+        task.result = 'Dark acquisition cancelled'
+        db.session.commit()
+        return CANCEL_RESULT_CANCELLED
+
+    task = task_model.query.filter(task_model.id == task_id).one()
     data = dict(task.data or {})
+    if data.get('status') in TERMINAL_STATUSES:
+        return CANCEL_RESULT_FINISHED
+    if (
+            data.get('operation') == 'flush'
+            and _state_marker_is(db, state_model, REMOVAL_STATE_KEY, task)
+    ):
+        return CANCEL_RESULT_TOO_LATE
+    return CANCEL_RESULT_REQUESTED
+
+
+def begin_removal(db, state_model, task):
+    """Close the cancellation window of a deletion, or stop if it was cancelled."""
+    write_state_marker(db, state_model, REMOVAL_STATE_KEY, _task_marker(task))
+    if task_cancel_requested(db, state_model, task):
+        raise DarkAutomationCancelled(
+            'Library deletion was cancelled before any file was deleted'
+        )
+
+
+def queued_task_expired(task_data):
+    """Return whether the controller took too long to accept a queued task.
+
+    ``taskqueue.createDate`` cannot answer this. It follows the clock of the
+    database, which is UTC for SQLite but local time for MariaDB.
+    """
+    created_utc = (task_data or {}).get('created_utc')
+    if not created_utc:
+        return True
+    return _elapsed_seconds(created_utc) > QUEUE_TIMEOUT_SECONDS
+
+
+def task_public_status(task, cancel_requested=False):
+    data = dict(task.data or {})
+    if cancel_requested and data.get('status') in ACTIVE_STATUSES:
+        data['status'] = 'cancel_requested'
     progress = _protect_cancel_requested_progress(data, data.get('progress'))
     completed_master_details = _completed_master_details(
         progress.get('completed_master_details')
@@ -1767,28 +1949,50 @@ def _monitor_capture_child(
         progress_context,
         stop_requested,
 ):
+    cancelled = False
     cancel_sent_at = None
-    last_published = 0.0
+    last_published = None
+    last_watchdog = None
     last_progress = {}
-    while child.poll() is None:
-        cancelled = _task_cancelled(app, task_id) or stop_requested()
-        if cancelled and cancel_sent_at is None:
-            child.send_signal(signal.SIGINT)
-            cancel_sent_at = time.monotonic()
-        elif cancelled and time.monotonic() - cancel_sent_at > 60.0:
-            _kill_process_group(child)
-        elif cancelled and time.monotonic() - cancel_sent_at > 30.0:
-            _terminate_process_group(child)
+    database_error_since = None
+    try:
+        while child.poll() is None:
+            child_progress = _read_progress(progress_path)
+            if child_progress:
+                last_progress = child_progress
 
-        child_progress = _read_progress(progress_path)
-        if child_progress:
-            last_progress = child_progress
-        now = time.monotonic()
-        if now - last_published >= 1.0:
-            with app.app_context():
-                update_data(progress=_overall_progress(last_progress, *progress_context))
-            last_published = now
-        time.sleep(0.5)
+            now = time.monotonic()
+            try:
+                cancelled = cancelled or stop_requested() or _task_cancelled(app, task_id)
+                if last_published is None or now - last_published >= 1.0:
+                    with app.app_context():
+                        update_data(progress=_overall_progress(last_progress, *progress_context))
+                    last_published = now
+                if last_watchdog is None or now - last_watchdog >= WATCHDOG_REFRESH_SECONDS:
+                    _refresh_watchdog(app)
+                    last_watchdog = now
+                database_error_since = None
+            except Exception:
+                # A busy database must not end hours of exposures.
+                if database_error_since is None:
+                    logger.exception('Unable to update the dark-capture status, trying again')
+                    database_error_since = now
+                elif now - database_error_since > DATABASE_RETRY_SECONDS:
+                    raise
+
+            if cancelled:
+                if cancel_sent_at is None:
+                    _interrupt_child(child)
+                    cancel_sent_at = now
+                elif now - cancel_sent_at > 60.0:
+                    _kill_process_group(child)
+                elif now - cancel_sent_at > 30.0:
+                    _terminate_process_group(child)
+            time.sleep(0.5)
+    except BaseException:
+        # Normal capture must never restart while this child owns the camera.
+        _stop_capture_child(child)
+        raise
 
     final_progress = _read_progress(progress_path)
     if final_progress:
@@ -1809,16 +2013,19 @@ def run_task(app, task_id, repository_root, stop_requested=None):
     from .config import IndiAllSkyConfig
     from .temperature import temperature_source_signature
     from .flask import db
+    from .flask.miscDb import miscDb
     from .flask.models import IndiAllSkyDbBadPixelMapTable
     from .flask.models import IndiAllSkyDbCameraTable
     from .flask.models import IndiAllSkyDbDarkFrameTable
+    from .flask.models import IndiAllSkyDbStateTable
     from .flask.models import IndiAllSkyDbTaskQueueTable
     from .flask.models import TaskQueueState
 
     repository_root = Path(repository_root).resolve()
     child_script = repository_root.joinpath('darks_automation.py')
-    darks_dir = repository_root.joinpath('indi_allsky', 'html', 'images', 'darks')
+    darks_dir = None  # known once a capture has loaded its configuration
     stop_requested = stop_requested or (lambda: False)
+
     def load_task():
         db.session.expire_all()
         task = IndiAllSkyDbTaskQueueTable.query.filter_by(id=int(task_id)).one()
@@ -1847,8 +2054,12 @@ def run_task(app, task_id, repository_root, stop_requested=None):
     try:
         with app.app_context():
             task, task_data = load_task()
-            if task_data.get('cancel_requested'):
-                raise DarkAutomationCancelled('Dark capture was cancelled before it started')
+            if task_cancel_requested(db, IndiAllSkyDbStateTable, task):
+                raise DarkAutomationCancelled(
+                    'Library deletion was cancelled before any file was deleted'
+                    if task_data.get('operation') == 'flush'
+                    else 'Dark capture was cancelled before it started'
+                )
 
             if task_data.get('operation') == 'flush':
                 removal_label = str(
@@ -1868,6 +2079,7 @@ def run_task(app, task_id, repository_root, stop_requested=None):
                     },
                     state=TaskQueueState.RUNNING,
                 )
+                begin_removal(db, IndiAllSkyDbStateTable, load_task()[0])
                 removal_batches = task_data.get('removal_batches')
                 if removal_batches:
                     deletion = flush_library_batches(
@@ -1922,15 +2134,17 @@ def run_task(app, task_id, repository_root, stop_requested=None):
             config_obj = IndiAllSkyConfig()
             if (
                     task_data.get('config_id') is not None
-                    and int(config_obj.config_id) != int(task_data['config_id'])
+                    and not configurations_match(
+                        config_obj.config_id,
+                        task_data['config_id'],
+                    )
             ):
                 raise DarkAutomationReviewRequired(
                     'The saved configuration changed before capture started. '
                     'Reload indi-allsky, then review the updated plan; no dark frames were taken.'
                 )
             config = config_obj.config
-            if config.get('IMAGE_FOLDER'):
-                darks_dir = Path(config['IMAGE_FOLDER']).absolute().joinpath('darks')
+            darks_dir = miscDb(config).image_dir.joinpath('darks')
             if (
                     task_data.get('temperature_source_signature')
                     and temperature_source_signature(config)
@@ -2016,6 +2230,7 @@ def run_task(app, task_id, repository_root, stop_requested=None):
                     'temperature_delta': float(task_data['temperature_delta']),
                     'temperature_target': task_data.get('temperature_target'),
                     'progress_file': str(progress_path),
+                    'work_dir': str(temporary_path),
                     'groups': list(task_data['groups']),
                 })
                 _write_json_file(manifest_path, manifest)
@@ -2066,6 +2281,9 @@ def run_task(app, task_id, repository_root, stop_requested=None):
                                 'activated_master_files': int(
                                     last_progress.get('activated_master_files') or 0
                                 ),
+                                'retired_master_files': int(
+                                    last_progress.get('retired_master_files') or 0
+                                ),
                             },
                             progress={
                                 'phase': 'restoring_capture',
@@ -2087,11 +2305,12 @@ def run_task(app, task_id, repository_root, stop_requested=None):
                     raise DarkAutomationError('Temperature-series capture ended unexpectedly')
                 raise DarkAutomationError(
                     'Temperature-series dark capture stopped: {0:s}'.format(
-                        _log_error_summary(diagnostic_log),
+                        _capture_error_summary(last_progress, diagnostic_log),
                     )
                 )
 
         completed_offset = 0
+        retired_master_files = 0
         completed_master_details = []
         groups = list(task_data['groups'])
         with tempfile.TemporaryDirectory(prefix='indi-allsky-dark-automation-') as temporary_dir:
@@ -2117,6 +2336,14 @@ def run_task(app, task_id, repository_root, stop_requested=None):
                     'gains': list(group['gains']),
                     'exposures': list(group['exposures']),
                     'progress_file': str(progress_path),
+                    'work_dir': str(temporary_path),
+                    'completed_master_sets': completed_offset,
+                    # The next group would only have to cool the camera again.
+                    'keep_cooler': (
+                        group_index < len(groups)
+                        and _group_uses_cooling(config, group)
+                        and _group_uses_cooling(config, groups[group_index])
+                    ),
                 })
                 _write_json_file(manifest_path, manifest)
                 command = build_dark_command(
@@ -2142,6 +2369,7 @@ def run_task(app, task_id, repository_root, stop_requested=None):
                         group_index,
                         len(groups),
                         tuple(completed_master_details),
+                        retired_master_files,
                     ),
                     stop_requested,
                 )
@@ -2152,7 +2380,9 @@ def run_task(app, task_id, repository_root, stop_requested=None):
                     group_index,
                     len(groups),
                     completed_master_details,
+                    retired_master_files,
                 )
+                retired_master_files = group_progress['retired_master_files']
                 with app.app_context():
                     update_data(progress=group_progress)
                 completed_master_details = list(
@@ -2176,7 +2406,7 @@ def run_task(app, task_id, repository_root, stop_requested=None):
                     raise DarkAutomationError(
                         'Dark capture stopped in group {0:d}: {1:s}'.format(
                             group_index,
-                            _log_error_summary(diagnostic_log),
+                            _capture_error_summary(last_progress, diagnostic_log),
                         )
                     )
 
@@ -2230,7 +2460,10 @@ def run_task(app, task_id, repository_root, stop_requested=None):
                     'completed_utc': _utc_now_text(),
                     'capture_restored': False,
                     'activated_master_files': activation['activated'],
-                    'retired_master_files': activation['deactivated'],
+                    # Most were already replaced when their new pair completed.
+                    'retired_master_files': (
+                        retired_master_files + activation['deactivated']
+                    ),
                 },
                 progress={
                     'phase': 'restoring_capture',
@@ -2244,6 +2477,7 @@ def run_task(app, task_id, repository_root, stop_requested=None):
         return 'success'
     except DarkAutomationCancelled as error:
         with app.app_context():
+            removal = load_task()[1].get('operation') == 'flush'
             update_data(
                 changes={
                     'status': 'cancelled',
@@ -2254,12 +2488,18 @@ def run_task(app, task_id, repository_root, stop_requested=None):
                 progress={
                     'phase': 'restoring_capture',
                     'message': (
+                        'Cancellation confirmed; no library file was deleted; '
+                        'restarting normal capture.'
+                        if removal else
                         'Cancellation confirmed; completed master sets remain active; '
                         'restarting normal capture.'
                     ),
                 },
                 state=TaskQueueState.EXPIRED,
-                result='Dark library capture cancelled',
+                result=(
+                    'Dark-library deletion cancelled'
+                    if removal else 'Dark library capture cancelled'
+                ),
             )
         return 'cancelled'
     except DarkAutomationReviewRequired as error:
@@ -2290,7 +2530,10 @@ def run_task(app, task_id, repository_root, stop_requested=None):
             )
         return 'review_required'
     except Exception as error:
+        logger.exception('Dark-library task %d failed', int(task_id))
         with app.app_context():
+            db.session.rollback()
+            removal = load_task()[1].get('operation') == 'flush'
             update_data(
                 changes={
                     'status': 'failed',
@@ -2300,6 +2543,8 @@ def run_task(app, task_id, repository_root, stop_requested=None):
                 progress={
                     'phase': 'restoring_capture',
                     'message': (
+                        'Library deletion stopped; restarting normal capture.'
+                        if removal else
                         'Dark capture stopped; completed master sets remain active; '
                         'restarting normal capture.'
                     ),
@@ -2309,59 +2554,77 @@ def run_task(app, task_id, repository_root, stop_requested=None):
             )
         return 'failed'
     finally:
-        try:
-            with app.app_context():
-                cleanup = cleanup_interrupted_capture_artifacts(
-                    db,
-                    (IndiAllSkyDbDarkFrameTable, IndiAllSkyDbBadPixelMapTable),
-                    darks_dir,
-                    task_ids=(task_id,),
-                )
-                cleanup_changes = {}
-                if cleanup['database_rows']:
-                    cleanup_changes['discarded_incomplete_database_rows'] = cleanup[
-                        'database_rows'
-                    ]
-                if cleanup['files']:
-                    cleanup_changes['discarded_incomplete_files'] = cleanup['files']
-                if cleanup['temporary_directories']:
-                    cleanup_changes['discarded_temporary_directories'] = cleanup[
-                        'temporary_directories'
-                    ]
-                if cleanup['warnings']:
-                    _cleanup_task, cleanup_task_data = load_task()
-                    cleanup_changes['cleanup_warnings'] = list(
-                        cleanup_task_data.get('cleanup_warnings') or ()
-                    ) + list(cleanup['warnings'])
-                if cleanup_changes:
-                    update_data(changes=cleanup_changes)
-        except Exception:
-            app.logger.exception('Unable to clean interrupted dark-capture artifacts')
+        if darks_dir is not None:
+            try:
+                with app.app_context():
+                    cleanup = cleanup_interrupted_capture_artifacts(
+                        db,
+                        (IndiAllSkyDbDarkFrameTable, IndiAllSkyDbBadPixelMapTable),
+                        darks_dir,
+                        task_ids=(task_id,),
+                    )
+                    cleanup_changes = {}
+                    if cleanup['database_rows']:
+                        cleanup_changes['discarded_incomplete_database_rows'] = cleanup[
+                            'database_rows'
+                        ]
+                    if cleanup['files']:
+                        cleanup_changes['discarded_incomplete_files'] = cleanup['files']
+                    if cleanup['warnings']:
+                        _cleanup_task, cleanup_task_data = load_task()
+                        cleanup_changes['cleanup_warnings'] = list(
+                            cleanup_task_data.get('cleanup_warnings') or ()
+                        ) + list(cleanup['warnings'])
+                    if cleanup_changes:
+                        update_data(changes=cleanup_changes)
+            except Exception:
+                logger.exception('Unable to clean interrupted dark-capture artifacts')
 
 
-def mark_capture_restored(app, task_id):
+def fail_unfinished_task(app, task_id, message):
+    """Close a task whose runner ended without storing a final status."""
     from .flask import db
     from .flask.models import IndiAllSkyDbTaskQueueTable
+    from .flask.models import TaskQueueState
 
     with app.app_context():
         task = IndiAllSkyDbTaskQueueTable.query.filter_by(id=int(task_id)).one()
-        _mark_task_capture_restored(task)
+        data = dict(task.data or {})
+        if data.get('status') in TERMINAL_STATUSES:
+            return False
+        data.update({
+            'status': 'failed',
+            'completed_utc': _utc_now_text(),
+            'error': str(message)[:1000],
+        })
+        progress = dict(data.get('progress') or {})
+        progress.update({
+            'phase': 'restoring_capture',
+            'message': 'The dark-library task stopped; restarting normal capture.',
+        })
+        data['progress'] = progress
+        task.data = data
+        task.state = TaskQueueState.FAILED
+        task.result = str(message)[:255]
         db.session.commit()
+        return True
 
 
-def mark_pending_capture_restored(app):
-    """Close terminal jobs left unrestored by a capture-service restart.
+def mark_pending_capture_restored(app, camera_ready=True):
+    """Close finished jobs once it is known whether normal capture is back.
 
-    The controller calls this only after its normal worker set has started, so
-    the durable UI state reflects the real recovery point rather than merely
-    the process startup.
+    The controller waits for the capture worker to initialize the camera, both
+    after a dark-library task and after a service restart. If that takes too
+    long the job is closed as well, with a message that says so.
     """
     from .flask import db
     from .flask.models import IndiAllSkyDbTaskQueueTable
+    from .flask.models import TaskQueueQueue
 
     restored_count = 0
     with app.app_context():
         tasks = IndiAllSkyDbTaskQueueTable.query\
+            .filter(IndiAllSkyDbTaskQueueTable.queue == TaskQueueQueue.MAIN)\
             .order_by(IndiAllSkyDbTaskQueueTable.createDate.desc())\
             .all()
         for task in tasks:
@@ -2372,7 +2635,7 @@ def mark_pending_capture_restored(app):
                 continue
             if data.get('capture_restored'):
                 continue
-            _mark_task_capture_restored(task)
+            _mark_task_capture_restored(task, camera_ready=camera_ready)
             restored_count += 1
 
         if restored_count:
@@ -2380,13 +2643,18 @@ def mark_pending_capture_restored(app):
     return restored_count
 
 
-def _mark_task_capture_restored(task):
+def _mark_task_capture_restored(task, camera_ready=True):
     data = dict(task.data or {})
     data['capture_restored'] = True
     progress = dict(data.get('progress') or {})
     progress['phase'] = data.get('status', 'complete')
     restore_state = data.get('capture_restore_state', CAPTURE_RESTORE_RUNNING)
-    if restore_state == CAPTURE_RESTORE_PAUSED:
+    if not camera_ready:
+        restore_phrase = (
+            'the camera is not ready for normal capture yet, check its connection '
+            'and the indi-allsky log'
+        )
+    elif restore_state == CAPTURE_RESTORE_PAUSED:
         restore_phrase = 'image capture remains paused as configured'
     elif restore_state == CAPTURE_RESTORE_SLEEPING:
         restore_phrase = 'image capture remains in daytime sleep until its configured schedule resumes'
@@ -2410,7 +2678,11 @@ def _mark_task_capture_restored(task):
         else:
             progress['message'] = 'Dark library complete; {0:s}.'.format(restore_phrase)
     elif data.get('status') == 'cancelled':
-        if data.get('capture_mode') == CAPTURE_MODE_TEMPERATURE_SERIES:
+        if data.get('operation') == 'flush':
+            progress['message'] = 'Library deletion cancelled; {0:s}.'.format(
+                restore_phrase,
+            )
+        elif data.get('capture_mode') == CAPTURE_MODE_TEMPERATURE_SERIES:
             progress['message'] = (
                 'Temperature series stopped; completed master sets remain active '
                 'and {0:s}.'.format(restore_phrase)
@@ -2433,6 +2705,8 @@ def _mark_task_capture_restored(task):
                     restore_phrase.capitalize(),
                 )
             )
+    elif data.get('operation') == 'flush':
+        progress['message'] = 'Library deletion failed; {0:s}.'.format(restore_phrase)
     else:
         progress['message'] = (
             'Completed master sets remain active; {0:s} after the capture error.'.format(
@@ -2566,6 +2840,7 @@ def _overall_progress(
         group_index,
         group_count,
         completed_master_details=(),
+        retired_offset=0,
 ):
     completed = offset + int(child_progress.get('completed_master_sets') or 0)
     message = child_progress.get('message') or 'Capturing group {0:d} of {1:d}.'.format(
@@ -2600,6 +2875,10 @@ def _overall_progress(
             (int(offset) * 2)
             + int(child_progress.get('activated_master_files') or 0),
             int(total) * 2,
+        ),
+        'retired_master_files': (
+            int(retired_offset)
+            + int(child_progress.get('retired_master_files') or 0)
         ),
         'temperature_set_started_utc': child_progress.get('temperature_set_started_utc'),
     }
@@ -2708,7 +2987,7 @@ def checkpoint_master_pair(db, models, new_frames, task_data):
 
 
 def cleanup_dark_capture_tempdirs(temp_root=None):
-    """Remove abandoned automation scratch directories after no child is running."""
+    """Remove automation scratch directories left behind by a killed service."""
     root = Path(temp_root or tempfile.gettempdir())
     removed = 0
     warnings = []
@@ -2717,10 +2996,13 @@ def cleanup_dark_capture_tempdirs(temp_root=None):
     except OSError as error:
         return {'directories': 0, 'warnings': [str(error)]}
 
+    current_user = os.getuid() if hasattr(os, 'getuid') else None
     for child in children:
         if not child.name.startswith(DARK_CAPTURE_TEMP_PREFIXES):
             continue
         try:
+            if current_user is not None and child.lstat().st_uid != current_user:
+                continue  # another account's installation shares this folder
             if child.is_symlink():
                 child.unlink()
             elif child.is_dir():
@@ -2740,152 +3022,95 @@ def cleanup_interrupted_capture_artifacts(
         task_ids=None,
         temp_root=None,
 ):
-    """Keep complete active/inactive pairs and delete every interrupted artifact."""
+    """Discard unfinished capture leftovers and nothing else.
+
+    A master set is committed as active in one transaction. Whatever is still
+    staged was therefore interrupted, and whatever has left that state belongs
+    to the library. Library entries are never removed here, even when a file is
+    missing or unreadable: storage may be offline, or a database may just have
+    been restored. Call this only while no capture process is running.
+    """
     darks_path = Path(darks_dir)
-    try:
-        resolved_darks_path = darks_path.resolve()
-    except (OSError, RuntimeError):
-        resolved_darks_path = darks_path.absolute()
-    warnings = []
+    result = {
+        'database_rows': 0,
+        'files': 0,
+        'temporary_directories': 0,
+        'warnings': [],
+    }
+    warnings = result['warnings']
     requested_task_ids = None
     if task_ids is not None:
         requested_task_ids = {str(value) for value in task_ids}
+    else:
+        # Every finished task has already removed its own scratch folder.
+        temp_cleanup = cleanup_dark_capture_tempdirs(temp_root=temp_root)
+        result['temporary_directories'] = temp_cleanup['directories']
+        warnings.extend(temp_cleanup['warnings'])
 
-    typed_entries = []
+    try:
+        if not darks_path.is_dir():
+            # New installation, or the image storage is not mounted.
+            return result
+        resolved_darks_path = darks_path.resolve()
+        stored_files = tuple(darks_path.iterdir())
+    except (OSError, RuntimeError) as error:
+        warnings.append('{0:s}: {1:s}'.format(str(darks_path), str(error)))
+        return result
+
+    staged_entries = []
     for model in models:
-        frame_type = 'dark' if 'DarkFrame' in model.__name__ else 'bpm'
-        typed_entries.extend((frame_type, frame) for frame in model.query.all())
+        for frame in model.query.all():
+            automation_data = _frame_automation_data(frame)
+            if not automation_data.get('generation_id') or bool(frame.active):
+                continue
+            if (
+                    requested_task_ids is not None
+                    and str(automation_data.get('task_id')) not in requested_task_ids
+            ):
+                continue
+            if library_entry_eligibility(frame)['state'] == ELIGIBILITY_STATE_STAGED:
+                staged_entries.append(frame)
 
-    groups = {}
-    invalid_entries = []
-    for frame_type, frame in typed_entries:
-        automation_data = _frame_automation_data(frame)
-        generation_id = str(automation_data.get('generation_id') or '')
-        if not generation_id:
-            continue
-        task_id = str(automation_data.get('task_id'))
-        if requested_task_ids is not None and task_id not in requested_task_ids:
-            continue
-        try:
-            group_key = (
-                int(frame.camera_id),
-                _library_master_key(frame, automation_data),
-            )
-        except (AttributeError, TypeError, ValueError):
-            invalid_entries.append(frame)
-            continue
-        group = groups.setdefault(group_key, {'dark': [], 'bpm': []})
-        group[frame_type].append(frame)
-
-    for group in groups.values():
-        entries = group['dark'] + group['bpm']
-        complete_pair = len(group['dark']) == 1 and len(group['bpm']) == 1
-        eligibility_states = [
-            library_entry_eligibility(frame)['state'] for frame in entries
-        ]
-        eligible_pair = (
-            complete_pair
-            and len(set(eligibility_states)) == 1
-            and eligibility_states[0]
-            in (ELIGIBILITY_STATE_ACTIVE, ELIGIBILITY_STATE_INACTIVE)
-            and all(
-                bool(frame.active)
-                == (eligibility_states[0] == ELIGIBILITY_STATE_ACTIVE)
-                for frame in entries
-            )
-        )
-        automation_identities = {
-            (
-                str(_frame_automation_data(frame).get('task_id')),
-                str(_frame_automation_data(frame).get('group_id') or ''),
-            )
-            for frame in entries
-        }
-        eligible_pair = eligible_pair and len(automation_identities) == 1
-        existing_pair = eligible_pair
-        if existing_pair:
-            for frame in entries:
-                try:
-                    if not Path(frame.getFilesystemPath()).is_file():
-                        existing_pair = False
-                        break
-                except (AttributeError, OSError, RuntimeError, TypeError, ValueError):
-                    existing_pair = False
-                    break
-        if existing_pair:
-            continue
-        invalid_entries.extend(entries)
-
-    invalid_paths = []
-    for frame in invalid_entries:
+    discarded_paths = []
+    for frame in staged_entries:
         try:
             file_path = Path(frame.getFilesystemPath()).resolve()
             file_path.relative_to(resolved_darks_path)
         except (AttributeError, OSError, RuntimeError, TypeError, ValueError):
             continue
-        invalid_paths.append(file_path)
+        discarded_paths.append(file_path)
 
-    invalid_identities = {id(frame) for frame in invalid_entries}
-    if invalid_entries:
+    if requested_task_ids is None:
+        pending_prefixes = (PENDING_MASTER_FILE_PREFIX,)
+    else:
+        pending_prefixes = tuple(
+            pending_master_filename(task_id, '') for task_id in requested_task_ids
+        )
+    discarded_paths.extend(
+        file_path for file_path in stored_files
+        if pending_prefixes and file_path.name.startswith(pending_prefixes)
+    )
+
+    if staged_entries:
         try:
-            for frame in invalid_entries:
+            for frame in staged_entries:
                 db.session.delete(frame)
             db.session.commit()
         except Exception:
             db.session.rollback()
             raise
+        result['database_rows'] = len(staged_entries)
 
-    removed_files = 0
-    for file_path in invalid_paths:
+    for file_path in discarded_paths:
         try:
             file_path.unlink()
-            removed_files += 1
+            result['files'] += 1
         except FileNotFoundError:
             pass
         except OSError as error:
             warnings.append('{0:s}: {1:s}'.format(str(file_path), str(error)))
 
-    referenced_paths = set()
-    for _frame_type, frame in typed_entries:
-        if id(frame) in invalid_identities:
-            continue
-        try:
-            referenced_paths.add(Path(frame.getFilesystemPath()).resolve())
-        except (AttributeError, OSError, RuntimeError, TypeError, ValueError):
-            continue
-
-    try:
-        master_files = tuple(darks_path.iterdir()) if darks_path.is_dir() else ()
-    except OSError as error:
-        master_files = ()
-        warnings.append('{0:s}: {1:s}'.format(str(darks_path), str(error)))
-    for file_path in master_files:
-        if not file_path.is_file() or not file_path.name.lower().startswith(
-                DARK_AUTOMATION_MASTER_FILE_PREFIXES
-        ):
-            continue
-        try:
-            resolved_path = file_path.resolve()
-        except OSError:
-            resolved_path = file_path.absolute()
-        if resolved_path in referenced_paths:
-            continue
-        try:
-            file_path.unlink()
-            removed_files += 1
-        except FileNotFoundError:
-            pass
-        except OSError as error:
-            warnings.append('{0:s}: {1:s}'.format(str(file_path), str(error)))
-
-    temp_cleanup = cleanup_dark_capture_tempdirs(temp_root=temp_root)
-    warnings.extend(temp_cleanup['warnings'])
-    return {
-        'database_rows': len(invalid_entries),
-        'files': removed_files,
-        'temporary_directories': temp_cleanup['directories'],
-        'warnings': warnings,
-    }
+    return result
 
 
 def _activate_generation(db, models, task_data):
@@ -3027,7 +3252,7 @@ def _frame_matches_approved_target(frame, group):
         if expected is not None and getattr(frame, frame_field, None) != expected:
             return False
     if not any(
-            abs(float(getattr(frame, 'gain')) - float(value)) <= 0.0001
+            abs(float(getattr(frame, 'gain')) - float(value)) <= GAIN_TOLERANCE
             for value in group.get('gains', ())
     ):
         return False
@@ -3089,14 +3314,6 @@ def _frame_matches_group_scope(frame, group, new_frames, temperature_range):
             return False
 
     frame_temperature = getattr(frame, 'temp', None)
-    target_temperature = group.get('temperature')
-    if target_temperature is not None:
-        if frame_temperature is None:
-            return False
-        return abs(
-            float(frame_temperature) - float(target_temperature)
-        ) <= float(temperature_range)
-
     group_new_temperatures = [
         getattr(new_frame, 'temp', None)
         for new_frame in new_frames
@@ -3104,6 +3321,20 @@ def _frame_matches_group_scope(frame, group, new_frames, temperature_range):
     ]
     if not group_new_temperatures:
         return False
+
+    target_temperature = group.get('temperature')
+    if target_temperature is not None:
+        def near_target(value):
+            return value is not None and abs(
+                float(value) - float(target_temperature)
+            ) <= float(temperature_range)
+
+        # A cooler may have failed or been refused. Masters taken at another
+        # temperature cannot replace a library captured at the target.
+        return near_target(frame_temperature) and all(
+            near_target(value) for value in group_new_temperatures
+        )
+
     if frame_temperature is None:
         return any(value is None for value in group_new_temperatures)
     return any(
@@ -3115,12 +3346,13 @@ def _frame_matches_group_scope(frame, group, new_frames, temperature_range):
 
 def _task_cancelled(app, task_id):
     from .flask import db
+    from .flask.models import IndiAllSkyDbStateTable
     from .flask.models import IndiAllSkyDbTaskQueueTable
 
     with app.app_context():
         db.session.expire_all()
         task = IndiAllSkyDbTaskQueueTable.query.filter_by(id=int(task_id)).one()
-        return bool((task.data or {}).get('cancel_requested'))
+        return task_cancel_requested(db, IndiAllSkyDbStateTable, task)
 
 
 def _read_progress(progress_path):
@@ -3146,6 +3378,12 @@ def _read_log_tail(log_path, line_count=8, max_chars=1000):
     return '\n'.join(useful[-line_count:])[-int(max_chars):]
 
 
+def _capture_error_summary(progress, diagnostic_log):
+    if (progress or {}).get('phase') == 'failed' and progress.get('message'):
+        return str(progress['message'])[:1000]
+    return _log_error_summary(diagnostic_log)
+
+
 def _log_error_summary(diagnostic_log):
     lines = [line.strip() for line in str(diagnostic_log or '').splitlines() if line.strip()]
     if not lines:
@@ -3157,6 +3395,46 @@ def _log_error_summary(diagnostic_log):
     if separator and short_name.endswith(('Error', 'Exception')) and message:
         return message[-1000:]
     return last_line[-1000:]
+
+
+def _group_uses_cooling(config, group):
+    return bool(config.get(
+        'CCD_COOLING_DAY' if group.get('capture_period') == 'day' else 'CCD_COOLING'
+    ))
+
+
+def _refresh_watchdog(app):
+    """Keep the service status current while the capture worker is stopped."""
+    from .flask import db
+    from .flask.models import IndiAllSkyDbStateTable
+
+    with app.app_context():
+        write_state_marker(db, IndiAllSkyDbStateTable, 'WATCHDOG', int(time.time()))
+
+
+def _interrupt_child(child):
+    try:
+        child.send_signal(signal.SIGINT)
+    except (OSError, ValueError):
+        child.terminate()
+
+
+def _stop_capture_child(child):
+    """End the capture process, giving it time to restore the camera first."""
+    for stop, grace_seconds in (
+            (_interrupt_child, 30.0),
+            (_terminate_process_group, 30.0),
+            (_kill_process_group, 10.0),
+    ):
+        if child.poll() is not None:
+            return
+        try:
+            stop(child)
+            child.wait(timeout=grace_seconds)
+            return
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    logger.error('The dark-capture process %s could not be stopped', child.pid)
 
 
 def _terminate_process_group(child):

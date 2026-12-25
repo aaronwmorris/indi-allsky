@@ -90,6 +90,7 @@ from .models import IndiAllSkyDbFitsImageTable
 from .models import IndiAllSkyDbPanoramaImageTable
 from .models import IndiAllSkyDbPanoramaVideoTable
 from .models import IndiAllSkyDbThumbnailTable
+from .models import IndiAllSkyDbStateTable
 from .models import IndiAllSkyDbTaskQueueTable
 from .models import IndiAllSkyDbNotificationTable
 from .models import IndiAllSkyDbUserTable
@@ -1438,7 +1439,51 @@ def _dark_active_config_id(view):
 def _dark_config_requires_reload(view):
     if not _dark_capture_controller_available(view):
         return False
-    return _dark_active_config_id(view) != int(view.indi_allsky_config_id)
+    active_config_id = _dark_active_config_id(view)
+    if active_config_id is None:
+        return True
+    return not dark_automation.configurations_match(
+        active_config_id,
+        view.indi_allsky_config_id,
+    )
+
+
+def _dark_task_status(task):
+    """Describe a task, including a cancellation its runner has not seen yet."""
+    return dark_automation.task_public_status(
+        task,
+        cancel_requested=dark_automation.task_cancel_requested(
+            db,
+            IndiAllSkyDbStateTable,
+            task,
+        ),
+    )
+
+
+def _withdraw_simultaneous_dark_task(task):
+    """Withdraw a new task if another request queued one at the same moment."""
+    db.session.expire_all()
+    earlier_task = _find_active_dark_task(
+        tasks=[other for other in _dark_task_candidates() if other.id < task.id],
+    )
+    if earlier_task is None:
+        return None
+    if not dark_automation.claim_task(
+            db,
+            IndiAllSkyDbTaskQueueTable,
+            task.id,
+            TaskQueueState.MANUAL,
+            TaskQueueState.EXPIRED,
+    ):
+        return None  # the controller has already decided about it
+    task.data = {
+        **task.data,
+        'status': 'cancelled',
+        'capture_restored': True,
+        'completed_utc': datetime.now(timezone.utc).isoformat(),
+    }
+    db.session.commit()
+    return earlier_task
 
 
 def _dark_library_table_summary(rows):
@@ -2095,7 +2140,14 @@ class AjaxDarkAutomationStartView(BaseView):
                 'error': 'Dark capture could not be queued. Wait a moment and try again.',
             }), 500
 
-        response = dark_automation.task_public_status(task)
+        earlier_task = _withdraw_simultaneous_dark_task(task)
+        if earlier_task is not None:
+            return jsonify({
+                'error': 'Another dark capture is already queued or running.',
+                'task_id': earlier_task.id,
+            }), 409
+
+        response = _dark_task_status(task)
         response['service_start_warning'] = service_start_warning
         return jsonify(response)
 
@@ -2346,7 +2398,14 @@ class AjaxDarkLibraryFlushView(BaseView):
                 'error': 'Library deletion could not be queued. Wait a moment and try again.',
             }), 500
 
-        response = dark_automation.task_public_status(task)
+        earlier_task = _withdraw_simultaneous_dark_task(task)
+        if earlier_task is not None:
+            return jsonify({
+                'error': 'Another dark-library task is already queued or running.',
+                'task_id': earlier_task.id,
+            }), 409
+
+        response = _dark_task_status(task)
         response['service_start_warning'] = service_start_warning
         return jsonify(response)
 
@@ -2531,8 +2590,13 @@ class AjaxDarkAutomationStatusView(BaseView):
 
         if (
                 task_data.get('status') == 'queued'
-                and task.createDate < (
-                    dark_automation.utc_now_naive() - timedelta(minutes=30)
+                and dark_automation.queued_task_expired(task_data)
+                and dark_automation.claim_task(
+                    db,
+                    IndiAllSkyDbTaskQueueTable,
+                    task.id,
+                    TaskQueueState.MANUAL,
+                    TaskQueueState.FAILED,
                 )
         ):
             task_data['status'] = 'failed'
@@ -2557,11 +2621,10 @@ class AjaxDarkAutomationStatusView(BaseView):
             )
             task_data['progress'] = progress
             task.data = task_data
-            task.state = TaskQueueState.FAILED
             task.result = 'Dark acquisition queue timeout'
             db.session.commit()
 
-        return jsonify(dark_automation.task_public_status(task))
+        return jsonify(_dark_task_status(task))
 
 
 class AjaxDarkAutomationCancelView(BaseView):
@@ -2579,26 +2642,20 @@ class AjaxDarkAutomationCancelView(BaseView):
         if task_data.get('owner') != _dark_automation_owner():
             return jsonify({'error': 'This dark-capture run is not available to this user.'}), 403
         if task_data.get('status') in dark_automation.TERMINAL_STATUSES:
-            return jsonify(dark_automation.task_public_status(task))
+            return jsonify(_dark_task_status(task))
 
-        task_data['cancel_requested'] = True
-        progress = dict(task_data.get('progress') or {})
-        if task.state == TaskQueueState.MANUAL:
-            task_data['status'] = 'cancelled'
-            task_data['completed_utc'] = datetime.now(timezone.utc).isoformat()
-            task_data['capture_restored'] = True
-            progress['phase'] = 'cancelled'
-            progress['message'] = 'Dark capture was cancelled before normal capture paused.'
-            task.state = TaskQueueState.EXPIRED
-            task.result = 'Dark acquisition cancelled'
-        else:
-            task_data['status'] = 'cancel_requested'
-            progress['phase'] = 'cancel_requested'
-            progress['message'] = dark_automation.CANCEL_REQUESTED_MESSAGE
-        task_data['progress'] = progress
-        task.data = task_data
-        db.session.commit()
-        return jsonify(dark_automation.task_public_status(task))
+        result = dark_automation.request_task_cancel(
+            db,
+            IndiAllSkyDbTaskQueueTable,
+            IndiAllSkyDbStateTable,
+            TaskQueueState,
+            task.id,
+        )
+        if result == dark_automation.CANCEL_RESULT_TOO_LATE:
+            return jsonify({
+                'error': 'The deletion has already started and can no longer be cancelled.',
+            }), 409
+        return jsonify(_dark_task_status(task))
 
 
 class ImageLagView(TemplateView):

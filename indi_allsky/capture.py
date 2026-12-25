@@ -16,6 +16,7 @@ import traceback
 
 import ephem
 
+from multiprocessing import Event
 from multiprocessing import Process
 #from threading import Thread
 
@@ -26,6 +27,7 @@ from .utils import IndiAllSkyDateCalcs
 from .utils import IndiAllSkyExposureUtils
 from .capture_state import CameraCapabilities
 from .capture_state import build_effective_capture_state
+from .capture_state import restore_camera_geometry
 from .capture_control import drain_worker_control_queue
 
 from .flask.models import TaskQueueQueue
@@ -47,6 +49,7 @@ from .flask import db
 from .flask.miscDb import miscDb
 
 from sqlalchemy.orm.exc import MultipleResultsFound
+from sqlalchemy.orm.exc import NoResultFound
 
 
 app = create_app()
@@ -228,6 +231,8 @@ class CaptureWorker(Process):
 
         self.name = 'Capture-{0:d}'.format(idx)
 
+        self.camera_ready = Event()  # set when the camera is initialized
+
         self.config = config
         self.error_q = error_q
         self.capture_q = capture_q
@@ -378,6 +383,11 @@ class CaptureWorker(Process):
             self._initialize()
 
             self._pre_run_tasks()
+
+            # initial exposures and settings can change the frame again
+            self._restoreDarkCaptureGeometry(finished=True)
+
+            self.camera_ready.set()
 
 
         next_frame_time = time.time()  # start immediately
@@ -1033,6 +1043,8 @@ class CaptureWorker(Process):
         # configuration needs to be performed before getting CCD_INFO
         self.indiclient.configureCcdDevice(self.indi_config)  # night config by default
 
+        self._restoreDarkCaptureGeometry()
+
 
         # Get Properties
         #ccd_properties = self.indiclient.getCcdDeviceProperties()
@@ -1646,6 +1658,33 @@ class CaptureWorker(Process):
         db.session.commit()
 
         self.upload_q.put({'task_id' : upload_task.id})
+
+
+    def _restoreDarkCaptureGeometry(self, finished=False):
+        """Undo the frame and binning of a dark capture that could not do so itself."""
+        try:
+            restore = json.loads(self._miscDb.getState('DARK_CAPTURE_RESTORE'))
+        except (NoResultFound, TypeError, ValueError):
+            return
+
+        if restore.get('camera_name') != self.camera_name:
+            return  # keep it for the camera it belongs to
+
+        try:
+            restore_camera_geometry(self.indiclient, restore['geometry'])
+        except Exception as e:
+            # Images with a wrong frame are visible and can be fixed. A worker
+            # that never starts again cannot.
+            logger.error('Unable to restore the camera frame after dark capture: %s', str(e))
+            self._miscDb.addNotification(
+                NotificationCategory.CAMERA,
+                'dark_capture_restore',
+                'The camera frame could not be restored after dark capture. Restart the camera and check the image size.',
+                expire=timedelta(hours=24),
+            )
+
+        if finished:
+            self._miscDb.removeState('DARK_CAPTURE_RESTORE')
 
 
     def _pre_run_tasks(self):

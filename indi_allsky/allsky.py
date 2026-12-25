@@ -29,6 +29,7 @@ from .config import IndiAllSkyConfig
 
 from . import constants
 from . import dark_automation
+from .capture_control import capture_worker_ready
 from .capture_control import request_worker_stop
 
 from .exceptions import TimeOutException
@@ -52,6 +53,7 @@ from .flask.models import IndiAllSkyDbStarTrailsTable
 from .flask.models import IndiAllSkyDbStarTrailsVideoTable
 from .flask.models import IndiAllSkyDbPanoramaImageTable
 from .flask.models import IndiAllSkyDbPanoramaVideoTable
+from .flask.models import IndiAllSkyDbStateTable
 from .flask.models import IndiAllSkyDbTaskQueueTable
 from .flask.models import IndiAllSkyDbTleDataTable
 
@@ -304,6 +306,9 @@ class IndiAllSky(object):
         self._terminate = False
         self._dark_automation_task_id = None
         self._dark_restore_audit_complete = False
+        self._dark_restore_deadline = (
+            time.monotonic() + dark_automation.CAPTURE_RESTORE_TIMEOUT_SECONDS
+        )
         self._capture_worker_stop_requested = False
 
         signal.signal(signal.SIGALRM, self.sigalarm_handler_main)
@@ -917,17 +922,7 @@ class IndiAllSky(object):
             self._startFileUploadWorkers()
 
             if not self._dark_restore_audit_complete:
-                try:
-                    restored_count = dark_automation.mark_pending_capture_restored(app)
-                except Exception as error:
-                    logger.error('Unable to update recovered dark acquisition tasks: %s', str(error))
-                else:
-                    if restored_count:
-                        logger.warning(
-                            'Marked %d interrupted dark acquisition task(s) as capture restored',
-                            restored_count,
-                        )
-                    self._dark_restore_audit_complete = True
+                self._reportCaptureRestored()
 
 
             # Queue externally defined tasks
@@ -956,20 +951,54 @@ class IndiAllSky(object):
                 Path(__file__).parent.parent,
                 stop_requested=lambda: self._shutdown,
             )
+        except Exception as error:
+            # Whatever happened to the task, normal capture has to come back.
+            logger.exception('Dark-library task %d ended unexpectedly', task_id)
+            try:
+                dark_automation.fail_unfinished_task(app, task_id, error)
+            except Exception:
+                logger.exception('Unable to record the failed dark-library task')
         finally:
             self._dark_automation_task_id = None
 
         if self._shutdown:
             return
 
-        # Restore the complete worker set before reporting capture as resumed.
         self._startCaptureWorker()
         self._startImageWorker(planned_restart=True)
         self._startVideoWorker(planned_restart=True)
         self._startSensorWorker(planned_restart=True)
         self._startFileUploadWorkers(planned_restart=True)
-        dark_automation.mark_capture_restored(app, task_id)
-        logger.warning('Normal capture restored after dark-library task %d', task_id)
+
+        # The capture worker still has to connect to the camera and check it.
+        # The main loop reports capture as restored once that has succeeded.
+        self._dark_restore_audit_complete = False
+        self._dark_restore_deadline = (
+            time.monotonic() + dark_automation.CAPTURE_RESTORE_TIMEOUT_SECONDS
+        )
+
+
+    def _reportCaptureRestored(self):
+        camera_ready = capture_worker_ready(self.capture_worker)
+        if not camera_ready and time.monotonic() < self._dark_restore_deadline:
+            return
+
+        try:
+            restored_count = dark_automation.mark_pending_capture_restored(
+                app,
+                camera_ready=camera_ready,
+            )
+        except Exception as error:
+            logger.error('Unable to update finished dark-library tasks: %s', str(error))
+            return
+
+        self._dark_restore_audit_complete = True
+        if not restored_count:
+            return
+        if camera_ready:
+            logger.warning('Normal capture restored after a dark-library task')
+        else:
+            logger.error('The camera did not become ready again after a dark-library task')
 
 
     def reload_handler(self):
@@ -1505,11 +1534,16 @@ class IndiAllSky(object):
         for task in old_task_list:
             task_data = dict(task.data or {})
             if task_data.get('action') == 'dark_automation':
+                removal_task = task_data.get('operation') == 'flush'
+                cancelled = dark_automation.task_cancel_requested(
+                    db,
+                    IndiAllSkyDbStateTable,
+                    task,
+                )
                 if (
                         task.state == TaskQueueState.MANUAL
-                        and task.createDate > (
-                            dark_automation.utc_now_naive() - timedelta(minutes=30)
-                        )
+                        and not cancelled
+                        and not dark_automation.queued_task_expired(task_data)
                 ):
                     # A dark job may have been submitted while a native
                     # service was stopped.  Preserve it so startup can accept
@@ -1517,22 +1551,24 @@ class IndiAllSky(object):
                     # covered-camera confirmation beyond this short window.
                     continue
 
-                task_data['status'] = (
-                    'cancelled' if task_data.get('cancel_requested') else 'failed'
-                )
+                task_data['status'] = 'cancelled' if cancelled else 'failed'
                 task_data['completed_utc'] = datetime.now(timezone.utc).isoformat()
-                task_data['error'] = (
-                    None
-                    if task_data.get('cancel_requested')
-                    else 'The capture service restarted during dark capture.'
-                )
+                if cancelled:
+                    task_data['error'] = None
+                    message = (
+                        'Library deletion was cancelled.' if removal_task
+                        else 'Dark capture was cancelled.'
+                    )
+                else:
+                    message = (
+                        'Library deletion stopped when the capture service restarted.'
+                        if removal_task else
+                        'Dark capture stopped when the capture service restarted.'
+                    )
+                    task_data['error'] = message
                 progress = dict(task_data.get('progress') or {})
                 progress['phase'] = task_data['status']
-                progress['message'] = (
-                    'Dark capture was cancelled.'
-                    if task_data['status'] == 'cancelled'
-                    else 'Dark capture stopped when the capture service restarted.'
-                )
+                progress['message'] = message
                 task_data['progress'] = progress
                 task.data = task_data
 
@@ -1648,6 +1684,18 @@ class IndiAllSky(object):
                     task.setSuccess('Updated paused status')
 
                 elif action == 'dark_automation':
+                    # The page may cancel or expire this task at any moment.
+                    # From here on only the controller writes its data.
+                    if not dark_automation.claim_task(
+                            db,
+                            IndiAllSkyDbTaskQueueTable,
+                            task.id,
+                            TaskQueueState.MANUAL,
+                            TaskQueueState.QUEUED,
+                    ):
+                        logger.warning('Dark-library task is no longer waiting')
+                        continue
+
                     if self._dark_automation_task_id is not None:
                         logger.warning('Skipping duplicate dark automation task')
                         task_data = dict(task.data or {})
@@ -1666,9 +1714,20 @@ class IndiAllSky(object):
                         continue
 
                     task_data = dict(task.data or {})
-                    if task_data.get('cancel_requested'):
+                    if dark_automation.task_cancel_requested(
+                            db,
+                            IndiAllSkyDbStateTable,
+                            task,
+                    ):
                         task_data['status'] = 'cancelled'
                         task_data['completed_utc'] = datetime.now(timezone.utc).isoformat()
+                        task_data['capture_restored'] = True
+                        progress = dict(task_data.get('progress') or {})
+                        progress.update({
+                            'phase': 'cancelled',
+                            'message': 'Cancelled before normal capture paused.',
+                        })
+                        task_data['progress'] = progress
                         task.data = task_data
                         task.setExpired()
                         continue
@@ -1676,6 +1735,7 @@ class IndiAllSky(object):
                     if dark_automation.reject_task_for_config_drift(
                             task,
                             self._config_obj.config_id,
+                            settings_match=dark_automation.configurations_match,
                     ):
                         logger.warning(
                             'Dark-library task requires a service reload before capture'

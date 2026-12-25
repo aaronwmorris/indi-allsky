@@ -48,6 +48,7 @@ from indi_allsky.dark_automation import flush_camera_library
 from indi_allsky.dark_automation import flush_library_batches
 from indi_allsky.dark_automation import library_selection_batches_signature
 from indi_allsky.dark_automation import normalize_execution_request
+from indi_allsky.dark_automation import pending_master_filename
 from indi_allsky.dark_automation import recommended_stacking_method
 from indi_allsky.dark_automation import reject_task_for_config_drift
 from indi_allsky.dark_automation import select_camera_library_entries
@@ -2798,12 +2799,14 @@ def test_builder_master_filenames_use_a_legacy_independent_namespace():
         automation_master_filename('legacy.fit')
 
 
-def test_interrupted_artifact_cleanup_preserves_only_complete_eligible_pairs(tmp_path):
+def test_interrupted_artifact_cleanup_discards_only_staged_masters_and_pending_files(tmp_path):
     darks_dir = tmp_path.joinpath('darks')
     darks_dir.mkdir()
-    scratch_dir = tmp_path.joinpath('indi-allsky-dark-source-abandoned')
+    scratch_dir = tmp_path.joinpath('indi-allsky-dark-automation-abandoned')
     scratch_dir.mkdir()
     scratch_dir.joinpath('source.fit').write_bytes(b'source')
+    cli_scratch_dir = tmp_path.joinpath('indi-allsky-dark-source-other-program')
+    cli_scratch_dir.mkdir()
 
     dark_model = _automation_model('IndiAllSkyDbDarkFrameTable')
     bpm_model = _automation_model('IndiAllSkyDbBadPixelMapTable')
@@ -2860,6 +2863,7 @@ def test_interrupted_artifact_cleanup_preserves_only_complete_eligible_pairs(tmp
     )
     orphan_path = master_path('bpm_automation_orphan.fit')
     legacy_orphan_path = master_path('dark_legacy_orphan.fit')
+    pending_path = master_path(pending_master_filename(41, 'dark_automation_pending.fit'))
     dark_model.query = _FakeQuery([
         valid_dark,
         inactive_dark,
@@ -2877,23 +2881,26 @@ def test_interrupted_artifact_cleanup_preserves_only_complete_eligible_pairs(tmp
     )
 
     assert result == {
-        'database_rows': 3,
-        'files': 4,
+        'database_rows': 2,
+        'files': 3,
         'temporary_directories': 1,
         'warnings': [],
     }
     assert session.committed is True
-    assert set(session.deleted) == {staged_dark, staged_bpm, incomplete_dark}
+    assert set(session.deleted) == {staged_dark, staged_bpm}
     assert Path(valid_dark.getFilesystemPath()).is_file()
     assert Path(valid_bpm.getFilesystemPath()).is_file()
     assert Path(inactive_dark.getFilesystemPath()).is_file()
     assert Path(inactive_bpm.getFilesystemPath()).is_file()
     assert not Path(staged_dark.getFilesystemPath()).exists()
     assert not Path(staged_bpm.getFilesystemPath()).exists()
-    assert not Path(incomplete_dark.getFilesystemPath()).exists()
-    assert not orphan_path.exists()
+    # Without its partner or library entry a master may still be restored.
+    assert Path(incomplete_dark.getFilesystemPath()).is_file()
+    assert orphan_path.is_file()
     assert legacy_orphan_path.is_file()
+    assert not pending_path.exists()
     assert not scratch_dir.exists()
+    assert cli_scratch_dir.is_dir()
 
 
 def test_interrupted_cleanup_keeps_files_when_database_cleanup_cannot_commit(tmp_path):

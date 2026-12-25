@@ -34,6 +34,8 @@ COVERAGE_STATUSES = (
 
 
 DEFAULT_TEMPERATURE_RANGE = 5.0
+# Capture shares gains as whole thousandths and rounds them down.
+GAIN_TOLERANCE = 0.0011
 MIN_TEMPERATURE_RANGE = 0.1
 MAX_TEMPERATURE_RANGE = 50.0
 DARK_LIBRARY_CAMERA_DATA_KEY = 'dark_library'

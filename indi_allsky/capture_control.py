@@ -38,3 +38,8 @@ def drain_worker_control_queue(control_queue):
             unknown_actions.append(action)
 
     return stop_requested, time_offset, unknown_actions
+
+
+def capture_worker_ready(worker):
+    """Return whether a live capture worker has finished initializing its camera."""
+    return bool(worker is not None and worker.is_alive() and worker.camera_ready.is_set())
