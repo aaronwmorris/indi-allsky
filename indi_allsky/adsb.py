@@ -138,7 +138,7 @@ class AdsbAircraftHttpWorker(Thread):
         keys are skipped. Coordinate values and numeric altitude values are
         converted directly; malformed values can raise conversion errors.
         Earth-curvature drop-off is subtracted before calculating apparent
-        altitude; this avoids treating distant aircraft below the geometric
+        altitude. This avoids treating distant aircraft below the geometric
         horizon as visible. The configured minimum apparent altitude is then
         applied to keep low aircraft out of the overlay.
 
