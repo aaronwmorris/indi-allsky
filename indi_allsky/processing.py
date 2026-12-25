@@ -3320,10 +3320,11 @@ class ImageProcessor(object):
         label_data['rain_status'] = rain_sensor_status
 
 
-        if i_ref.cloudiness_index is None:
+        cloudiness_index = i_ref.cloudiness_index
+        if not isinstance(cloudiness_index, (int, float)):
             label_data['cloudiness_index'] = 'N/A'
         else:
-            label_data['cloudiness_index'] = '{0:0.0f}'.format(i_ref.cloudiness_index)
+            label_data['cloudiness_index'] = '{0:0.0f}'.format(cloudiness_index)
 
 
         # dew heater
