@@ -127,6 +127,30 @@ def test_calibrate_fallback_black_level_and_manual_offset(calib_processor):
         ip.calibrate()
         assert np.all(i_ref.hdulist[0].data < 500)
 
+    # Regression test (discussion #3448): CHW (3, H, W) array with W > 128 and underflow clamp
+    i_ref.calibrated = False
+    i_ref.hdulist[0].data = np.full((3, 16, 200), 100, dtype=np.uint16)
+    i_ref.hdulist[0].data[0, 0, 0] = 500
+    ip.max_bit_depth = 16
+    ip.config['IMAGE_CALIBRATE_MANUAL_OFFSET'] = 256
+    with patch.object(ip, '_apply_calibration', side_effect=CalibrationNotFound('No dark')):
+        ip.calibrate()
+        assert i_ref.hdulist[0].data.dtype == np.uint16
+        assert i_ref.hdulist[0].data[0, 0, 0] == 244
+        assert i_ref.hdulist[0].data[1, 0, 0] == 0
+
+    # Same regression for libcamera_raw black_level_scaled on CHW (3, H, W) with W > 128
+    ip.libcamera_raw = True
+    i_ref.calibrated = False
+    i_ref.hdulist[0].data = np.full((3, 16, 200), 100, dtype=np.uint16)
+    i_ref.hdulist[0].data[2, 1, 5] = 400
+    with patch.object(ip, '_apply_calibration', side_effect=CalibrationNotFound('No dark')):
+        ip.calibrate(libcamera_black_level=256)
+        assert i_ref.calibrated is True
+        assert i_ref.hdulist[0].data.dtype == np.uint16
+        assert i_ref.hdulist[0].data[2, 1, 5] == 144
+        assert i_ref.hdulist[0].data[0, 0, 0] == 0
+
 
 def make_mock_query(first_result):
     mock_q = MagicMock()

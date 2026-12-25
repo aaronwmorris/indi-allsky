@@ -1289,15 +1289,19 @@ class ImageProcessor(object):
                     black_level_scaled = int(libcamera_black_level) >> (16 - self.max_bit_depth)
                     logger.info('Black level (scaled): %d', black_level_scaled)
 
-                    # use opencv to prevent underruns
-                    i_ref.hdulist[0].data = cv2.subtract(i_ref.hdulist[0].data, black_level_scaled)
+                    # use numpy to prevent underflows and handle CHW (3, H, W) arrays
+                    data = i_ref.hdulist[0].data
+                    black_level_val = data.dtype.type(max(0, black_level_scaled))
+                    i_ref.hdulist[0].data = numpy.maximum(data, black_level_val) - black_level_val
 
                     i_ref.calibrated = True
             elif manual_offset:
                 manual_offset_scaled = int(manual_offset) >> (16 - self.max_bit_depth)
                 logger.info('Applying manual offset (scaled): %d', manual_offset_scaled)
 
-                i_ref.hdulist[0].data = cv2.subtract(i_ref.hdulist[0].data, manual_offset_scaled)
+                data = i_ref.hdulist[0].data
+                manual_offset_val = data.dtype.type(max(0, manual_offset_scaled))
+                i_ref.hdulist[0].data = numpy.maximum(data, manual_offset_val) - manual_offset_val
 
 
     def _apply_calibration(self, i_ref):
@@ -1499,7 +1503,7 @@ class ImageProcessor(object):
                     pass
 
 
-            data_calibrated = cv2.subtract(data, master_dark)
+            data_calibrated = numpy.maximum(data, master_dark) - master_dark
         elif data.dtype.type == numpy.uint8:
             if self.config.get('IMAGE_CALIBRATE_FIX_HOLES'):
                 hole_thold = self.config.get('IMAGE_CALIBRATE_HOLE_THOLD', 30)
@@ -1520,7 +1524,7 @@ class ImageProcessor(object):
                     i_ref.hole_mask = numpy.maximum.reduce([master_dark[0], master_dark[1], master_dark[2]]) > int(255 * (hole_thold / 100))
 
 
-            data_calibrated = cv2.subtract(data, master_dark)
+            data_calibrated = numpy.maximum(data, master_dark) - master_dark
         else:
             # this should never happen
             raise CalibrationNotFound('Unknown image data type: {0:s}'.format(str(data.dtype.type)))
