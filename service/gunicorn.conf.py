@@ -9,5 +9,5 @@ reload                  = True
 reload_engine           = 'inotify'
 umask                   = 0o0022
 
-# Not necessary for sockets.  May need to be locked down for a reverse proxy.
-forwarded_allow_ips     = '*'
+# Restrict forwarded headers to local reverse proxy
+forwarded_allow_ips     = '127.0.0.1'
