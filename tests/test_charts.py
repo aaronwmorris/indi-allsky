@@ -1254,7 +1254,12 @@ def create_chart_preview(login_disabled=True, save_error=None, csrf_enabled=Fals
         <style>body{padding:16px}main{max-width:1200px;margin:auto}nav{display:flex;gap:20px;margin-bottom:20px}</style>
         {% block head %}{% endblock %}</head><body><main><nav><a href="/settings">Settings</a><a href="/charts">Charts</a>
         <a href="/latest">Latest image</a><a href="/canvas">Latest canvas</a></nav>{% block content %}{% endblock %}</main></body></html>'''
-    application.jinja_loader = ChoiceLoader([DictLoader({'base.html': base}), application.jinja_loader])
+    application.jinja_loader = ChoiceLoader([DictLoader({
+        'base.html': base,
+        # Render the real production templates so this preview catches template regressions.
+        'charts.html': (ROOT / 'indi_allsky/flask/templates/charts.html').read_text(encoding='utf-8'),
+        'config/charts.html': (ROOT / 'indi_allsky/flask/templates/config/charts.html').read_text(encoding='utf-8'),
+    }), application.jinja_loader])
     custom = [{'id': 'custom_{0}'.format(index), 'source': 'sensor_user_{0}'.format(index),
                'label': 'Sky temperature' if index == 0 else 'Sensor {0}'.format(index), 'min': None} for index in range(12)]
     configuration = {'CHARTS': chart_configuration({'CHARTS': {'CUSTOM': custom, 'OVERLAY_IDS': ['custom_0', 'stars']}})}
