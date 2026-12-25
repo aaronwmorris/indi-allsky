@@ -41,6 +41,8 @@ from .. import constants
 
 logger = logging.getLogger('indi_allsky')
 
+_UNSET = object()
+
 
 class miscDb(object):
     def __init__(self, config):
@@ -1192,14 +1194,19 @@ class miscDb(object):
         self.setState(key, value, encrypted=True)
 
 
-    def getState(self, key):
+    def getState(self, key, default=_UNSET):
         # all values must be upper-case strings
         key_upper = str(key).upper()
 
-        # not catching NoResultFound
-        state = IndiAllSkyDbStateTable.query\
-            .filter(IndiAllSkyDbStateTable.key == key_upper)\
-            .one()
+        try:
+            state = IndiAllSkyDbStateTable.query\
+                .filter(IndiAllSkyDbStateTable.key == key_upper)\
+                .one()
+        except NoResultFound:
+            if default is not _UNSET:
+                return default
+
+            raise
 
 
         if state.encrypted:

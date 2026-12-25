@@ -540,6 +540,13 @@ class CaptureWorker(Process):
                 self.getGpsPosition()
 
 
+                shutter_cfg = self.config.get('SHUTTER', {})
+                shutter_closed_pause = (
+                    bool(shutter_cfg.get('CLASSNAME'))
+                    and bool(shutter_cfg.get('PAUSE_CAPTURE_WHEN_CLOSED'))
+                    and str(self._miscDb.getState('SHUTTER_STATE', default='unknown')).lower() == 'closed'
+                )
+
                 if self.config.get('CAPTURE_PAUSE'):
                     logger.warning('*** CAPTURE PAUSED ***')
 
@@ -559,6 +566,27 @@ class CaptureWorker(Process):
 
 
                     time.sleep(31)  # prime number
+                    continue
+
+                elif shutter_closed_pause:
+                    logger.info('Shutter closed, pausing capture')
+
+                    now_time = time.time()
+                    self._miscDb.setState('WATCHDOG', int(now_time))
+                    self._miscDb.setState('STATUS', constants.STATUS_PAUSED)
+                    current_status = constants.STATUS_PAUSED
+
+                    if self._shutdown:
+                        logger.warning('Shutting down')
+                        self.indiclient.disableCcdCooler()  # safety
+
+                        self.indiclient.disconnectServer()
+
+                        logger.warning('Goodbye')
+                        return
+
+
+                    time.sleep(15)
                     continue
 
                 elif not self.night and not self.config.get('DAYTIME_CAPTURE'):
