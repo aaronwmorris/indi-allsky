@@ -675,7 +675,7 @@ class LatestRawImageRedirect(LatestImageRedirect):
 
 class LatestThumbnailRedirect(LatestImageRedirect):
 
-    def getLatestImage(self, camera_id):
+    def getLatestImage(self, camera_id, night=None):
         latest_image_thumbnail_entry = db.session.query(
             IndiAllSkyDbImageTable,
             IndiAllSkyDbThumbnailTable,
@@ -1324,16 +1324,17 @@ class JsonImageLoopView(JsonView):
     def getLoopImages(self, camera_id, loop_dt, history_seconds):
         ts_minus_seconds = loop_dt - timedelta(seconds=history_seconds)
 
+        query_filters = [
+            IndiAllSkyDbCameraTable.id == camera_id,
+            self.model.createDate > ts_minus_seconds,
+            self.model.createDate < loop_dt,
+        ]
+        if hasattr(self.model, 'exclude'):
+            query_filters.append(self.model.exclude == sa_false())
+
         latest_images_q = self.model.query\
             .join(self.model.camera)\
-            .filter(
-                and_(
-                    IndiAllSkyDbCameraTable.id == camera_id,
-                    self.model.exclude == sa_false(),
-                    self.model.createDate > ts_minus_seconds,
-                    self.model.createDate < loop_dt,
-                )
-            )
+            .filter(and_(*query_filters))
 
 
         local = True  # default to local assets
@@ -1712,8 +1713,8 @@ class JsonRawImageLoopView(JsonImageLoopView):
             'last' : 0,
         }
 
-        # jsqm, camera, device
-        return sqm_data, sqm_data, sqm_data
+        # jsqm, camera sqm mag, camera sqm adu, device sqm mag
+        return sqm_data, sqm_data, sqm_data, sqm_data
 
 
     def getStarsData(self, *args):
@@ -2186,7 +2187,7 @@ class ConfigView(FormView):
         context['camera_maxBinning'] = self.camera.maxBinning
         context['camera_minExposure'] = self.camera.minExposure
 
-        if self.camera.maxExposure > 120:
+        if self.camera.maxExposure and self.camera.maxExposure > 120:
             context['camera_maxExposure'] = 120
         else:
             context['camera_maxExposure'] = self.camera.maxExposure
@@ -4442,7 +4443,7 @@ class AjaxSetTimeView(BaseView):
 
         app.logger.warning('Disabling NTP time sync')
         manager.SetNTP(False, False)  # disable time sync
-        time.sleep(5.0)  # give enough time for time sync to diable
+        time.sleep(5.0)  # give enough time for time sync to disable
 
         r2 = manager.SetTime(epoch_msec, False, False)
 
@@ -4985,7 +4986,7 @@ class Fits2JpegView(BaseView):
         image_processor.convert_16bit_to_8bit()
 
 
-        # verticle flip
+        # vertical flip
         if p_config.get('IMAGE_FLIP_V'):
             image_processor.flip_v()
 
@@ -5607,14 +5608,19 @@ class SystemInfoView(TemplateView):
         else:
             context['cpu_bits'] = 32
 
-        context['gunicorn_version'] = importlib.metadata.version('gunicorn')
-        context['cryptography_version'] = importlib.metadata.version('cryptography')
-        context['ephem_version'] = importlib.metadata.version('ephem')
-        context['numpy_version'] = importlib.metadata.version('numpy')
-        context['astropy_version'] = importlib.metadata.version('astropy')
-        context['flask_version'] = importlib.metadata.version('flask')
-        context['dbus_python_version'] = importlib.metadata.version('dbus-python')
+        def _get_package_version(name, fallback="Not installed"):
+            try:
+                return importlib.metadata.version(name)
+            except (importlib.metadata.PackageNotFoundError, Exception):
+                return fallback
 
+        context['gunicorn_version'] = _get_package_version('gunicorn')
+        context['cryptography_version'] = _get_package_version('cryptography')
+        context['ephem_version'] = _get_package_version('ephem')
+        context['numpy_version'] = _get_package_version('numpy')
+        context['astropy_version'] = _get_package_version('astropy')
+        context['flask_version'] = _get_package_version('flask')
+        context['dbus_python_version'] = _get_package_version('dbus-python')
 
         try:
             import pkgconfig
@@ -5625,37 +5631,16 @@ class SystemInfoView(TemplateView):
         except pkgconfig.pkgconfig.PackageNotFoundError:
             context['libindi_version'] = 'Info not available'
 
+        context['pyindi_client_version'] = _get_package_version('pyindi-client')
 
-        try:
-            context['pyindi_client_version'] = importlib.metadata.version('pyindi-client')
-        except importlib.metadata.PackageNotFoundError:
-            context['pyindi_client_version'] = 'Not installed'
+        opencv_ver = _get_package_version('opencv-python-headless', None)
+        if not opencv_ver:
+            opencv_ver = _get_package_version('opencv-python', 'Not installed')
+        context['opencv_python_version'] = opencv_ver
 
-
-        try:
-            context['opencv_python_version'] = importlib.metadata.version('opencv-python-headless')
-        except importlib.metadata.PackageNotFoundError:
-            try:
-                context['opencv_python_version'] = importlib.metadata.version('opencv-python')
-            except importlib.metadata.PackageNotFoundError:
-                context['opencv_python'] = 'Not installed'
-
-
-        try:
-            context['pycurl_version'] = importlib.metadata.version('pycurl')
-        except importlib.metadata.PackageNotFoundError:
-            context['pycurl_version'] = 'Not installed'
-
-        try:
-            context['pahomqtt_version'] = importlib.metadata.version('paho_mqtt')
-        except importlib.metadata.PackageNotFoundError:
-            context['pahomqtt_version'] = 'Not installed'
-
-
-        try:
-            context['skyfield_version'] = importlib.metadata.version('skyfield')
-        except importlib.metadata.PackageNotFoundError:
-            context['skyfield_version'] = 'Not installed'
+        context['pycurl_version'] = _get_package_version('pycurl')
+        context['pahomqtt_version'] = _get_package_version('paho_mqtt')
+        context['skyfield_version'] = _get_package_version('skyfield')
 
 
         context['now'] = self.camera_now
@@ -7856,7 +7841,7 @@ class AjaxFocusControllerView(BaseView):
         direction = str(request.json['DIRECTION'])
         degrees = int(request.json['STEP_DEGREES'])
 
-        app.logger.info('Focusing: {0:s}', direction)
+        app.logger.info('Focusing: %s', direction)
 
         try:
             focuser_interface = IndiAllSkyFocuserInterface(self.indi_allsky_config)
@@ -7996,7 +7981,7 @@ class AjaxLensSolverView(BaseView):
             result = solver.solve(
                 image_file, latitude, longitude, obstime_unix, values,
                 lens_altitude=values.get('LENS_ALTITUDE', self.camera.alt),
-                pointing_azimuth=values.get('POINTING_AZIMUTH', self.camera.data.get('vs_pointing_azimuth', 0.0)),
+                pointing_azimuth=values.get('POINTING_AZIMUTH', (self.camera.data or {}).get('vs_pointing_azimuth', 0.0)),
                 **hints)
             if result.get('calibration'):
                 result['calibration']['camera_uuid'] = self.camera.uuid
@@ -9304,6 +9289,7 @@ class JsonImageProcessingView(JsonView):
                 'processing_elapsed_s' : 0.0,
                 'message' : 'No FITS images found',
             }
+            return jsonify(json_data)
         try:
             filename_p = fits_entry.getLocalOrCachedPath(s3_prefix=self.s3_prefix)
         except Exception as e:
@@ -9632,7 +9618,7 @@ class JsonImageProcessingView(JsonView):
             image_processor.rotate_angle()
 
 
-            # verticle flip
+            # vertical flip
             image_processor.flip_v()
 
             # horizontal flip
@@ -9743,7 +9729,7 @@ class JsonImageProcessingView(JsonView):
                 image_processor.rotate_angle()
 
 
-            # verticle flip
+            # vertical flip
             if p_config.get('IMAGE_FLIP_V'):
                 image_processor.flip_v()
 

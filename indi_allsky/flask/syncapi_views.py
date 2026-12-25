@@ -643,7 +643,7 @@ class SyncApiImageView(SyncApiBaseImageView):
                 image_metadata['keogram_pixels'],
             )
 
-        return super(SyncApiImageView, self).processPost(camera, image_metadata, tmp_file_p, overwrite=False)
+        return super(SyncApiImageView, self).processPost(camera, image_metadata, tmp_file_p, overwrite=overwrite)
 
 
 class SyncApiVideoView(SyncApiBaseView):
