@@ -67,10 +67,10 @@ def test_sensor_worker_initialization_and_control(sensor_worker_setup):
     worker.init_sensors()
     worker.init_gpio()
     worker.init_dew_heater()
-    worker.init_fan()
+    worker.init_fans()
 
     assert worker.dew_heater is not None
-    assert worker.fan is not None
+    assert len(worker.fans) > 0
     assert worker.gpio is not None
 
     # Test day/night transition
@@ -142,7 +142,7 @@ def test_sensor_worker_night_day_branches(sensor_worker_setup):
     worker = sensor_worker_setup
     worker.init_gpio()
     worker.init_dew_heater()
-    worker.init_fan()
+    worker.init_fans()
 
     # Night mode with FAN.ENABLE_NIGHT = False
     worker.config['FAN']['ENABLE_NIGHT'] = False
@@ -340,7 +340,7 @@ def test_sensor_worker_dew_heater_thresholds_branches(sensor_worker_setup):
 
 def test_sensor_worker_fan_thresholds_branches(sensor_worker_setup):
     worker = sensor_worker_setup
-    worker.init_fan()
+    worker.init_fans()
 
     # 1. THOLD_ENABLE = False
     worker.config['FAN']['THOLD_ENABLE'] = False
