@@ -143,12 +143,10 @@ class TestVideoWorkerGenerateCustomVideo:
         task.setRunning.assert_called_once()
         task.setFailed.assert_called_once_with('Custom timelapse start_date must be before end_date')
 
-    def test_no_images_sets_failed(self):
-        from indi_allsky.flask import create_app
+    def test_no_images_sets_failed(self, flask_app):
         from indi_allsky.flask.models import IndiAllSkyDbCameraTable
         from indi_allsky.flask.models import IndiAllSkyDbImageTable
 
-        flask_app = create_app()
         worker = self._make_worker()
         task = MagicMock()
         camera = SimpleNamespace(id=1)
@@ -169,12 +167,10 @@ class TestVideoWorkerGenerateCustomVideo:
 
         task.setFailed.assert_called_once_with('No images found in selected time range')
 
-    def test_valid_range_calls_build_mini_video(self):
-        from indi_allsky.flask import create_app
+    def test_valid_range_calls_build_mini_video(self, flask_app):
         from indi_allsky.flask.models import IndiAllSkyDbCameraTable
         from indi_allsky.flask.models import IndiAllSkyDbImageTable
 
-        flask_app = create_app()
         worker = self._make_worker()
         worker._buildMiniVideo = MagicMock()
         task = MagicMock()
@@ -211,12 +207,9 @@ class TestVideoWorkerGenerateCustomVideo:
 
 
 class TestWsControlCustomTimelapse:
-    def test_ws_control_generate_custom_timelapse_and_get_task_status(self):
-        from indi_allsky.flask import create_app
+    def test_ws_control_generate_custom_timelapse_and_get_task_status(self, flask_app):
         from indi_allsky.flask.models import IndiAllSkyDbCameraTable
         from indi_allsky.flask.models import IndiAllSkyDbTaskQueueTable
-
-        flask_app = create_app()
 
         fake_ws = MagicMock()
         fake_ws.receive.side_effect = [

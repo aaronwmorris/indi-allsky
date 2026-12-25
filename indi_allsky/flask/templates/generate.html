@@ -153,7 +153,7 @@ var camera_id = {{ camera_id }};
             </div>
 
             <form id="form_custom_timelapse" onsubmit="return false;" class="tw:flex tw:flex-col tw:gap-5">
-                {{ form_custom_timelapse.csrf_token(id='custom_csrf_token') }}
+                {% if form_custom_timelapse.csrf_token is defined %}{{ form_custom_timelapse.csrf_token(id='custom_csrf_token') }}{% endif %}
                 {{ form_custom_timelapse.CAMERA_ID(id='CUSTOM_CAMERA_ID') }}
                 {% if not fish2pano_enable %}
                 <input type="hidden" id="CUSTOM_SOURCE_TYPE" name="SOURCE_TYPE" value="standard">
