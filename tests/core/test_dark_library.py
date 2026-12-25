@@ -406,6 +406,17 @@ def test_libcamera_profiles_preserve_day_night_bit_depth_and_cooling_targets():
     assert profiles['sqm_day'].temperature == 35
 
 
+def test_cooler_target_is_not_matched_if_a_script_supplies_the_temperature():
+    config = _config()
+    config['CCD_COOLING'] = True
+    config['CCD_TEMP'] = -10
+    config['CCD_TEMP_SCRIPT'] = '/usr/local/bin/camera-temperature'
+
+    state = build_effective_capture_state(config, _capabilities())
+
+    assert {profile.temperature for profile in state.profiles} == {None}
+
+
 def test_libcamera_white_balance_omits_day_profiles_and_blocks_night_capture():
     config = _config()
     config['CAMERA_INTERFACE'] = 'libcamera_imx477'
@@ -1246,7 +1257,6 @@ def test_adjusted_execution_plan_is_validated_and_counted():
         'strategy': 'refresh',
         'method': 'sigmaclip',
         'frame_count': 12,
-        'temperature_source': 'auto',
         'config_signature': plan.config_signature,
         'groups': [{
             'id': source_group['id'],
@@ -1265,7 +1275,6 @@ def test_adjusted_execution_plan_is_validated_and_counted():
 
     assert execution['target_count'] == 6
     assert execution['frame_count'] == 12
-    assert execution['temperature_source'] == 'auto'
     assert execution['groups'][0]['gains'] == [0.0, 100.0, 300.0]
     assert len(execution['plan_signature']) == 64
 

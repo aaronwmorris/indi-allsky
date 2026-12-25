@@ -194,20 +194,18 @@ def test_get_ccd_temperature_branches(capture_worker):
     worker.indiclient = MagicMock()
     worker.indiclient.getCcdTemperature.return_value = 15.0
 
-    # A usable camera reading takes precedence over the external script.
+    # With external script success
     worker.config['CCD_TEMP_SCRIPT'] = '/usr/local/bin/temp.sh'
-    with patch.object(worker, 'getExternalTemperature') as external:
-        assert worker.getCcdTemperature() == 15.0
-        external.assert_not_called()
-
-    worker.indiclient.getCcdTemperature.return_value = -273.15
     with patch.object(worker, 'getExternalTemperature', return_value=12.5):
-        assert worker.getCcdTemperature() == 12.5
+        temp = worker.getCcdTemperature()
+        assert temp == 12.5
         assert worker.sensors_temp_av[constants.SENSOR_TEMP_CCD_TEMP] == 12.5
 
+    # With external script exception
     with patch.object(worker, 'getExternalTemperature', side_effect=TemperatureException('fail')):
-        assert worker.getCcdTemperature() == -273.15
-        assert worker.sensors_temp_av[constants.SENSOR_TEMP_CCD_TEMP] == pytest.approx(-273.15)
+        temp = worker.getCcdTemperature()
+        assert temp == 15.0
+        assert worker.sensors_temp_av[constants.SENSOR_TEMP_CCD_TEMP] == 15.0
 
 
 def test_get_external_temperature_scenarios(capture_worker):

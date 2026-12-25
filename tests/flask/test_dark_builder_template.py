@@ -85,7 +85,6 @@ def _render_builder(
         'exposure_delay': 0.0,
         'temperature_range': 5.0,
         'temperature_range_source': 'legacy_default',
-        'temperature_source': 'auto',
         'temperature_delta': 5.0,
         'temperature_target': None,
         'target_count': suggested_count,
@@ -136,12 +135,6 @@ def _render_builder(
         'camera_id': 1,
         'dark_execution_preview': preview,
         'dark_analysis': analysis,
-        'dark_temperature_sources': [{
-            'key': 'auto',
-            'label': 'Automatic camera temperature',
-            'category': 'automatic',
-            'slot': None,
-        }],
         'dark_automation_can_review': automation_can_run or config_requires_reload,
         'dark_automation_can_run': automation_can_run,
         'dark_config_requires_reload': config_requires_reload,
@@ -1020,7 +1013,7 @@ def test_recommendation_origin_and_overviews_are_explicitly_labelled():
     assert 'id="dark-saved-exposure-max">30 seconds</strong> (capped by the camera if necessary)' in html
     assert 'Strategy: <strong>Exposure priority</strong>' in html
     assert 'Builder settings' in html
-    assert 'id="dark-input-temperature-source">Automatic camera temperature</strong>' in html
+    assert 'id="dark-input-temperature-source">Waiting for the next image</strong>' in html
     assert 'id="dark-input-temperature-range">5</span>°C' in html
     assert 'id="dark-input-exposure-step">5</span> seconds' in html
     assert 'Step 1 supplies temperature settings; Step 3 → Advanced options supplies the interval' in html
@@ -1083,7 +1076,7 @@ def test_recalculated_plan_updates_every_recommendation_surface():
     assert "$('#dark-recommendation-temperature-coverage')" in html
     assert "$('#dark-coverage-' + kind).text(Number(counts[kind]) || 0);" in html
     assert "const overviewBody = $('#dark-recommendation-overview-body');" in html
-    assert "$('#dark-input-temperature-source').text(temperatureSourceLabel);" in html
+    assert "$('#dark-temperature-source, #dark-input-temperature-source').text(" in html
     assert "$('#dark-input-temperature-range').text(temperatureRangeLabel);" in html
     assert "$('#dark-recommendation-exposure-step, #dark-input-exposure-step')" in html
     assert 'renderDarkRecommendation(plan);' in html
@@ -1351,7 +1344,6 @@ def test_builder_refreshes_camera_temperature_after_completed_exposures():
     assert 'refreshDarkPlan({preserve_group_edits: true});' in html
     assert "option[value=\"temperature_series\"]" in html
     assert ".prop('disabled', !cameraTemperatureAvailable)" in html
-    assert 'No camera temperature sensor found' in html
     assert 'Waiting for the next camera exposure' in html
 
 

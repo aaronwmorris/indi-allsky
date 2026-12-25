@@ -51,8 +51,6 @@ from ..dark_library import validate_temperature_range
 from ..capture_state import CameraCapabilities
 from ..capture_state import build_effective_capture_state
 from ..temperature import resolve_temperature
-from ..temperature import temperature_source_choices
-from ..temperature import temperature_source_signature
 
 from cryptography.fernet import InvalidToken
 
@@ -1003,7 +1001,7 @@ def _dark_inventory_for_camera(camera_id):
     return inventory
 
 
-def _dark_temperature_reading(camera_id, config, source='auto', max_age=timedelta(minutes=15)):
+def _dark_temperature_reading(camera_id, config, max_age=timedelta(minutes=15)):
     latest_image = IndiAllSkyDbImageTable.query\
         .filter(IndiAllSkyDbImageTable.camera_id == int(camera_id))\
         .filter(IndiAllSkyDbImageTable.createDate > (datetime.now() - max_age))\
@@ -1011,44 +1009,31 @@ def _dark_temperature_reading(camera_id, config, source='auto', max_age=timedelt
         .first()
     if latest_image is None:
         return None
-    sensor_values = dict(latest_image.data or {})
-    if config.get('CCD_TEMP_SCRIPT'):
-        # Older image rows do not identify whether their main temperature came
-        # from the camera or the configured script. It is still the best recent
-        # value for an explicit script selection.
-        sensor_values['external_script'] = latest_image.temp
-    return resolve_temperature(
-        config,
-        camera_temperature=latest_image.temp,
-        sensor_values=sensor_values,
-        source=source,
-    )
+    # Images are stored with the value of the script if one is configured.
+    script_temperature = latest_image.temp if config.get('CCD_TEMP_SCRIPT') else None
+    return resolve_temperature(latest_image.temp, script_temperature)
 
 
-def _dark_current_temperature(camera_id, config, source='auto'):
-    reading = _dark_temperature_reading(camera_id, config, source=source)
+def _dark_current_temperature(camera_id, config):
+    reading = _dark_temperature_reading(camera_id, config)
     return reading.value if reading is not None else None
 
 
-def _dark_temperature_series_available(camera_id, config, reading, source='auto'):
+def _dark_temperature_series_available(camera_id, config, reading):
     """Report whether the camera has a temperature sensor.
 
     A series measures the temperature itself. After a pause an older image is
     enough to know that the camera reports one.
     """
     if reading is None:
-        reading = _dark_temperature_reading(
-            camera_id, config, source=source, max_age=timedelta(days=30),
-        )
-    return reading is not None and reading.source.category != 'unavailable'
+        reading = _dark_temperature_reading(camera_id, config, max_age=timedelta(days=30))
+    return reading is not None and reading.category != 'unavailable'
 
 
 def _dark_validate_temperature_series(options, reading, camera_id, config):
     if options['capture_mode'] != dark_automation.CAPTURE_MODE_TEMPERATURE_SERIES:
         return
-    if not _dark_temperature_series_available(
-            camera_id, config, reading, source=options['temperature_source'],
-    ):
+    if not _dark_temperature_series_available(camera_id, config, reading):
         raise dark_automation.DarkAutomationError(
             'Temperature-series capture needs a camera temperature reading. '
             'Wait for the next exposure and try again.'
@@ -1110,14 +1095,6 @@ def _dark_capture_options(
     temperature_policy = str(request_data.get('temperature_policy') or 'recommended')
     if temperature_policy not in dark_automation.TEMPERATURE_POLICIES:
         raise dark_automation.DarkAutomationError('Select a valid temperature policy')
-    temperature_source = str(request_data.get('temperature_source') or 'auto')
-    available_temperature_sources = {
-        choice['key'] for choice in temperature_source_choices(config)
-    }
-    if temperature_source not in available_temperature_sources:
-        raise dark_automation.DarkAutomationError(
-            'The selected temperature source is no longer configured'
-        )
     capture_mode = str(
         request_data.get('capture_mode') or dark_automation.CAPTURE_MODE_SINGLE
     )
@@ -1183,7 +1160,6 @@ def _dark_capture_options(
         'capture_order': capture_order,
         'temperature_range': temperature_range,
         'temperature_policy': temperature_policy,
-        'temperature_source': temperature_source,
         'capture_mode': capture_mode,
         'temperature_delta': float(round(temperature_delta, 3)),
         'temperature_target': (
@@ -1833,7 +1809,6 @@ class DarkFramesView(TemplateView):
                 'temperature_policy': 'recommended',
                 'temperature_range': DEFAULT_TEMPERATURE_RANGE,
                 'temperature_range_source': 'legacy_default',
-                'temperature_source': 'auto',
                 'capture_mode': dark_automation.CAPTURE_MODE_SINGLE,
                 'temperature_delta': DEFAULT_TEMPERATURE_RANGE,
                 'temperature_target': _dark_default_temperature_target(
@@ -1871,9 +1846,6 @@ class DarkFramesView(TemplateView):
         context['bpm_summary'] = _dark_library_table_summary(b_info_list)
         context['dark_analysis'] = dark_analysis
         context['dark_execution_preview'] = dark_execution_preview
-        context['dark_temperature_sources'] = temperature_source_choices(
-            self.indi_allsky_config,
-        )
         dark_config_can_save = _can_save_standard_configuration()
         dark_automation_authorized = bool(
             dark_config_can_save
@@ -1947,7 +1919,6 @@ class AjaxDarkAutomationPlanView(BaseView):
             temperature_reading = _dark_temperature_reading(
                 self.camera.id,
                 self.indi_allsky_config,
-                source=options['temperature_source'],
             )
             _dark_validate_temperature_series(
                 options, temperature_reading, self.camera.id, self.indi_allsky_config,
@@ -1976,7 +1947,6 @@ class AjaxDarkAutomationPlanView(BaseView):
                 exposure_delay=options['exposure_delay'],
                 capture_order=options['capture_order'],
                 temperature_policy=options['temperature_policy'],
-                temperature_source=options['temperature_source'],
                 capture_mode=options['capture_mode'],
                 temperature_delta=options['temperature_delta'],
                 temperature_target=options['temperature_target'],
@@ -2003,9 +1973,6 @@ class AjaxDarkAutomationPlanView(BaseView):
         )
         preview['analysis']['temperature_series_available'] = _dark_temperature_series_available(
             self.camera.id, self.indi_allsky_config, temperature_reading,
-        )
-        preview['temperature_sources'] = temperature_source_choices(
-            self.indi_allsky_config,
         )
         return jsonify(preview)
 
@@ -2044,7 +2011,6 @@ class AjaxDarkAutomationStartView(BaseView):
             temperature_reading = _dark_temperature_reading(
                 self.camera.id,
                 self.indi_allsky_config,
-                source=options['temperature_source'],
             )
             _dark_validate_temperature_series(
                 options, temperature_reading, self.camera.id, self.indi_allsky_config,
@@ -2126,10 +2092,6 @@ class AjaxDarkAutomationStartView(BaseView):
             'capture_order': execution['capture_order'],
             'temperature_policy': execution['temperature_policy'],
             'temperature_range': execution['temperature_range'],
-            'temperature_source': execution['temperature_source'],
-            'temperature_source_signature': temperature_source_signature(
-                self.indi_allsky_config,
-            ),
             'capture_mode': execution['capture_mode'],
             'temperature_delta': execution['temperature_delta'],
             'temperature_target': execution['temperature_target'],

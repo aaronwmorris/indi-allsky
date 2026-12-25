@@ -42,9 +42,6 @@ from .capture_state import validate_captured_geometry
 from .dark_validation import dark_adu_maximum
 from .dark_validation import validate_dark_master_data
 from .dark_fits import set_master_fits_metadata
-from .temperature import TEMPERATURE_SOURCE_AUTO
-from .temperature import TEMPERATURE_SOURCE_CAMERA
-from .temperature import TEMPERATURE_SOURCE_SCRIPT
 from .temperature import CoolingError
 from .temperature import master_capture_temperature
 from .temperature import resolve_temperature
@@ -224,9 +221,7 @@ class IndiAllSkyDarks(object):
 
 
         self.sensors_temp_av = Array('f', [0.0 for x in range(60)])
-        # NaN distinguishes an unread configured sensor from a legitimate 0°C
-        # reading while the dark-capture sensor worker is starting.
-        self.sensors_user_av = Array('f', [float('nan') for x in range(110)])
+        self.sensors_user_av = Array('f', [0.0 for x in range(110)])
 
 
         # These shared values are to indicate when the camera is in night/moon modes
@@ -1288,12 +1283,7 @@ class IndiAllSkyDarks(object):
 
 
     def _read_temperature_series_value(self):
-        wait_for_sensor = bool(
-            self.automation_manifest.get('automation')
-            and self.automation_manifest.get('temperature_source', TEMPERATURE_SOURCE_AUTO)
-            != TEMPERATURE_SOURCE_CAMERA
-        )
-        deadline = time.monotonic() + (30.0 if wait_for_sensor else 0.0)
+        deadline = time.monotonic() + (30.0 if self.automation_manifest.get('automation') else 0.0)
         while True:
             self._pre_temperature_action()
             current_temperature = usable_temperature(self.getCcdTemperature())
@@ -1302,12 +1292,12 @@ class IndiAllSkyDarks(object):
                 return current_temperature
             if time.monotonic() >= deadline:
                 raise RuntimeError(
-                    'Temperature-series dark capture requires a usable selected temperature source'
+                    'Temperature-series dark capture requires a usable camera temperature'
                 )
             self._check_shutdown()
             self._publish_progress(
                 'temperature_wait',
-                'Waiting for the selected temperature sensor to report a usable reading.',
+                'Waiting for a usable camera temperature.',
             )
             time.sleep(1.0)
 
@@ -2436,7 +2426,6 @@ class IndiAllSkyDarks(object):
             'temperature_range': manifest.get('temperature_range'),
             'temperature_delta': manifest.get('temperature_delta'),
             'temperature_set': manifest.get('temperature_set'),
-            'temperature_source': manifest.get('temperature_source', TEMPERATURE_SOURCE_AUTO),
             'temperature_source_label': self._progress_temperature_source,
             'captured_temperature': float(master_temperature),
             'eligibility': {
@@ -2518,42 +2507,23 @@ class IndiAllSkyDarks(object):
 
     def getCcdTemperature(self):
         camera_temp = self.indiclient.getCcdTemperature()
-        selected_source = str(
-            self.automation_manifest.get('temperature_source')
-            or TEMPERATURE_SOURCE_AUTO
-        )
-        sensor_values = {}
+        script_temp = None
 
-        if (
-                self.config.get('CCD_TEMP_SCRIPT')
-                and (
-                    selected_source == TEMPERATURE_SOURCE_SCRIPT
-                    or (
-                        selected_source == TEMPERATURE_SOURCE_AUTO
-                        and usable_temperature(camera_temp) is None
-                    )
-                )
-        ):
+        # query external temperature if defined
+        if self.config.get('CCD_TEMP_SCRIPT'):
             try:
-                sensor_values[TEMPERATURE_SOURCE_SCRIPT] = self.getExternalTemperature(
-                    self.config.get('CCD_TEMP_SCRIPT'),
-                )
+                script_temp = self.getExternalTemperature(self.config.get('CCD_TEMP_SCRIPT'))
             except TemperatureException as e:
                 logger.error('Exception querying external temperature: %s', str(e))
 
-        reading = resolve_temperature(
-            self.config,
-            camera_temperature=camera_temp,
-            sensor_values=sensor_values,
-            source=selected_source,
-        )
+        reading = resolve_temperature(camera_temp, script_temp)
 
         if reading is None:
             temp_val_f = float(camera_temp)
             self._progress_temperature_source = None
         else:
             temp_val_f = reading.value
-            self._progress_temperature_source = reading.source.label
+            self._progress_temperature_source = reading.label
 
         with self.sensors_temp_av.get_lock():
             self.sensors_temp_av[constants.SENSOR_TEMP_CCD_TEMP] = temp_val_f

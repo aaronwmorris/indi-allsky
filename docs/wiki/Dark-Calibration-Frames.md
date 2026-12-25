@@ -67,7 +67,7 @@ Open **Info → Dark Library → Library Builder** with your local camera select
 
 #### 1. Temperature
 
-Choose the allowed difference for matching existing masters. The temperature comes from the camera sensor. If the camera has none, the script set in the configuration is used.
+Choose the allowed difference for matching existing masters. The temperature comes from the camera sensor. If a temperature script is set in the configuration, its value is used instead, for images as well as for darks.
 
 - Readings update after camera exposures.
 - Cooler targets come from **Config → Camera**.

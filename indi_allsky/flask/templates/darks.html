@@ -2283,6 +2283,7 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
             {% if dark_analysis.available %}
             {% set dark_library_empty = dark_analysis.stored_dark_count == 0 and dark_analysis.stored_bpm_count == 0 %}
             {% set dark_camera_temperature_unavailable = dark_analysis.temperature_reading and dark_analysis.temperature_reading.category == 'unavailable' %}
+            {% set dark_temperature_sensor = dark_analysis.temperature_reading.label if dark_analysis.temperature_reading else 'Waiting for the next image' %}
             {% if dark_config_requires_reload %}
             <div id="dark-config-reload-warning" class="tw:alert tw:alert-warning tw:items-start">
                 <i class="tw:icon-[lucide--refresh-cw] tw:w-5 tw:h-5 tw:mt-0.5 tw:shrink-0"></i>
@@ -2304,17 +2305,13 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                 </header>
 
                 <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:gap-3 tw:min-w-0">
-                    <label class="tw:form-control tw:min-w-0">
+                    <div class="tw:form-control tw:min-w-0">
                         <span class="tw:label-text tw:text-xs tw:font-semibold tw:mb-1">Temperature sensor</span>
-                        <select id="dark-temperature-source" aria-label="Temperature sensor" class="tw:select tw:select-bordered tw:select-sm tw:w-full tw:max-w-full tw:min-w-0">
-                            {% for source in dark_temperature_sources %}
-                            <option value="{{ source.key }}" {% if source.key == dark_execution_preview.temperature_source %}selected{% endif %}>{% if source.key == 'auto' and dark_camera_temperature_unavailable %}No camera temperature sensor found{% else %}{{ source.label }}{% endif %}</option>
-                            {% endfor %}
-                        </select>
+                        <strong id="dark-temperature-source" class="tw:text-sm">{{ dark_temperature_sensor }}</strong>
                         <span id="dark-temperature-source-help" class="tw:label-text-alt tw:text-base-content/50 tw:mt-1 tw:leading-snug">
                             {% if dark_camera_temperature_unavailable %}The latest exposure reported no camera temperature. Masters use legacy no-sensor matching.{% elif dark_analysis.temperature_reading %}Using {{ dark_analysis.temperature_reading.label }} at {{ "%0.1f"|format(dark_analysis.temperature_reading.value) }}°C from the latest image.{% else %}Waiting for the next camera exposure to check for a temperature reading.{% endif %}
                         </span>
-                    </label>
+                    </div>
                     <label class="tw:form-control tw:min-w-0">
                         <span class="tw:label-text tw:text-xs tw:font-semibold tw:mb-1">Allowed temperature difference</span>
                         <div class="tw:join tw:max-w-xs">
@@ -2449,15 +2446,6 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                         A stored set may fall outside today’s recommendation after Config → Camera settings change. It is not damaged; the current profiles simply do not need it.
                     </p>
                 </div>
-                {% set selected_temperature_source = namespace(label='Automatic') %}
-                {% for source in dark_temperature_sources %}
-                    {% if source.key == dark_execution_preview.temperature_source %}
-                        {% set selected_temperature_source.label = source.label %}
-                    {% endif %}
-                {% endfor %}
-                {% if dark_camera_temperature_unavailable %}
-                    {% set selected_temperature_source.label = 'No camera temperature sensor found' %}
-                {% endif %}
                 <div class="tw:bg-base-200 tw:rounded-[var(--radius-box)] tw:p-3 tw:text-xs tw:text-base-content/70">
                     <div class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/50 tw:mb-2">Inputs used</div>
                     <dl class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-[minmax(9rem,auto)_minmax(0,1fr)] tw:gap-x-4 tw:gap-y-2">
@@ -2467,7 +2455,7 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
                         </dd>
                         <dt class="tw:font-semibold tw:text-base-content">Builder settings</dt>
                         <dd>
-                            Sensor: <strong id="dark-input-temperature-source">{{ selected_temperature_source.label }}</strong> · Allowed difference: <strong>±<span id="dark-input-temperature-range">{{ "%g"|format(dark_execution_preview.temperature_range) }}</span>°C</strong> · Exposure interval: <strong><span id="dark-input-exposure-step">{{ "%g"|format(dark_execution_preview.exposure_step) }}</span> seconds</strong>. Step 1 supplies temperature settings; Step 3 → Advanced options supplies the interval and other changes.
+                            Sensor: <strong id="dark-input-temperature-source">{{ dark_temperature_sensor }}</strong> · Allowed difference: <strong>±<span id="dark-input-temperature-range">{{ "%g"|format(dark_execution_preview.temperature_range) }}</span>°C</strong> · Exposure interval: <strong><span id="dark-input-exposure-step">{{ "%g"|format(dark_execution_preview.exposure_step) }}</span> seconds</strong>. Step 1 supplies temperature settings; Step 3 → Advanced options supplies the interval and other changes.
                         </dd>
                     </dl>
                 </div>
@@ -4158,7 +4146,6 @@ function updateDarkOptionGuidance(plan) {
     const quality = $('#dark-quality').val();
     const method = $('#dark-method').val();
     const temperaturePolicy = $('#dark-temperature-policy').val();
-    const temperatureSource = $('#dark-temperature-source').val();
     const captureOrder = $('#dark-capture-order').val();
     const analysis = (plan || {}).analysis || {};
     const hasContinuousGain = Boolean(analysis.continuous_gain);
@@ -4171,17 +4158,14 @@ function updateDarkOptionGuidance(plan) {
     const temperatureRangeLabel = Number.isInteger(temperatureRange)
         ? temperatureRange.toFixed(0)
         : temperatureRange.toFixed(1);
-    const automaticOption = $('#dark-temperature-source option[value="auto"]');
-    automaticOption.text(cameraTemperatureUnavailable
-        ? 'No camera temperature sensor found'
-        : 'Automatic camera temperature');
-    const temperatureSourceLabel = automaticOption.text().trim();
     const temperatureRangeSource = (plan || {}).temperature_range_source || 'legacy_default';
     const targetTemperatures = (analysis.target_temperatures || [])
         .map(Number)
         .filter(Number.isFinite);
 
-    $('#dark-input-temperature-source').text(temperatureSourceLabel);
+    $('#dark-temperature-source, #dark-input-temperature-source').text(
+        temperatureReading ? temperatureReading.label : 'Waiting for the next image'
+    );
     $('#dark-input-temperature-range').text(temperatureRangeLabel);
 
     if (analysis.mode) $('#dark-camera-strategy-name').text(analysis.mode);
@@ -4229,7 +4213,6 @@ function updateDarkOptionGuidance(plan) {
         : (targetTemperatures.length
             ? 'This sensor supplies uncooled profiles; cooled profiles use targets from Config → Camera. '
             : 'This sensor supplies the temperature used for matching. ');
-    const automaticSource = temperatureSource === 'auto';
     $('#dark-temperature-source-help').text(cameraTemperatureUnavailable
         ? 'The latest exposure reported no camera temperature. Masters use legacy no-sensor matching.'
         : (temperatureReading
@@ -4246,14 +4229,13 @@ function updateDarkOptionGuidance(plan) {
         temperatureEvaluationText = 'No camera temperature is available. The builder checks the legacy no-sensor library group.';
     } else if (temperatureReading) {
         const readingValue = Number(temperatureReading.value).toFixed(1);
-        const automaticSuffix = automaticSource ? ' (selected automatically)' : '';
         if (targetTemperatures.length) {
             temperatureEvaluationText = 'Cooled profiles use target temperatures from Config → Camera. Uncooled profiles use '
-                + temperatureReading.label + automaticSuffix + ' at ' + readingValue + '°C; stored masters from '
+                + temperatureReading.label + ' at ' + readingValue + '°C; stored masters from '
                 + (Number(readingValue) - temperatureRange).toFixed(1) + '°C to '
                 + (Number(readingValue) + temperatureRange).toFixed(1) + '°C count as matched.';
         } else {
-            temperatureEvaluationText = 'Using ' + temperatureReading.label + automaticSuffix
+            temperatureEvaluationText = 'Using ' + temperatureReading.label
                 + ' at ' + readingValue + '°C. Stored masters from '
                 + (Number(readingValue) - temperatureRange).toFixed(1) + '°C to '
                 + (Number(readingValue) + temperatureRange).toFixed(1) + '°C count as matched.';
@@ -4561,7 +4543,6 @@ function renderDarkPlan(plan, preservedGroupState, keepGroups) {
     if (plan.capture_order) $('#dark-capture-order').val(plan.capture_order);
     if (plan.temperature_policy) $('#dark-temperature-policy').val(plan.temperature_policy);
     if (plan.temperature_range !== undefined) $('#dark-temperature-range').val(plan.temperature_range);
-    if (plan.temperature_source) $('#dark-temperature-source').val(plan.temperature_source);
     if (plan.capture_mode) $('#dark-capture-mode').val(plan.capture_mode);
     if (plan.quality) $('#dark-quality').val(plan.quality);
     if (plan.temperature_delta !== undefined) $('#dark-temperature-delta').val(plan.temperature_delta);
@@ -5081,7 +5062,6 @@ async function refreshDarkPlan(options) {
                 exposure_step: Number($('#dark-exposure-step').val()),
                 temperature_range: Number($('#dark-temperature-range').val()),
                 temperature_policy: $('#dark-temperature-policy').val(),
-                temperature_source: $('#dark-temperature-source').val(),
                 capture_order: $('#dark-capture-order').val(),
                 capture_mode: $('#dark-capture-mode').val(),
                 temperature_delta: Number($('#dark-temperature-delta').val()),
@@ -5132,7 +5112,6 @@ async function startDarkCalibration() {
                 exposure_step: Number($('#dark-exposure-step').val()),
                 temperature_range: Number($('#dark-temperature-range').val()),
                 temperature_policy: $('#dark-temperature-policy').val(),
-                temperature_source: $('#dark-temperature-source').val(),
                 capture_order: $('#dark-capture-order').val(),
                 capture_mode: $('#dark-capture-mode').val(),
                 temperature_delta: Number($('#dark-temperature-delta').val()),
@@ -6119,9 +6098,6 @@ $( document ).ready(function() {
         });
         $('#dark-temperature-policy').on('change', function() {
             syncDarkCaptureGroupStrategy(true);
-            refreshDarkPlan();
-        });
-        $('#dark-temperature-source').on('change', function() {
             refreshDarkPlan();
         });
         $('#dark-capture-order').on('change', function() {

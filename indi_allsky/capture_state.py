@@ -806,6 +806,9 @@ def _configured_temperature(config, daytime):
 
     if not config.get(cooling_key):
         return None
+    if config.get('CCD_TEMP_SCRIPT'):
+        # Images and masters carry the value of the script, not the cooler target.
+        return None
 
     return float(config.get(temperature_key, default_temperature))
 

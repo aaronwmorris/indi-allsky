@@ -29,7 +29,6 @@ from .capture_state import CameraCapabilities
 from .capture_state import build_effective_capture_state
 from .capture_state import restore_camera_geometry
 from .capture_control import drain_worker_control_queue
-from .temperature import usable_temperature
 
 from .flask.models import TaskQueueQueue
 from .flask.models import TaskQueueState
@@ -1732,9 +1731,8 @@ class CaptureWorker(Process):
         temp_c = self.indiclient.getCcdTemperature()
 
 
-        # Preserve a real camera reading. The external script is a fallback for
-        # cameras and interfaces that do not report a usable temperature.
-        if usable_temperature(temp_c) is None and self.config.get('CCD_TEMP_SCRIPT'):
+        # query external temperature if defined
+        if self.config.get('CCD_TEMP_SCRIPT'):
             try:
                 ext_temp_c = self.getExternalTemperature(self.config.get('CCD_TEMP_SCRIPT'))
                 temp_c = ext_temp_c
