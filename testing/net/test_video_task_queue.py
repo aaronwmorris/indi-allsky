@@ -177,6 +177,53 @@ class TestVideoTaskQueue(unittest.TestCase):
             self.assertEqual(task.state, TaskQueueState.FAILED)
             self.assertEqual(task.result, 'Unknown action: missingVideoAction')
 
+    def test_video_worker_fails_invalid_task_data(self):
+        worker = self._make_video_worker()
+
+        with app.app_context():
+            for invalid_data in (None, [], 'not a mapping'):
+                task = IndiAllSkyDbTaskQueueTable(
+                    queue=TaskQueueQueue.VIDEO,
+                    state=TaskQueueState.QUEUED,
+                    data=invalid_data,
+                )
+                db.session.add(task)
+                db.session.commit()
+
+                worker.processTask({'task_id': task.id})
+
+                db.session.refresh(task)
+                self.assertEqual(task.state, TaskQueueState.FAILED)
+                self.assertEqual(
+                    task.result,
+                    'Invalid task data: expected an object',
+                )
+
+    def test_video_worker_fails_invalid_task_arguments(self):
+        worker = self._make_video_worker()
+
+        with app.app_context():
+            for invalid_kwargs in (None, [], 'not a mapping'):
+                task = IndiAllSkyDbTaskQueueTable(
+                    queue=TaskQueueQueue.VIDEO,
+                    state=TaskQueueState.QUEUED,
+                    data={
+                        'action': 'generateVideo',
+                        'kwargs': invalid_kwargs,
+                    },
+                )
+                db.session.add(task)
+                db.session.commit()
+
+                worker.processTask({'task_id': task.id})
+
+                db.session.refresh(task)
+                self.assertEqual(task.state, TaskQueueState.FAILED)
+                self.assertEqual(
+                    task.result,
+                    'Invalid task arguments: expected an object',
+                )
+
     def test_video_worker_fails_non_callable_action(self):
         worker = self._make_video_worker()
         worker.generateVideo = None
