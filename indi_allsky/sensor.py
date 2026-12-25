@@ -738,8 +738,7 @@ class SensorWorker(Process):
 
                     # Rainfall aliases are outside the sensor's configured slots.
                     sensor_types = sensor.METADATA.get('types', ())
-                    if (constants.SENSOR_PRECIPITATION_RATE in sensor_types
-                            or constants.SENSOR_PRECIPITATION in sensor_types):
+                    if constants.SENSOR_PRECIPITATION in sensor_types:
                         self.sensors_user_av[constants.SENSOR_USER_RAIN_RATE] = float('nan')
                         self.sensors_user_av[constants.SENSOR_USER_RAIN_24H] = float('nan')
                     if constants.SENSOR_WIND_SPEED in sensor_types:
