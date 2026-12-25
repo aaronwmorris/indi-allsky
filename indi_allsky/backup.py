@@ -109,7 +109,7 @@ class IndiAllskyDatabaseBackup(object):
                 continue
 
 
-            fs_free_mb = disk_usage.total / 1024.0 / 1024.0
+            fs_free_mb = disk_usage.free / 1024.0 / 1024.0
             if fs_free_mb < 1000:
                 raise BackupFailure('Not enough available space on {0:s} filesystem'.format(fs.mountpoint))
 

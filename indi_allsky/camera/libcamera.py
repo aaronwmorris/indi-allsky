@@ -420,80 +420,49 @@ class IndiClientLibCameraGeneric(IndiClient):
         try:
             self.ccd_temp = float(metadata_dict[self._sensor_temp_metadata_key])
         except KeyError:
-            logger.error('libcamera camera temperature key not found')
+            logger.debug('libcamera camera temperature key not found')
         except ValueError:
             logger.error('Unable to parse libcamera camera temperature')
 
 
         ### Auto white balance
-        # Only return these values when libcamera AWB is enabled
-        if self.night_av[constants.NIGHT_NIGHT]:
-            # night
-            if self.config.get('LIBCAMERA', {}).get('AWB_ENABLE'):
-                try:
-                    awb_gains = metadata_dict[self._awb_gains_metadata_key]
-                    self._awb_gains = [awb_gains[0], awb_gains[1]]
-                    logger.info('libcamera color gains: Red: %0.2f, Blue: %0.2f', *self._awb_gains)
-                except KeyError:
-                    logger.error('libcamera sensor AWB key not found')
-                    self._awb_gains = None
-                except IndexError:
-                    logger.error('Invalid color gain values')
-                    self._awb_gains = None
-
-
-                ### Color correction matrix
-                #try:
-                #    ccm = metadata_dict[self._ccm_metadata_key]
-                #    self._ccm = [
-                #        [ccm[8], ccm[7], ccm[6]],
-                #        [ccm[5], ccm[4], ccm[3]],
-                #        [ccm[2], ccm[1], ccm[0]],
-                #    ]
-                #except KeyError:
-                #    logger.error('libcamera CCM key not found')
-                #    self._ccm = None
-                #except IndexError:
-                #    logger.error('Invalid CCM values')
-                #    self._ccm = None
-
-            else:
+        # Only return these values when libcamera AWB is enabled on a color sensor
+        awb_enable = (
+            self.config.get('LIBCAMERA', {}).get('AWB_ENABLE')
+            if self.night_av[constants.NIGHT_NIGHT]
+            else self.config.get('LIBCAMERA', {}).get('AWB_ENABLE_DAY')
+        )
+        if self.camera_info.get('cfa') and awb_enable:
+            try:
+                awb_gains = metadata_dict[self._awb_gains_metadata_key]
+                self._awb_gains = [awb_gains[0], awb_gains[1]]
+                logger.info('libcamera color gains: Red: %0.2f, Blue: %0.2f', *self._awb_gains)
+            except KeyError:
+                logger.debug('libcamera sensor AWB key not found')
                 self._awb_gains = None
-                #self._ccm = None
+            except IndexError:
+                logger.error('Invalid color gain values')
+                self._awb_gains = None
+
+
+            ### Color correction matrix
+            #try:
+            #    ccm = metadata_dict[self._ccm_metadata_key]
+            #    self._ccm = [
+            #        [ccm[8], ccm[7], ccm[6]],
+            #        [ccm[5], ccm[4], ccm[3]],
+            #        [ccm[2], ccm[1], ccm[0]],
+            #    ]
+            #except KeyError:
+            #    logger.error('libcamera CCM key not found')
+            #    self._ccm = None
+            #except IndexError:
+            #    logger.error('Invalid CCM values')
+            #    self._ccm = None
 
         else:
-            # day
-            if self.config.get('LIBCAMERA', {}).get('AWB_ENABLE_DAY'):
-                try:
-                    awb_gains = metadata_dict[self._awb_gains_metadata_key]
-                    self._awb_gains = [awb_gains[0], awb_gains[1]]
-                    logger.info('libcamera color gains: Red: %0.2f, Blue: %0.2f', *self._awb_gains)
-                except KeyError:
-                    logger.error('libcamera sensor AWB key not found')
-                    self._awb_gains = None
-                except IndexError:
-                    logger.error('Invalid color gain values')
-                    self._awb_gains = None
-
-
-                ### Color correction matrix
-                #try:
-                #    ccm = metadata_dict[self._ccm_metadata_key]
-                #    self._ccm = [
-                #        [ccm[8], ccm[7], ccm[6]],
-                #        [ccm[5], ccm[4], ccm[3]],
-                #        [ccm[2], ccm[1], ccm[0]],
-                #    ]
-                #except KeyError:
-                #    logger.error('libcamera CCM key not found')
-                #    self._ccm = None
-                #except IndexError:
-                #    logger.error('Invalid CCM values')
-                #    self._ccm = None
-
-            else:
-                self._awb_gains = None
-                #self._ccm = None
+            self._awb_gains = None
+            #self._ccm = None
 
 
         ### Black Level
