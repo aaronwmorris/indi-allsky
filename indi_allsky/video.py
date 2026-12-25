@@ -83,6 +83,23 @@ logger = logging.getLogger('indi_allsky')
 
 
 class VideoWorker(Process):
+    # Only actions explicitly queued by IndiAllSky or the Flask views may run.
+    TASK_ACTIONS = frozenset({
+        'backupDatabase',
+        'expireData',
+        'generateAsi676mcCalibration',
+        'generateKeogramStarTrails',
+        'generateMiniVideo',
+        'generatePanoramaMiniVideo',
+        'generatePanoramaVideo',
+        'generateVideo',
+        'sendAllskyMapPing',
+        'updateAuroraData',
+        'updateSatelliteTleData',
+        'updateSmokeData',
+        'uploadAllskyEndOfNight',
+    })
+
 
     thumbnail_keogram_width = 1000
     thumbnail_keogram_height_opt = 350  # if image is taller than width, it is scaled using height instead
@@ -278,9 +295,14 @@ class VideoWorker(Process):
         kwargs = task.data.get('kwargs', {})
 
 
-        try:
-            action_method = getattr(self, action)
-        except AttributeError:
+        if not isinstance(action, str) or action not in self.TASK_ACTIONS:
+            logger.error('Unknown action: %s', action)
+            task.setFailed('Unknown action: {0}'.format(action))
+            return
+
+
+        action_method = getattr(self, action, None)
+        if not callable(action_method):
             logger.error('Unknown action: %s', action)
             task.setFailed('Unknown action: {0}'.format(action))
             return
