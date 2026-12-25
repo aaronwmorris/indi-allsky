@@ -1670,6 +1670,13 @@ class IndiAllSkyDarks(object):
                 )
             return
 
+        if automation and self.automation_manifest.get('temperature_series'):
+            raise CoolingError(
+                'Cooling is enabled and keeps the sensor at {0:g}°C, so a temperature series '
+                'would never reach its next step. Capture a single set of darks or turn off '
+                'cooling in the configuration.'.format(target)
+            )
+
         def read():
             if self.indiclient.disconnected:
                 raise CoolingError('The camera disconnected while it was cooling down.')

@@ -110,6 +110,15 @@ def test_refused_target_temperature_does_not_stop_a_temperature_series(capture, 
     capture._prepare_cooling(-10.0)
 
 
+def test_working_cooler_refuses_a_temperature_series(capture, clock):
+    # The cooler holds its target, so the series would wait without an end.
+    capture.automation_manifest['temperature_series'] = True
+    _cooler(capture, clock, lambda seconds: 20.0)
+    with pytest.raises(temperature.CoolingError, match='keeps the sensor at -10°C'):
+        capture._prepare_cooling(-10.0)
+    assert clock.now == 0
+
+
 def test_disconnected_camera_ends_the_cooling_wait(capture, clock):
     _cooler(capture, clock, lambda seconds: 20.0)
     capture.indiclient.disconnected = True
