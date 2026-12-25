@@ -5845,23 +5845,9 @@ class SystemInfoView(TemplateView):
             opencv_ver = _get_package_version('opencv-python', 'Not installed')
         context['opencv_python_version'] = opencv_ver
 
-        try:
-            import pycurl
-            context['pycurl_version'] = importlib.metadata.version('pycurl')
-        except (ImportError, importlib.metadata.PackageNotFoundError, Exception):
-            context['pycurl_version'] = 'Not installed'
-
-        try:
-            import paho.mqtt
-            context['pahomqtt_version'] = importlib.metadata.version('paho_mqtt')
-        except (ImportError, importlib.metadata.PackageNotFoundError, Exception):
-            context['pahomqtt_version'] = 'Not installed'
-
-        try:
-            import skyfield
-            context['skyfield_version'] = importlib.metadata.version('skyfield')
-        except (ImportError, importlib.metadata.PackageNotFoundError, Exception):
-            context['skyfield_version'] = 'Not installed'
+        context['pycurl_version'] = _get_package_version('pycurl')
+        context['pahomqtt_version'] = _get_package_version('paho_mqtt')
+        context['skyfield_version'] = _get_package_version('skyfield')
 
 
         context['now'] = self.camera_now

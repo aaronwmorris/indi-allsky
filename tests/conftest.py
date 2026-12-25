@@ -178,10 +178,7 @@ def clean_database_tables(flask_app):
         yield
         _db.session.rollback()
         for table in reversed(_db.metadata.sorted_tables):
-            try:
-                _db.session.execute(table.delete())
-            except Exception:
-                pass
+            _db.session.execute(table.delete())
         _db.session.commit()
         _db.session.remove()
 

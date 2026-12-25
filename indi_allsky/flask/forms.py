@@ -1357,9 +1357,6 @@ def LONGTERM_KEOGRAM__OFFSET_Y_validator(form, field):
 
 
 def LONGTERM_KEOGRAM__MONTH_LABEL_TEMPLATE_validator(form, field):
-    if not field.data:
-        return
-
     now = datetime.now()
 
     test_data = {
@@ -2660,9 +2657,6 @@ def SYNCAPI__UPLOAD_IMAGE_validator(form, field):
 
 
 def FILETRANSFER__LIBCURL_OPTIONS_validator(form, field):
-    if not field.data:
-        return
-
     if isinstance(field.data, dict):
         json_data = field.data
     else:
@@ -3087,9 +3081,6 @@ def LIBCAMERA__AWB_validator(form, field):
 
 
 def LIBCAMERA__CAMERA_ID_validator(form, field):
-    if field.data is None or field.data == '':
-        return
-
     try:
         camera_id = int(field.data)
     except (ValueError, TypeError):
@@ -3481,9 +3472,6 @@ def TEMP_SENSOR__HDC302X_HEATER_validator(form, field):
 
 
 def TEMP_SENSOR__SI7021_HEATER_LEVEL_validator(form, field):
-    if field.data is None or field.data == '':
-        return
-
     try:
         data_str = str(field.data)
     except ValueError as e:
@@ -3495,9 +3483,6 @@ def TEMP_SENSOR__SI7021_HEATER_LEVEL_validator(form, field):
 
 
 def TEMP_SENSOR__TSL2561_GAIN_validator(form, field):
-    if field.data is None or field.data == '':
-        return
-
     try:
         data_i = int(field.data)
     except (ValueError, TypeError) as e:
@@ -3511,9 +3496,6 @@ def TEMP_SENSOR__TSL2561_GAIN_validator(form, field):
 
 
 def TEMP_SENSOR__TSL2561_INT_validator(form, field):
-    if field.data is None or field.data == '':
-        return
-
     try:
         data_i = int(field.data)
     except (ValueError, TypeError) as e:
@@ -3720,9 +3702,6 @@ def SATELLITE_TRACK__LABEL_LIMIT_validator(form, field):
 
 
 def INDI_CONFIG_DEFAULTS_validator(form, field):
-    if not field.data:
-        return
-
     if isinstance(field.data, dict):
         json_data = field.data
     else:

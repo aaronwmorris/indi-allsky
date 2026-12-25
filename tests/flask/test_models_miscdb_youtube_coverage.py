@@ -1031,10 +1031,11 @@ class TestYoutubeViewsCoverage:
     def test_youtube_refresh_auth_not_configured(self, auth_client, flask_app, db):
         """YoutubeRefreshAuthView aborts 400 when credentials not in DB."""
         with flask_app.app_context():
+            from sqlalchemy.exc import NoResultFound
             mdb = miscDb({})
             try:
                 mdb.removeState('YOUTUBE_CREDENTIALS')
-            except Exception:
+            except NoResultFound:
                 pass
 
         resp = auth_client.get('/indi-allsky/youtube/oauth2refresh')
@@ -1090,10 +1091,11 @@ class TestYoutubeViewsCoverage:
     def test_youtube_revoke_auth_not_configured(self, auth_client, flask_app, db):
         """YoutubeRevokeAuthView aborts 400 when no credentials."""
         with flask_app.app_context():
+            from sqlalchemy.exc import NoResultFound
             mdb = miscDb({})
             try:
                 mdb.removeState('YOUTUBE_CREDENTIALS')
-            except Exception:
+            except NoResultFound:
                 pass
 
         resp = auth_client.get('/indi-allsky/youtube/oauth2revoke')

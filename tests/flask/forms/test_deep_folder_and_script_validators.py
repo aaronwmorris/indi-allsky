@@ -372,8 +372,9 @@ def test_libcamera_and_pycurl_validators():
     with pytest.raises(ValidationError, match='Please select a valid AWB'):
         forms.LIBCAMERA__AWB_validator(form, DummyField('invalid'))
 
-    # Line 2997: LIBCAMERA__CAMERA_ID_validator None
-    forms.LIBCAMERA__CAMERA_ID_validator(form, DummyField(None))
+    # LIBCAMERA__CAMERA_ID_validator rejects None
+    with pytest.raises(ValidationError, match='Please enter a valid number'):
+        forms.LIBCAMERA__CAMERA_ID_validator(form, DummyField(None))
 
     # Line 3017: LIBCAMERA__EXTRA_OPTIONS_validator
     forms.LIBCAMERA__EXTRA_OPTIONS_validator(form, DummyField(''))
@@ -397,8 +398,9 @@ def test_libcamera_and_pycurl_validators():
     with pytest.raises(ValidationError, match='Invalid selection'):
         forms.CIRCULAR_DISPLAY__RESOLUTION_validator(form, DummyField('invalid'))
 
-    # Lines 3401-3402: TEMP_SENSOR__SI7021_HEATER_LEVEL_validator
-    forms.TEMP_SENSOR__SI7021_HEATER_LEVEL_validator(form, DummyField(None))
+    # TEMP_SENSOR__SI7021_HEATER_LEVEL_validator rejects None
+    with pytest.raises(ValidationError, match='Invalid heater level'):
+        forms.TEMP_SENSOR__SI7021_HEATER_LEVEL_validator(form, DummyField(None))
     mock_bad_str = MagicMock()
     mock_bad_str.data.__str__.side_effect = ValueError('str failed')
     with pytest.raises(ValidationError, match='ValueError: str failed'):
@@ -406,8 +408,9 @@ def test_libcamera_and_pycurl_validators():
 
 
 def test_indi_config_defaults_validator():
-    # Lines 3636, 3658, 3663, 3667, 3672, 3676, 3681
-    forms.INDI_CONFIG_DEFAULTS_validator(None, DummyField(None))
+    # INDI_CONFIG_DEFAULTS_validator rejects None
+    with pytest.raises(ValidationError):
+        forms.INDI_CONFIG_DEFAULTS_validator(None, DummyField(None))
 
     # Non-dict PROPERTIES value
     with pytest.raises(ValidationError, match='Number property PROP value must be a dict'):

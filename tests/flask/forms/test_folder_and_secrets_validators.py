@@ -12,7 +12,8 @@ Field = namedtuple('Field', ['data'])
 
 def test_month_label_template_empty_returns():
     form = MagicMock()
-    f_mod.LONGTERM_KEOGRAM__MONTH_LABEL_TEMPLATE_validator(form, Field(None))
+    with pytest.raises(AttributeError):
+        f_mod.LONGTERM_KEOGRAM__MONTH_LABEL_TEMPLATE_validator(form, Field(None))
     f_mod.LONGTERM_KEOGRAM__MONTH_LABEL_TEMPLATE_validator(form, Field(''))
 
 
@@ -116,7 +117,8 @@ def test_public_key_not_exists(tmp_path):
 
 def test_filetransfer_libcurl_options_none_and_dict():
     form = MagicMock()
-    f_mod.FILETRANSFER__LIBCURL_OPTIONS_validator(form, Field(None))
+    with pytest.raises(ValidationError):
+        f_mod.FILETRANSFER__LIBCURL_OPTIONS_validator(form, Field(None))
     f_mod.FILETRANSFER__LIBCURL_OPTIONS_validator(form, Field({}))
     f_mod.FILETRANSFER__LIBCURL_OPTIONS_validator(form, Field({'SSL_VERIFYPEER': 0}))
 
