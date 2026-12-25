@@ -33,15 +33,17 @@ def production_chart_handler(config, readings, args, camera=None, latest_image=N
     query.camera_setup = MagicMock()
     image = SimpleNamespace(query=query, **{name: column(name) for name in (
         'createDate', 'sqm', 'stars', 'temp', 'gain', 'exposure', 'detections', 'data', 'camera')})
+    chart_logger = MagicMock()
     namespace = {'request': SimpleNamespace(args=args), 'datetime': datetime, 'timedelta': timedelta,
                  'IndiAllSkyDbImageTable': image, 'IndiAllSkyDbCameraTable': SimpleNamespace(id=column('camera_id')),
                  'and_': and_, 'func': func, 'build_chart_data': build_chart_data, 'chart_definitions': chart_definitions,
-                 'app': SimpleNamespace(logger=MagicMock())}
+                 'app': SimpleNamespace(logger=chart_logger)}
     exec(compile(ast.Module(body=methods, type_ignores=[]), 'production-chart-handler', 'exec'), namespace)
     handler = SimpleNamespace(indi_allsky_config=config, camera=camera or SimpleNamespace(local=True, data={'sensor_user_0': 'Sky temperature'}),
                               chart_history_seconds=900, camera_now=datetime(2026, 10, 4, 20, 45), cameraSetup=query.camera_setup,
                               _load_detection_mask=lambda binmode: detection_mask)
     handler.getChartData = lambda *values: namespace['getChartData'](handler, *values)
+    query.test_logger = chart_logger
     return namespace['get_objects'](handler), query
 
 
@@ -584,11 +586,28 @@ def saved_chart_worker():
     session = Session(engine)
     image_table = SimpleNamespace(query=session.query(table), **{column.name: column for column in table.columns})
     renderer = MagicMock(wraps=render_saved_charts)
+    def diagnostic_copy2(source, destination):
+        try:
+            return shutil.copy2(source, destination)
+        except FileNotFoundError as error:
+            destination_path = Path(destination)
+            details = {
+                'source': str(source),
+                'source_exists': Path(source).exists(),
+                'destination': str(destination_path),
+                'destination_exists': destination_path.exists(),
+                'parent_exists': destination_path.parent.exists(),
+                'parent_contents': sorted(path.name for path in destination_path.parent.iterdir())
+                    if destination_path.parent.exists() else [],
+            }
+            raise AssertionError('Image copy failed; filesystem state: {0}'.format(details)) from error
+
+    diagnostic_shutil = SimpleNamespace(copy2=diagnostic_copy2)
     namespace = {'IndiAllSkyDbImageTable': image_table, 'func': func, 'timedelta': timedelta,
                  '__package__': 'indi_allsky', 'capture_chart_metadata': capture_chart_metadata,
                  'constants': constants, 'logger': MagicMock(),
                  'chart_configuration': chart_configuration, 'render_saved_charts': renderer,
-                 'cv2': cv2, 'tempfile': tempfile, 'shutil': shutil, 'Path': Path, 'Image': Image}
+                 'cv2': cv2, 'tempfile': tempfile, 'shutil': diagnostic_shutil, 'Path': Path, 'Image': Image}
     tree = ast.parse((ROOT / 'indi_allsky/image.py').read_text(encoding='utf-8'))
     owner = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'ImageWorker')
     methods = [node for node in owner.body if isinstance(node, ast.FunctionDef)
@@ -1077,6 +1096,9 @@ def test_production_histogram_calculates_real_image_channels_and_roi(tmp_path, m
     response, query = production_chart_handler(config, [reading], {'camera_id': '4', 'series': 'temp'},
                                                latest_image=latest, detection_mask=mask)
     assert response['message'] == ''
+    assert not query.test_logger.error.call_args_list, (
+        'Histogram generation returned early: {0}'.format(query.test_logger.error.call_args_list)
+    )
     histogram = response['chart_data']['histogram']
     expected_count = 6 if use_mask else 16
     channels = {'gray': 37} if mode == 'L' else {'red': 11, 'green': 22, 'blue': 33}
