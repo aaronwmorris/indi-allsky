@@ -1147,6 +1147,8 @@ def WEB_EXTRA_TEXT_validator(form, field):
 
 
     web_extra_text_p = Path(field.data)
+    if web_extra_text_p.name in ('flask.json', 'flask.json_old', 'password_key_backup.json'):
+        raise ValidationError('Invalid file name')
 
     try:
         if not web_extra_text_p.exists():
@@ -2655,10 +2657,13 @@ def SYNCAPI__UPLOAD_IMAGE_validator(form, field):
 
 
 def FILETRANSFER__LIBCURL_OPTIONS_validator(form, field):
-    try:
-        json_data = json.loads(field.data)
-    except json.decoder.JSONDecodeError as e:
-        raise ValidationError(str(e))
+    if isinstance(field.data, dict):
+        json_data = field.data
+    else:
+        try:
+            json_data = json.loads(field.data)
+        except (json.decoder.JSONDecodeError, TypeError) as e:
+            raise ValidationError(str(e))
 
 
     import pycurl
@@ -3078,7 +3083,7 @@ def LIBCAMERA__AWB_validator(form, field):
 def LIBCAMERA__CAMERA_ID_validator(form, field):
     try:
         camera_id = int(field.data)
-    except ValueError:
+    except (ValueError, TypeError):
         raise ValidationError('Please enter a valid number')
 
     if camera_id < 0:
@@ -3250,7 +3255,7 @@ def DEW_HEATER__LEVEL_validator(form, field):
 def DEW_HEATER__THOLD_DIFF_validator(form, field):
     try:
         int(field.data)
-    except ValueError:
+    except (ValueError, TypeError):
         raise ValidationError('Please enter a valid number')
 
 
@@ -3302,7 +3307,7 @@ def FAN__LEVEL_validator(form, field):
 def FAN__THOLD_DIFF_validator(form, field):
     try:
         int(field.data)
-    except ValueError:
+    except (ValueError, TypeError):
         raise ValidationError('Please enter a valid number')
 
 
@@ -3480,7 +3485,7 @@ def TEMP_SENSOR__SI7021_HEATER_LEVEL_validator(form, field):
 def TEMP_SENSOR__TSL2561_GAIN_validator(form, field):
     try:
         data_i = int(field.data)
-    except ValueError as e:
+    except (ValueError, TypeError) as e:
         raise ValidationError('ValueError: {0:s}'.format(str(e)))
 
     if data_i < 0:
@@ -3493,7 +3498,7 @@ def TEMP_SENSOR__TSL2561_GAIN_validator(form, field):
 def TEMP_SENSOR__TSL2561_INT_validator(form, field):
     try:
         data_i = int(field.data)
-    except ValueError as e:
+    except (ValueError, TypeError) as e:
         raise ValidationError('ValueError: {0:s}'.format(str(e)))
 
     if data_i < 0:
@@ -3697,10 +3702,13 @@ def SATELLITE_TRACK__LABEL_LIMIT_validator(form, field):
 
 
 def INDI_CONFIG_DEFAULTS_validator(form, field):
-    try:
-        json_data = json.loads(field.data)
-    except json.decoder.JSONDecodeError as e:
-        raise ValidationError(str(e))
+    if isinstance(field.data, dict):
+        json_data = field.data
+    else:
+        try:
+            json_data = json.loads(field.data)
+        except (json.decoder.JSONDecodeError, TypeError) as e:
+            raise ValidationError(str(e))
 
 
     for k in json_data.keys():
@@ -3964,6 +3972,11 @@ class IndiAllskyConfigForm(FlaskForm):
             ('-2:1080', 'Height 1080px - [-2:1080] - 1GB RAM'),
             ('-2:720', 'Height 720px - [-2:720] - 1GB RAM'),
             ('-2:480', 'Height 480px - [-2:480] - <1GB RAM'),
+        ),
+        'Raspberry Pi h264 (v4l2m2m)' : (
+            ('1280:-2', 'Width 1280px - [1280:-2] - v4l2m2m safe'),
+            ('1024:-2', 'Width 1024px - [1024:-2] - v4l2m2m safe'),
+            ('640:-2', 'Width 640px - [640:-2] - v4l2m2m safe'),
         ),
         'Legacy' : (
             ('-1:2304', 'Height 2304px - [-1:2304] - 75% (imx477-only)'),
@@ -5078,6 +5091,7 @@ class IndiAllskyConfigForm(FlaskForm):
     ALLSKYMAP__MAP_LATITUDE          = StringField('Map Latitude', validators=[ALLSKYMAP__MAP_LATITUDE_validator])
     ALLSKYMAP__MAP_LONGITUDE         = StringField('Map Longitude', validators=[ALLSKYMAP__MAP_LONGITUDE_validator])
     ALLSKYMAP__UPLOAD_IMAGE          = BooleanField('Upload Latest Image')
+    ALLSKYMAP__ALLOW_RESEARCH        = BooleanField('Share Images for Research')
     ALLSKYMAP__INTERVAL              = IntegerField('Interval (Minutes)', validators=[ALLSKYMAP__INTERVAL_validator])
     YOUTUBE__ENABLE                  = BooleanField('Enable')
     YOUTUBE__SECRETS_FILE            = StringField('Client Secrets File', validators=[YOUTUBE__SECRETS_FILE_validator])
@@ -5512,27 +5526,31 @@ class IndiAllskyConfigForm(FlaskForm):
 
 
         # check cropping
-        mod_image_crop_x = (self.IMAGE_CROP_ROI_X2.data - self.IMAGE_CROP_ROI_X1.data) % 2
-        if mod_image_crop_x:
-            self.IMAGE_CROP_ROI_X2.errors.append('X coordinates must be divisible by 2')
-            result = False
+        if self.IMAGE_CROP_ROI_X1.data is not None and self.IMAGE_CROP_ROI_X2.data is not None:
+            mod_image_crop_x = (self.IMAGE_CROP_ROI_X2.data - self.IMAGE_CROP_ROI_X1.data) % 2
+            if mod_image_crop_x:
+                self.IMAGE_CROP_ROI_X2.errors.append('X coordinates must be divisible by 2')
+                result = False
 
-        mod_image_crop_y = (self.IMAGE_CROP_ROI_Y2.data - self.IMAGE_CROP_ROI_Y1.data) % 2
-        if mod_image_crop_y:
-            self.IMAGE_CROP_ROI_Y2.errors.append('Y coordinates must be divisible by 2')
-            result = False
+        if self.IMAGE_CROP_ROI_Y1.data is not None and self.IMAGE_CROP_ROI_Y2.data is not None:
+            mod_image_crop_y = (self.IMAGE_CROP_ROI_Y2.data - self.IMAGE_CROP_ROI_Y1.data) % 2
+            if mod_image_crop_y:
+                self.IMAGE_CROP_ROI_Y2.errors.append('Y coordinates must be divisible by 2')
+                result = False
 
 
         # border
-        if (self.IMAGE_BORDER__TOP.data + self.IMAGE_BORDER__BOTTOM.data) % 2:
-            self.IMAGE_BORDER__TOP.errors.append('Sum of top and bottom border must be divisible by 2')
-            self.IMAGE_BORDER__BOTTOM.errors.append('Sum of top and bottom border must be divisible by 2')
-            result = False
+        if self.IMAGE_BORDER__TOP.data is not None and self.IMAGE_BORDER__BOTTOM.data is not None:
+            if (self.IMAGE_BORDER__TOP.data + self.IMAGE_BORDER__BOTTOM.data) % 2:
+                self.IMAGE_BORDER__TOP.errors.append('Sum of top and bottom border must be divisible by 2')
+                self.IMAGE_BORDER__BOTTOM.errors.append('Sum of top and bottom border must be divisible by 2')
+                result = False
 
-        if (self.IMAGE_BORDER__LEFT.data + self.IMAGE_BORDER__RIGHT.data) % 2:
-            self.IMAGE_BORDER__LEFT.errors.append('Sum of left and right border must be divisible by 2')
-            self.IMAGE_BORDER__RIGHT.errors.append('Sum of left and right border must be divisible by 2')
-            result = False
+        if self.IMAGE_BORDER__LEFT.data is not None and self.IMAGE_BORDER__RIGHT.data is not None:
+            if (self.IMAGE_BORDER__LEFT.data + self.IMAGE_BORDER__RIGHT.data) % 2:
+                self.IMAGE_BORDER__LEFT.errors.append('Sum of left and right border must be divisible by 2')
+                self.IMAGE_BORDER__RIGHT.errors.append('Sum of left and right border must be divisible by 2')
+                result = False
 
 
         # file transfer validation
@@ -5893,7 +5911,7 @@ class IndiAllskyConfigForm(FlaskForm):
                 self.DEW_HEATER__THOLD_DIFF_MED.errors.append('MEDIUM must be less than LOW')
                 self.DEW_HEATER__THOLD_DIFF_LOW.errors.append('LOW must be greater than MEDIUM')
                 result = False
-        except ValueError:
+        except (ValueError, TypeError):
             # integer validation is caught later
             pass
 
@@ -6063,7 +6081,7 @@ class IndiAllskyConfigForm(FlaskForm):
                 self.FAN__THOLD_DIFF_MED.errors.append('MEDIUM must be greater than LOW')
                 self.FAN__THOLD_DIFF_LOW.errors.append('LOW must be less than MEDIUM')
                 result = False
-        except ValueError:
+        except (ValueError, TypeError):
             # integer validation is caught later
             pass
 
@@ -8381,7 +8399,7 @@ class IndiAllskyTimelapseGeneratorForm_old(FlaskForm):
 
 
     def __init__(self, *args, **kwargs):
-        super(IndiAllskyTimelapseGeneratorForm, self).__init__(*args, **kwargs)
+        super().__init__(*args, **kwargs)
 
         self.camera_id = kwargs['camera_id']
 
@@ -8667,7 +8685,7 @@ class IndiAllskyTimelapseGeneratorForm(FlaskForm):
 
 
     def __init__(self, *args, **kwargs):
-        super(IndiAllskyTimelapseGeneratorForm, self).__init__(*args, **kwargs)
+        super().__init__(*args, **kwargs)
 
         self.camera_id = kwargs['camera_id']
 
@@ -9091,7 +9109,7 @@ class IndiAllskyUserInfoForm(FlaskForm):
     NAME              = StringField('Name', validators=[DataRequired(), USER__NAME_validator])
     EMAIL             = StringField('Email', render_kw={'readonly' : True, 'disabled' : 'disabled'})
     ADMIN             = BooleanField('Admin', render_kw={'disabled' : 'disabled'})
-    IDP               = SelectField('Identity Provider', choices=IDP_choices, validators=[], render_kw={'readonly' : True, 'disabled' : 'disabled'})
+    IDP               = SelectField('Identity Provider', choices=IDP_choices, validate_choice=False, validators=[], render_kw={'readonly' : True, 'disabled' : 'disabled'})
     CURRENT_PASSWORD  = PasswordField('Current Password', widget=PasswordInput(), validators=[], render_kw={'autocomplete' : 'new-password'})
     NEW_PASSWORD      = PasswordField('New Password', widget=PasswordInput(), validators=[USER__NEW_PASSWORD_validator], render_kw={'autocomplete' : 'new-password'})
     NEW_PASSWORD2     = PasswordField('', widget=PasswordInput(), validators=[], render_kw={'autocomplete' : 'new-password'})
