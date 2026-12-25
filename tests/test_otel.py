@@ -137,12 +137,19 @@ if __name__ == '__main__':
     unittest.main()
 
 
-def test_flask_instrumentation_no_errors(flask_app, monkeypatch):
+def test_flask_instrumentation_no_errors(monkeypatch):
+    from flask import Flask
     from indi_allsky.otel import instrument_flask_app
 
+    app = Flask(__name__)
+
+    @app.route('/health')
+    def health():
+        return 'ok', 200
+
     monkeypatch.setenv('OTEL_EXPORTER_OTLP_ENDPOINT', 'http://127.0.0.1:4318')
-    instrument_flask_app(flask_app)
-    assert getattr(flask_app, '_otel_instrumented', False) is True
-    with flask_app.test_client() as client:
-        res = client.get('/indi-allsky/static/css/app.css')
+    instrument_flask_app(app)
+    assert getattr(app, '_otel_instrumented', False) is True
+    with app.test_client() as client:
+        res = client.get('/health')
         assert res.status_code == 200
