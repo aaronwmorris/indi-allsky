@@ -271,8 +271,8 @@ class IndiAllskyAuroraUpdate(object):
 
         The latest value is kept separately for the current-condition display.
         A degree-one polynomial is fitted to the numeric Kp readings to provide
-        a simple trend for callers; malformed readings encountered while
-        building the trend are skipped. The latest record must still contain a
+        a simple trend for callers; readings whose Kp values cannot be converted to floats are skipped while
+        building the trend. The latest record must still contain a
         Kp value that can be converted to a float. The polynomial is
         converted back from NumPy's scaled fit domain before it is returned.
         """
@@ -355,7 +355,7 @@ class IndiAllskyAuroraUpdate(object):
         """Return recent mean Bt and GSM Bz readings from the active source.
 
         The feed can contain measurements from multiple spacecraft, so only
-        records matching solar_wind_mag_source are used. Entries with missing
+        records matching solar_wind_mag_source are used. Entries with null
         timestamps or magnetic-field values are ignored, and the remaining
         readings are restricted to the last 20 minutes. Averaging this window
         smooths individual measurements while keeping the result responsive
