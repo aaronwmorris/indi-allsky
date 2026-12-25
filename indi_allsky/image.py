@@ -2149,7 +2149,7 @@ class ImageWorker(Process):
             return
 
 
-        shutil.copy2(str(tmpfile_name), str(filename))
+        shutil.copy2(str(latest_file), str(filename))
         filename.chmod(0o644)
 
         tmpfile_name.unlink()
@@ -2257,7 +2257,7 @@ class ImageWorker(Process):
 
 
     def write_img(self, data, i_ref, camera, jpeg_exif=None):
-        f_tmpfile = tempfile.NamedTemporaryFile(mode='w+b', delete=False, suffix='.{0}'.format(self.config['IMAGE_FILE_TYPE']))
+        f_tmpfile = tempfile.NamedTemporaryFile(mode='w+b', delete=False, dir=str(self.image_dir), suffix='.{0}'.format(self.config['IMAGE_FILE_TYPE']))
         f_tmpfile.close()
 
         tmpfile_name = Path(f_tmpfile.name)
@@ -2302,11 +2302,6 @@ class ImageWorker(Process):
         ### Always write the latest file for web access
         latest_file = self.image_dir.joinpath('latest.{0:s}'.format(self.config['IMAGE_FILE_TYPE']))
 
-        try:
-            latest_file.unlink()
-        except FileNotFoundError:
-            pass
-
         # Remove stale latest files with other extensions
         for old_ext in ('jpg', 'jpeg', 'png', 'webp', 'tif', 'tiff'):
             if old_ext != self.config['IMAGE_FILE_TYPE']:
@@ -2315,7 +2310,10 @@ class ImageWorker(Process):
                 except FileNotFoundError:
                     pass
 
-        shutil.copy2(str(tmpfile_name), str(latest_file))
+        # Publish the completed image atomically. The temporary file lives in
+        # image_dir so the rename stays on the same filesystem and readers never
+        # see a partially copied latest image.
+        os.replace(str(tmpfile_name), str(latest_file))
         latest_file.chmod(0o644)
 
 
@@ -2324,14 +2322,12 @@ class ImageWorker(Process):
             logger.warning('Focus mode enabled, not saving timelapse image')
             #self.write_focus_fit(data)
             #self.write_focus_png(data)
-            tmpfile_name.unlink()
             return None, None
 
 
         ### Do not write daytime image files if daytime capture is disabled
         if not self.night_av[constants.NIGHT_NIGHT] and self.config['DAYTIME_CAPTURE'] and not self.config.get('DAYTIME_CAPTURE_SAVE', True):
             logger.info('Daytime image save is disabled')
-            tmpfile_name.unlink()
             return latest_file, None
 
 
@@ -2345,14 +2341,11 @@ class ImageWorker(Process):
 
         if filename.exists():
             logger.error('File exists: %s (skipping)', filename)
-            tmpfile_name.unlink()
             return latest_file, None
 
 
         shutil.copy2(str(tmpfile_name), str(filename))
         filename.chmod(0o644)
-
-        tmpfile_name.unlink()
 
 
         # set mtime to original exposure time
