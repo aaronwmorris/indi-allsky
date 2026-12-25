@@ -2151,6 +2151,39 @@ class ImageProcessor(object):
             logger.error('Unknown SCNR algorithm: %s', algo)
 
 
+    def color_adjust(self):
+        preserve = None
+        if (
+            self.config.get('PRESERVE_WHITE_HIGHLIGHTS', False)
+            and not self.focus_mode
+            and self.image.dtype == numpy.uint8
+            and self.image.ndim == 3
+            and self.image.shape[2] == 3
+        ):
+            # Pixels that are (nearly) white before color adjustments are blended back
+            # towards their original value, weighted by the darkest channel, so clipped
+            # highlights and their fringe do not get tinted by white balance/saturation.
+            threshold = min(max(int(self.config.get('PRESERVE_WHITE_THRESHOLD', 200)), 0), 254)
+            min_channel = self.image.min(axis=2)
+            mask = min_channel > threshold
+            if mask.any():
+                weight = ((min_channel[mask].astype(numpy.float32) - threshold) / (255 - threshold))[:, None]
+                preserve = (mask, self.image[mask].astype(numpy.float32), weight)
+
+        self.scnr()
+        self.white_balance_mtf()
+        self.white_balance_manual_bgr()
+        self.white_balance_auto_bgr()
+        self.saturation_adjust()
+
+        if preserve is not None:
+            mask, original, weight = preserve
+            if self.image.shape[:2] == mask.shape and self.image.ndim == 3:
+                adjusted = self.image[mask].astype(numpy.float32)
+                blended = adjusted * (1.0 - weight) + original * weight
+                self.image[mask] = numpy.clip(blended, 0, 255).astype(self.image.dtype)
+
+
     def white_balance_manual_bgr(self):
         if self.focus_mode:
             # disable processing in focus mode

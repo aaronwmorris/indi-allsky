@@ -138,6 +138,8 @@ class IndiAllSkyConfigBase(object):
         "WBB_MTF_MIDTONES_DAY"  : 0.5,
         "SATURATION_FACTOR"     : 1.0,
         "SATURATION_FACTOR_DAY" : 1.0,
+        "PRESERVE_WHITE_HIGHLIGHTS" : False,
+        "PRESERVE_WHITE_THRESHOLD"  : 200,
         "GAMMA_CORRECTION"      : 1.0,
         "GAMMA_CORRECTION_DAY"  : 1.0,
         "SHARPEN_AMOUNT"       : 0.0,

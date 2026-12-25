@@ -689,18 +689,8 @@ class ImageWorker(Process):
         self.image_processor.crop_image()
 
 
-        # green removal
-        self.image_processor.scnr()
-
-
-        # white balance
-        self.image_processor.white_balance_mtf()
-        self.image_processor.white_balance_manual_bgr()
-        self.image_processor.white_balance_auto_bgr()
-
-
-        # saturation
-        self.image_processor.saturation_adjust()
+        # green removal, white balance and saturation
+        self.image_processor.color_adjust()
 
 
         # gamma correction
