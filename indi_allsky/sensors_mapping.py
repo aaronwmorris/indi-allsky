@@ -76,6 +76,11 @@ CLOUD_SKY_TEMP_LABEL = 'Sky Temperature'
 
 
 def _get_cloudiness_temperature_offsets(classname, temperature_label):
+    """Find temperature readings by their driver metadata label, not slot number.
+
+    Multi-reading sensors can expose sky and ambient temperatures in different
+    positions, so the label is the stable way to identify the intended channel.
+    """
     from .devices import sensors as indi_allsky_sensors
 
     try:
@@ -91,6 +96,11 @@ def _get_cloudiness_temperature_offsets(classname, temperature_label):
 
 
 def get_cloudiness_ground_sensor_offsets(classname):
+    """Return ambient-temperature offsets for supported multi-reading drivers.
+
+    Restricting this lookup to known driver families avoids interpreting unrelated
+    sensor labels as the ground reference for the cloudiness calculation.
+    """
     if not isinstance(classname, str) or not classname.startswith(('blinka_', 'cpads_', 'kernel_')):
         return ()
 
@@ -121,6 +131,11 @@ def get_fresh_sensor_value(values, read_times, index, now=None, max_age=60.0):
 
 
 def _display_temperature_to_celsius(value: float, temp_display: str) -> float:
+    """Convert a configured reference temperature to Celsius for comparison.
+
+    The calibration equation uses temperature differences, so normalizing all
+    references first keeps Celsius, Fahrenheit and Kelvin settings consistent.
+    """
     if temp_display == 'f':
         return (value - 32.0) * 5.0 / 9.0
 
