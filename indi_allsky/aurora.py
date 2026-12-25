@@ -62,6 +62,14 @@ class IndiAllskyAuroraUpdate(object):
 
 
     def update(self, camera):
+        """Update the camera record with whichever aurora feeds are available.
+
+        Each data source is handled independently, so a failed feed does not
+        prevent successful sources from updating the camera. Downloaded feed
+        data is cached on this instance for reuse across cameras in the same
+        update run. The database record is committed only if at least one
+        source updates successfully.
+        """
         latitude = camera.latitude
         longitude = camera.longitude
 
