@@ -589,6 +589,12 @@ class IndiAllskyAuroraUpdate(object):
 
 
     def processHemiPowerData(self, text_data):
+        """Return the latest north and south hemispheric power readings.
+
+        Comment lines and rows that do not match the expected feed format are
+        skipped. The last matching row supplies the two integer values, in
+        gigawatts. If no rows match, indexing the result raises IndexError.
+        """
         re_power = re.compile(r'^(?P<obs_str>\S+)\s+(?P<forecast_str>\S+)\s+(?P<n_gw>\d+)\s+(?P<s_gw>\d+)$')
 
         power_data = list()
