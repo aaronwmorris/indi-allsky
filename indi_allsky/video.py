@@ -291,7 +291,7 @@ class VideoWorker(Process):
             return
 
 
-        action = task.data['action']
+        action = task.data.get('action')
         kwargs = task.data.get('kwargs', {})
 
 
