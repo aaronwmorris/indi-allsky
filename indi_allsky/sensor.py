@@ -725,7 +725,8 @@ class SensorWorker(Process):
 
     def update_sensors(self):
         # Older callers and test doubles may not provide the optional freshness buffer.
-        sensor_read_times = getattr(self, 'sensors_user_read_time_av', None)
+        # Read the actual instance attribute; MagicMock fabricates missing attributes on access.
+        sensor_read_times = vars(self).get('sensors_user_read_time_av')
 
         # update sensor readings
         for sensor in self.sensors:
