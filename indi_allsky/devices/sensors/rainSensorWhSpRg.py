@@ -33,6 +33,12 @@ class RainSensorWhSpRg(SensorBase):
 
 
     def __init__(self, *args, **kwargs):
+        """Initialize the pulse input and persistent tip history as one device.
+
+        Both resources are required for reliable totals: GPIO captures new tips,
+        while SQLite preserves them across process restarts. Partial setup is cleaned
+        up before the sensor reports an initialization failure.
+        """
         super(RainSensorWhSpRg, self).__init__(*args, **kwargs)
 
         pin_1_name = kwargs.get('pin_1_name')
@@ -88,6 +94,11 @@ class RainSensorWhSpRg(SensorBase):
 
 
     def _initialize_history(self, pin_id):
+        """Open the per-GPIO history database and prepare timestamp lookups.
+
+        The pin-specific file keeps separate gauges independent and retains recent
+        tips across restarts so rolling rainfall totals do not reset with the process.
+        """
         state_dir = Path(self.config.get('VARLIB_FOLDER', '/var/lib/indi-allsky')).joinpath('rain-gauges')
         self._history_path = state_dir.joinpath('wh-sp-rg-{0:d}.sqlite3'.format(pin_id))
         state_dir.mkdir(parents=True, exist_ok=True)
@@ -98,6 +109,11 @@ class RainSensorWhSpRg(SensorBase):
 
 
     def _count_tip(self):
+        """Queue a tip timestamp without doing database work in the GPIO callback.
+
+        Keeping callbacks short avoids blocking the GPIO event thread; the sensor
+        worker persists queued tips during its normal update cycle.
+        """
         with self._pulse_lock:
             self._pending_tips.append(time.time())
 
@@ -130,6 +146,11 @@ class RainSensorWhSpRg(SensorBase):
 
 
     def update(self):
+        """Return rolling rainfall rate and 24-hour accumulation in millimetres.
+
+        Both values come from stored tip timestamps, so the reported rate is a
+        trailing one-hour total rather than an extrapolation from the latest interval.
+        """
         rain_rate, rain_24h = self._flush_and_read()
         logger.debug('[%s] WH-SP-RG rain: %0.1f mm/hr (last hour), %0.1f mm (last 24h)', self.name, rain_rate, rain_24h)
         return {
@@ -143,6 +164,11 @@ class RainSensorWhSpRg(SensorBase):
 
 
     def deinit(self):
+        """Release GPIO and database resources while preserving queued tips.
+
+        The final flush gives callbacks already received a chance to reach persistent
+        history before the database connection is closed.
+        """
         try:
             if self.input_device is not None:
                 self.input_device.close()
