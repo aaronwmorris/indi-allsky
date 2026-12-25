@@ -271,10 +271,11 @@ class IndiAllskyAuroraUpdate(object):
 
         The latest value is kept separately for the current-condition display.
         A degree-one polynomial is fitted to the numeric Kp readings to provide
-        a simple trend for callers; readings whose Kp values cannot be converted to floats are skipped while
-        building the trend. The latest record must still contain a
-        Kp value that can be converted to a float. The polynomial is
-        converted back from NumPy's scaled fit domain before it is returned.
+        a simple trend for callers; readings whose Kp values cannot be
+        converted to floats are skipped while building the trend. The latest
+        record must still contain a Kp value that can be converted to a float.
+        The polynomial is converted back from NumPy's scaled fit domain before
+        it is returned.
         """
         kp_last = float(json_data[-1]['Kp'])
 
