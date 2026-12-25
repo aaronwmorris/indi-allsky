@@ -2315,7 +2315,9 @@ class ImageWorker(Process):
                 except FileNotFoundError:
                     pass
 
-        shutil.copy2(str(tmpfile_name), str(latest_file))
+        # The latest image is a fresh cache copy; preserving the temporary file's
+        # metadata is unnecessary and adds a second filesystem operation.
+        shutil.copyfile(str(tmpfile_name), str(latest_file))
         latest_file.chmod(0o644)
 
 
