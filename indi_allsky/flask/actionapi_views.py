@@ -16,6 +16,9 @@ from .models import TaskQueueQueue
 from .models import TaskQueueState
 
 from .base_views import BaseView
+from .misc import check_rate_limit
+
+_DUMMY_ARGON2_HASH = argon2.hash('dummy-timing-balance-secret')
 
 
 bp_actionapi_allsky = Blueprint(
@@ -55,6 +58,10 @@ class ActionApiBaseView(BaseView):
 
         username = data.get('username', '')
         password = data.get('password', '')
+        client_ip = request.remote_addr or 'unknown'
+
+        if not check_rate_limit(f'actionapi:ip:{client_ip}') or not check_rate_limit(f'actionapi:user:{username}'):
+            raise AuthenticationFailure('Rate limit exceeded for {0:s}'.format(username))
 
 
         user = IndiAllSkyDbUserTable.query\
@@ -63,11 +70,14 @@ class ActionApiBaseView(BaseView):
 
 
         if not user:
+            argon2.verify(password, _DUMMY_ARGON2_HASH)
             raise AuthenticationFailure('Unknown user: {0:s}'.format(username))
 
         if not argon2.verify(password, user.password):
             raise AuthenticationFailure('User failed authentication: {0:s}'.format(username))
 
+        if not user.is_active:
+            raise PermissionDenied('User is disabled: {0:s}'.format(username))
 
         if not user.is_admin:
             raise PermissionDenied('Permission Denied for user: {0:s}'.format(username))
