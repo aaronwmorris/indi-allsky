@@ -1071,9 +1071,10 @@ def test_production_histogram_calculates_real_image_channels_and_roi(tmp_path, m
     if use_mask:
         mask[0:2, 0:3] = 255
     config = {'SQM_ROI': [0, 0, 8, 8]}
-    reading = SimpleNamespace(createDate=datetime(2026, 10, 4, 20, 30), temp=10, stars_rolling=20,
+    # Keep a real chart sample inside the helper's 15-minute history window.
+    reading = SimpleNamespace(createDate=datetime(2026, 10, 4, 20, 44), temp=10, stars_rolling=20,
                               jsqm=100, exposure=15, gain=50, detections=0, data={})
-    response, query = production_chart_handler(config, [reading], {'camera_id': '4', 'series': ''},
+    response, query = production_chart_handler(config, [reading], {'camera_id': '4', 'series': 'temp'},
                                                latest_image=latest, detection_mask=mask)
     assert response['message'] == ''
     histogram = response['chart_data']['histogram']
