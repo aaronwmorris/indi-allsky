@@ -622,7 +622,10 @@ def test_sensor_worker_logs_read_failure_once_and_logs_recovery(caplog):
 
     worker.update_sensors()
 
-    assert caplog.text.count('SensorReadException: temporary GPIO read failure') == 1
+    assert sum(
+        'SensorReadException: temporary GPIO read failure' in record.getMessage()
+        for record in caplog.records
+    ) == 1
     assert 'Sensor read recovered after' in caplog.text
     assert worker.sensors_user_av[10] == pytest.approx(1.0)
     assert worker.sensors_user_av[constants.SENSOR_USER_WIND_SPEED] == pytest.approx(1.0)
