@@ -2344,8 +2344,24 @@ class ImageWorker(Process):
             return latest_file, None
 
 
-        shutil.copy2(str(latest_file), str(filename))
-        filename.chmod(0o644)
+        # Stage the archive beside its destination, then publish it atomically.
+        # This prevents readers from seeing a partially copied exposure file.
+        archive_tmp = tempfile.NamedTemporaryFile(
+            mode='w+b', delete=False, dir=str(folder),
+            suffix='.{0}'.format(self.config['IMAGE_FILE_TYPE']),
+        )
+        archive_tmp.close()
+        archive_tmp_path = Path(archive_tmp.name)
+        try:
+            shutil.copyfile(str(latest_file), str(archive_tmp_path))
+            archive_tmp_path.chmod(0o644)
+            os.replace(str(archive_tmp_path), str(filename))
+        except Exception:
+            try:
+                archive_tmp_path.unlink()
+            except FileNotFoundError:
+                pass
+            raise
 
 
         # set mtime to original exposure time
