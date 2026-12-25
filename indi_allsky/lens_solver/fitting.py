@@ -183,7 +183,8 @@ def _truncateDetections(detections, center_x, center_y, max_count):
             total += 1
         b = (b + 1) % DETECTED_STARS_RADIAL_BINS
         if b == 0 and all(taken[i] >= len(bin_lists[i]) for i in range(DETECTED_STARS_RADIAL_BINS)):
-            break   # every bin exhausted -- fewer than max_count candidates in total
+            break
+
 
     keep_parts = [bin_lists[b][:taken[b]] for b in range(DETECTED_STARS_RADIAL_BINS)]
     keep_idx = numpy.concatenate(keep_parts) if keep_parts else numpy.array([], dtype=int)

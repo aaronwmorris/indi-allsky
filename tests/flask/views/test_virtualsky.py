@@ -64,7 +64,7 @@ def test_browser_and_solver_agree_across_timestamps(altitude, heading, precessio
         stars = precessCatalog(catalog, timestamp) if precession else catalog
         alt, az = predictAltAz(stars, 46.51+params[1], 8+params[2], timestamp)
         x, y = projectToPixels(alt, az, params, 1000, 1000,
-                              lens_altitude=altitude, pointing_azimuth=heading)
+                               lens_altitude=altitude, pointing_azimuth=heading)
         front = cameraAltAz(alt, az, altitude, heading)[0] >= 0
         for star, expected_x, expected_y, in_front in zip(catalog, x, y, front):
             cases.append(dict(ra=float(star[0]), dec=float(star[1]),

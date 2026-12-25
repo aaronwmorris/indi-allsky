@@ -1517,17 +1517,22 @@ class CaptureWorker(Process):
 
 
         # sanity check
+        if self.night_av[constants.NIGHT_NIGHT]:
+            minimum_exposure = self._expUtils.EXPOSURE_MIN_NIGHT
+        else:
+            minimum_exposure = self._expUtils.EXPOSURE_MIN_DAY
+
         if ccd_exposure_default > maximum_exposure:
             ccd_exposure_default = maximum_exposure
-        if ccd_exposure_default < ccd_min_exp:
-            ccd_exposure_default = ccd_min_exp
+        if ccd_exposure_default < minimum_exposure:
+            ccd_exposure_default = minimum_exposure
 
 
         # sanity check
         if ccd_gain_default > gain_night:
             ccd_gain_default = gain_night
         if ccd_gain_default < gain_day:
-            ccd_exposure_default = gain_day
+            ccd_gain_default = gain_day
 
 
         if self._expUtils.EXPOSURE_CURRENT < 0:
@@ -1622,7 +1627,7 @@ class CaptureWorker(Process):
             # Raspberry PI HQ Camera requires an initial throw away exposure of over 6s
             # in order to take exposures longer than 7s
             logger.info('Taking throw away exposure for rpicam')
-            self.shoot(7.0, self._expUtils.GAIN_MIN, sync=True, timeout=20.0)
+            self.shoot(7.0, self._expUtils.GAIN_MIN_DAY, self._expUtils.BINNING_DAY, sync=True, timeout=20.0)
 
 
     def _periodic_tasks(self):
