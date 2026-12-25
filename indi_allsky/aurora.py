@@ -267,6 +267,14 @@ class IndiAllskyAuroraUpdate(object):
 
 
     def processKpindexPoly(self, json_data):
+        """Return the latest Kp value and a linear fit to the available data.
+
+        The latest value is kept separately for the current-condition display.
+        A degree-one polynomial is fitted to the numeric Kp readings to provide
+        a simple trend for callers; malformed readings are skipped so one bad
+        entry does not invalidate the rest of the series. The polynomial is
+        converted back from NumPy's scaled fit domain before it is returned.
+        """
         kp_last = float(json_data[-1]['Kp'])
 
         kp_list = list()
