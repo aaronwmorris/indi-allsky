@@ -2,6 +2,7 @@
 
 import ast
 import logging
+import os
 import tempfile
 from datetime import datetime
 from pathlib import Path
@@ -88,7 +89,8 @@ def acquisition(tmp_path, monkeypatch):
     capture.take = lambda exposure: capture._take_exposures(exposure, 0, 1, 'dark_test_{2:d}.fit', 'bpm_test_{2:d}.fit', Stacker)
     namespace = {
         '__name__': 'indi_allsky.darks', 'datetime': datetime,
-        'Path': Path, 'numpy': numpy, 'BadImage': BadImage,
+        'Path': Path, 'os': os, 'numpy': numpy, 'BadImage': BadImage, 'MAX_REJECTED_IMAGES': 5,
+        'IndiAllSkyDarksSigmaClip': object(), 'IndiAllSkyDarksAverage': object(),
         'constants': SimpleNamespace(DARK_FRAME=1, BPM_FRAME=2),
         'IndiAllSkyDbDarkFrameTable': object, 'IndiAllSkyDbBadPixelMapTable': object,
         'db': SimpleNamespace(session=SimpleNamespace(
@@ -99,7 +101,7 @@ def acquisition(tmp_path, monkeypatch):
         'logger': logging.getLogger(__name__),
         'time': SimpleNamespace(monotonic=lambda: clock.now, time=lambda: clock.now, sleep=sleep),
         'tempfile': SimpleNamespace(
-            TemporaryDirectory=lambda **kwargs: tempfile.TemporaryDirectory(dir=tmp_path, **kwargs),
+            TemporaryDirectory=lambda **kwargs: tempfile.TemporaryDirectory(**{**kwargs, 'dir': tmp_path}),
             NamedTemporaryFile=tempfile.NamedTemporaryFile,
         ),
     }

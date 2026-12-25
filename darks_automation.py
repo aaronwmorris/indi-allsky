@@ -72,6 +72,10 @@ def main(argv=None):
     except KeyboardInterrupt:
         logger.warning('Dark frame capture cancelled')
         return 130
+    except Exception as error:
+        logger.exception('Dark frame capture failed')
+        capture.report_failure(error)
+        return 1
     return 0
 
 

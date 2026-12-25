@@ -1,0 +1,335 @@
+"""Behaviour of the dark-capture process without a camera."""
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import numpy
+import pytest
+from astropy.io import fits
+
+import darks_automation
+from indi_allsky import darks as darks_module
+from indi_allsky import temperature
+from indi_allsky.capture_control import capture_worker_ready
+from indi_allsky.dark_validation import InvalidDarkMasterError
+from indi_allsky.dark_validation import validate_dark_master_data
+from indi_allsky.darks import DarkCapturePlanChanged
+from indi_allsky.darks import IndiAllSkyDarks
+from indi_allsky.darks import IndiAllSkyDarksAverage
+from indi_allsky.darks import IndiAllSkyDarksSigmaClip
+from indi_allsky.exceptions import BadImage
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    state = SimpleNamespace(now=0.0)
+    state.sleep = lambda seconds: setattr(state, 'now', state.now + seconds)
+    monkeypatch.setattr(temperature, 'time', SimpleNamespace(monotonic=lambda: state.now))
+    return state
+
+
+@pytest.fixture
+def capture(app, monkeypatch, tmp_path):
+    monkeypatch.setattr(darks_module, 'IndiAllSkyConfig', lambda: SimpleNamespace(config={
+        'CAMERA_INTERFACE': 'indi', 'IMAGE_FOLDER': str(tmp_path),
+        'LOCATION_LATITUDE': 0.0, 'LOCATION_LONGITUDE': 0.0, 'LOCATION_ELEVATION': 0,
+    }))
+    capture = IndiAllSkyDarks()
+    capture.indiclient = MagicMock(disconnected=False)
+    capture.camera_server = 'indi_simulator_ccd'
+    capture.automation_manifest = {'automation': True, 'temperature_range': 5.0}
+    capture.progress_file = str(tmp_path.joinpath('progress.json'))
+    return capture
+
+
+def _progress(capture):
+    return json.loads(Path(capture.progress_file).read_text(encoding='utf-8'))
+
+
+# Cooling follows the measured temperature and can be cancelled.
+
+def _cooler(capture, clock, readings, target_accepted=True):
+    """readings: function of the elapsed seconds"""
+    capture.indiclient.getCcdTemperature.side_effect = lambda: readings(clock.now)
+    capture.indiclient.setCcdTemperature.return_value = target_accepted
+    capture._sleep_interruptibly = clock.sleep
+
+
+def test_cooling_ends_once_the_measured_temperature_is_stable(capture, clock):
+    _cooler(capture, clock, lambda seconds: max(-10.0, 20.0 - seconds))
+    capture._prepare_cooling(-10.0)
+    assert clock.now == pytest.approx(34.5, abs=1.0)
+    # The driver's own waiting cannot be cancelled.
+    assert capture.indiclient.setCcdTemperature.call_args.kwargs == {'sync': False}
+    assert _progress(capture)['phase'] == 'cooling'
+
+
+def test_cooling_can_be_cancelled_at_once(capture, clock):
+    _cooler(capture, clock, lambda seconds: 20.0)
+
+    def sleep(seconds):
+        clock.sleep(seconds)
+        if clock.now >= 3:
+            capture._shutdown = True
+        capture._check_shutdown()
+
+    capture._sleep_interruptibly = sleep
+    with pytest.raises(KeyboardInterrupt):
+        capture._prepare_cooling(-10.0)
+    assert clock.now == 3
+
+
+@pytest.mark.parametrize('reached,accepted', ((-6.0, True), (-4.0, False)))
+def test_weak_cooler_is_accepted_only_within_the_temperature_range(capture, clock, reached, accepted):
+    _cooler(capture, clock, lambda seconds: reached)
+    if accepted:
+        capture._prepare_cooling(-10.0)
+    else:
+        with pytest.raises(temperature.CoolingError, match='did not reach -10°C within 20 minutes'):
+            capture._prepare_cooling(-10.0)
+    assert clock.now == pytest.approx(1200, abs=1)
+
+
+@pytest.mark.parametrize('refusal', (None, False))
+def test_refused_target_temperature_stops_a_warm_capture(capture, clock, refusal):
+    _cooler(capture, clock, lambda seconds: 20.0, target_accepted=refusal)
+    with pytest.raises(temperature.CoolingError, match='does not accept a target temperature'):
+        capture._prepare_cooling(-10.0)
+    assert clock.now == 0
+
+
+def test_refused_target_temperature_does_not_stop_a_temperature_series(capture, clock):
+    capture.automation_manifest['temperature_series'] = True
+    _cooler(capture, clock, lambda seconds: 20.0, target_accepted=None)
+    capture._prepare_cooling(-10.0)
+
+
+def test_disconnected_camera_ends_the_cooling_wait(capture, clock):
+    _cooler(capture, clock, lambda seconds: 20.0)
+    capture.indiclient.disconnected = True
+    with pytest.raises(temperature.CoolingError, match='disconnected'):
+        capture._prepare_cooling(-10.0)
+
+
+def test_qhy_target_equal_to_the_reading_is_sent_again(capture, clock):
+    # Switching on the cooler selects 0°C, so the sensor warms up first.
+    capture.camera_server = 'indi_qhy_ccd'
+    _cooler(capture, clock, lambda seconds: -10.0 if seconds in (0, ) or seconds > 5 else -9.0)
+    capture._prepare_cooling(-10.0)
+    assert capture.indiclient.setCcdTemperature.call_count == 2
+
+
+@pytest.mark.parametrize('manifest,cooler_off', (
+    ({'keep_cooler': True}, False),
+    ({}, True),
+))
+def test_cooler_stays_on_between_capture_groups(capture, manifest, cooler_off):
+    capture.automation_manifest.update(manifest)
+    capture._camera_geometry = None
+    capture._restore_camera_geometry = lambda: None
+    capture._cleanup_capture()
+    assert capture.indiclient.disableCcdCooler.called is cooler_off
+
+
+def test_cooler_is_switched_off_when_a_group_fails(capture):
+    capture.automation_manifest['keep_cooler'] = True
+    capture._restore_camera_geometry = lambda: None
+    with pytest.raises(RuntimeError):
+        try:
+            raise RuntimeError('camera error')
+        finally:
+            capture._cleanup_capture()
+    assert capture.indiclient.disableCcdCooler.called
+
+
+# A run must use the camera that the plan was made for.
+
+@pytest.mark.parametrize('connected,allowed', (
+    (SimpleNamespace(uuid='planned'), True),
+    (SimpleNamespace(uuid='other'), False),
+    (None, False),
+))
+def test_second_camera_of_the_same_model_is_refused(capture, connected, allowed):
+    capture.automation_manifest['expected_camera_uuid'] = 'planned'
+    capture._miscDb = MagicMock()
+    capture._miscDb.findCamera.return_value = connected
+    if allowed:
+        capture._validate_camera_identity({})
+    else:
+        with pytest.raises(DarkCapturePlanChanged, match='camera identity'):
+            capture._validate_camera_identity({})
+        assert _progress(capture)['phase'] == 'review_required'
+    assert not capture._miscDb.addCamera.called
+
+
+def test_series_restores_the_frame_before_the_plan_is_checked_again(capture, monkeypatch):
+    steps = []
+    capture._restore_camera_geometry = lambda: steps.append('restore')
+    capture.indiclient.getCcdInfo.side_effect = lambda: steps.append('read') or {}
+    capture._validate_automation_preflight = lambda capabilities: steps.append('check')
+    capture._revalidate_temperature_series_plan()
+    assert steps == ['restore', 'read', 'check']
+
+
+@pytest.mark.parametrize('completed,outcome', (
+    ([], 'no dark frames were taken'),
+    ([{'gain': 1}], 'completed master sets remain active'),
+))
+def test_changed_plan_says_whether_masters_were_kept(capture, completed, outcome):
+    capture._progress_completed_master_details = completed
+    with pytest.raises(DarkCapturePlanChanged):
+        capture._require_plan_review(['camera settings'])
+    assert outcome in _progress(capture)['message']
+
+
+# Unusable images and masters
+
+def _start_exposures(capture, images, stacking_class=IndiAllSkyDarksAverage, count=3):
+    capture.count = count
+    capture._pre_shoot_reconfigure = lambda: None
+    capture._resolve_automation_geometry = lambda *args: None
+    capture.shoot = lambda *args, **kwargs: None
+    capture.getCcdTemperature = lambda: 10.0
+    capture._wait_for_image = images
+    return capture._take_exposures(1.0, 1.0, 1, 'dark_{2:d}.fit', 'bpm_{2:d}.fit', stacking_class)
+
+
+def test_camera_that_only_returns_bad_images_stops_the_run(capture):
+    attempts = []
+
+    def bad_image(exposure):
+        attempts.append(exposure)
+        raise BadImage('Invalid frame')
+
+    with pytest.raises(RuntimeError, match='5 unreadable images in a row: Invalid frame'):
+        _start_exposures(capture, bad_image)
+    assert len(attempts) == 5
+
+
+def test_single_bad_images_are_replaced(capture):
+    attempts = []
+
+    class Finished(Exception):
+        pass
+
+    def every_second_image_is_bad(exposure):
+        attempts.append(exposure)
+        if len(attempts) % 2:
+            raise BadImage('Invalid frame')
+        if len(attempts) > 14:
+            raise Finished
+        return fits.HDUList([fits.PrimaryHDU(numpy.ones((4, 4), dtype=numpy.uint16))])
+
+    with pytest.raises(Finished):
+        _start_exposures(capture, every_second_image_is_bad, count=20)
+
+
+def test_color_images_are_averaged_and_recorded_as_such(capture, monkeypatch, tmp_path):
+    capture.darks_dir = tmp_path
+    capture.camera_id = 1
+    capture.automation_manifest.update(task_id=1, method='sigmaclip')
+    capture._expUtils = SimpleNamespace(GAIN_CURRENT=1.0, BINNING_CURRENT=1)
+    capture._automation_frame_data = lambda *args: {'method': 'sigmaclip'}
+    capture._miscDb = MagicMock()
+    used = []
+
+    class Stacker:
+        def __init__(self, *args):
+            used.append(type(self))
+
+        def stack(self, source, output, *args, **kwargs):
+            output.write_bytes(b'dark')
+            return 1, 0
+
+        buildBadPixelMap = stack
+
+    class SigmaClip(Stacker):
+        pass
+
+    class Average(Stacker):
+        pass
+
+    monkeypatch.setattr(darks_module, 'IndiAllSkyDarksSigmaClip', SigmaClip)
+    monkeypatch.setattr(darks_module, 'IndiAllSkyDarksAverage', Average)
+    monkeypatch.setattr('indi_allsky.dark_automation.checkpoint_master_pair', lambda *args: {'activated': 2, 'deactivated': 0})
+
+    _start_exposures(
+        capture,
+        lambda exposure: fits.HDUList([fits.PrimaryHDU(numpy.ones((3, 4, 4), dtype=numpy.uint16))]),
+        stacking_class=SigmaClip,
+    )
+
+    assert used == [Average]
+    metadata = capture._miscDb.addDarkFrame.call_args.args[-1]
+    assert metadata['data']['dark_automation']['method'] == 'average'
+    # Finished masters only appear under their final names.
+    assert sorted(path.name for path in tmp_path.glob('*.fit')) == ['bpm_automation_1.fit', 'dark_automation_1.fit']
+
+
+@pytest.mark.parametrize('dtype', (numpy.uint8, numpy.uint16, numpy.uint32, numpy.float32))
+def test_sigma_clipping_rejects_a_single_outlier(tmp_path, dtype):
+    source = tmp_path.joinpath('source')
+    source.mkdir()
+    noise = numpy.random.default_rng(1)
+    for index in range(10):
+        data = noise.integers(99, 102, (8, 8)).astype(dtype)
+        if index == 4:
+            data[2, 3] = 250
+        hdu = fits.PrimaryHDU(data)
+        hdu.header['BUNIT'] = 'ADU'
+        hdu.writeto(source.joinpath('{0:d}.fit'.format(index)))
+    stacker = IndiAllSkyDarksSigmaClip.__new__(IndiAllSkyDarksSigmaClip)
+    stacker._expUtils = SimpleNamespace(GAIN_CURRENT=1.0, BINNING_CURRENT=1)
+    stacker._bitmax = 0
+    output = tmp_path.joinpath('master.fit')
+
+    stacker.stack(source, output, 1.0, {'f': -32}.get(numpy.dtype(dtype).kind, 8 * numpy.dtype(dtype).itemsize))
+
+    master = fits.getdata(output)
+    assert master.dtype.newbyteorder('=') == numpy.dtype(dtype)
+    assert 99 <= master[2, 3] <= 101  # the average is 115
+    assert abs(float(master.mean()) - 100) < 1
+
+
+@pytest.mark.parametrize('value', (numpy.nan, numpy.inf))
+def test_master_with_invalid_values_is_rejected(value):
+    data = numpy.ones((4, 4), dtype=numpy.float32)
+    data[1, 1] = value
+    with pytest.raises(InvalidDarkMasterError, match='invalid pixel values'):
+        validate_dark_master_data(data)
+
+
+# The controller learns the cause of a failure.
+
+def test_launcher_reports_the_cause_of_a_failure(monkeypatch, tmp_path):
+    progress_file = tmp_path.joinpath('progress.json')
+    manifest_file = tmp_path.joinpath('manifest.json')
+    manifest_file.write_text(json.dumps({
+        'automation': True, 'method': 'average', 'frame_count': 3, 'progress_file': str(progress_file),
+        'capture_period': 'night', 'binning': 1, 'gains': [1], 'exposures': [1],
+    }), encoding='utf-8')
+    capture = MagicMock()
+    error = temperature.CoolingError('The camera cooler did not reach -10°C')
+    capture.average.side_effect = error
+    monkeypatch.setattr(darks_module, 'IndiAllSkyDarks', lambda: capture)
+    monkeypatch.setattr(darks_automation, 'signal', MagicMock())
+    monkeypatch.setattr(darks_automation, 'multiprocessing', MagicMock())
+
+    assert darks_automation.main(['--manifest', str(manifest_file)]) == 1
+    capture.report_failure.assert_called_once_with(error)
+
+
+@pytest.mark.parametrize('alive,initialized,ready', (
+    (True, True, True),
+    (True, False, False),
+    (False, True, False),
+))
+def test_capture_counts_as_restored_only_with_an_initialized_camera(alive, initialized, ready):
+    worker = SimpleNamespace(
+        is_alive=lambda: alive,
+        camera_ready=SimpleNamespace(is_set=lambda: initialized),
+    )
+    assert capture_worker_ready(worker) is ready
+    assert capture_worker_ready(None) is False

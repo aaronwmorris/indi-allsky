@@ -21,6 +21,11 @@ def dark_adu_maximum(bitmax, image_bitpix):
 def validate_dark_master_data(data):
     """Reject a master dark that cannot provide any calibration signal."""
     data_array = numpy.asanyarray(data)
+    if not numpy.all(numpy.isfinite(data_array)):
+        raise InvalidDarkMasterError(
+            'Master dark contains invalid pixel values; '
+            'the camera returned no usable calibration data.'
+        )
     if data_array.size and numpy.count_nonzero(data_array):
         return
 

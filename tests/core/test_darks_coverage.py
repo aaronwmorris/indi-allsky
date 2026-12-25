@@ -1196,11 +1196,13 @@ def test_run_day_and_night_workflow(darks_instance):
     darks_instance._expUtils.BINNING_SQM = 1
 
     with patch.object(darks_instance, '_take_exposures') as mock_take_exp, \
+         patch('indi_allsky.darks.wait_for_cooling', side_effect=lambda read, target, *args, **kwargs: target) as cooling, \
          patch('time.sleep'):
         darks_instance._run(IndiAllSkyDarksAverage)
         # Should execute day exposures and night exposures
         assert mock_take_exp.called
         assert darks_instance.indiclient.enableCcdCooler.called
+        assert [call.args[1] for call in cooling.call_args_list] == [30.0, 10.0]
 
 
 def test_run_cooling_disabled_and_gain_list(darks_instance):

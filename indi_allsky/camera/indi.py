@@ -892,6 +892,20 @@ class IndiClient(PyIndi.BaseClient):
 
         ### Configure Device Properties
         for k, v in indi_config.get('PROPERTIES', {}).items():
+            if (
+                    k == 'READ_MODE'
+                    and device == self.ccd_device
+                    and device.getDriverExec() == 'indi_qhy_ccd'
+            ):
+                # The QHY driver sets up the camera again even if the read mode
+                # does not change, which can crop the frame after a binned one.
+                current = {
+                    item.getName(): item.getValue()
+                    for item in self.get_control(device, k, 'number')
+                }
+                if all(current.get(name) == float(value) for name, value in v.items()):
+                    continue
+
             logger.info('Setting property (number) %s', k)
             self.set_number(device, k, v)
 

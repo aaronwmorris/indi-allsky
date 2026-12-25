@@ -1,6 +1,7 @@
 import hashlib
 import json
 import math
+import time
 from dataclasses import dataclass
 
 TEMPERATURE_SOURCE_AUTO = 'auto'
@@ -8,6 +9,12 @@ TEMPERATURE_SOURCE_CAMERA = 'camera'
 TEMPERATURE_SOURCE_SCRIPT = 'external_script'
 TEMPERATURE_SOURCE_UNAVAILABLE = 'camera_unavailable'
 NO_CAMERA_TEMPERATURE = -273.15
+COOLING_TOLERANCE = 0.5
+COOLING_SETTLE_SECONDS = 5.0
+
+
+class CoolingError(RuntimeError):
+    pass
 
 
 def database_temperature(value, preserve_zero=False):
@@ -149,6 +156,52 @@ def usable_temperature(value):
     if not math.isfinite(temperature) or temperature < -100.0 or temperature > 100.0:
         return None
     return temperature
+
+
+def wait_for_cooling(
+        read,
+        target,
+        sleep,
+        progress,
+        accept_within,
+        timeout=1200.0,
+        reassert=None,
+):
+    """Wait until the measured sensor temperature has settled at the target.
+
+    The state of the INDI property is not used. Some drivers keep it Busy for
+    as long as the cooler regulates. ``sleep`` must raise to cancel the wait.
+    """
+    deadline = time.monotonic() + timeout
+    settled_since = None
+    while True:
+        value = usable_temperature(read())
+        now = time.monotonic()
+        if reassert is not None and value is not None and abs(value - target) >= 0.05:
+            reassert()
+            reassert = None
+            settled_since = None
+        if value is not None and abs(value - target) <= COOLING_TOLERANCE:
+            if settled_since is None:
+                settled_since = now
+            if now - settled_since >= COOLING_SETTLE_SECONDS and reassert is None:
+                return value
+        else:
+            settled_since = None
+        if now >= deadline:
+            # Masters are stored with their measured temperature, so a cooler
+            # that stops a little short of its target is still useful.
+            if value is not None and abs(value - target) <= accept_within:
+                return value
+            raise CoolingError(
+                'The camera cooler did not reach {0:g}°C within {1:g} minutes (sensor: {2:s}).'.format(
+                    target,
+                    timeout / 60.0,
+                    'no reading' if value is None else '{0:0.1f}°C'.format(value),
+                )
+            )
+        progress(value)
+        sleep(min(1.0, deadline - now))
 
 
 def master_capture_temperature(value, preserve_legacy_value=False):
