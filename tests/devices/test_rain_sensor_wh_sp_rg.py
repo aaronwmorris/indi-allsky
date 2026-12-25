@@ -321,7 +321,11 @@ def test_worker_logs_history_errors_instead_of_publishing_zero(gauge_factory, ca
     worker.update_sensors()
     worker.update_sensors()
 
-    assert caplog.text.count('SensorReadException: WH-SP-RG rainfall history failure') == 1
+    error_records = [
+        record for record in caplog.records
+        if 'SensorReadException: WH-SP-RG rainfall history failure' in record.getMessage()
+    ]
+    assert len(error_records) == 1
     assert 'GPIO pin D25' in caplog.text
     assert str(gauge._history_path) in caplog.text
     assert 'Traceback' in caplog.text

@@ -1,47 +1,4 @@
-import sys
-import types
 from unittest.mock import MagicMock, patch
-from importlib.machinery import ModuleSpec
-
-class MockModule(types.ModuleType):
-    def __init__(self, name):
-        super().__init__(name)
-        self.__path__ = []
-
-    def __getattr__(self, name):
-        val = MagicMock()
-        setattr(self, name, val)
-        return val
-
-class MockImporter:
-    mock_prefixes = (
-        'astroalign',
-        'astropy',
-        'scipy',
-        'skimage',
-        'ccdproc',
-        'ephem',
-        'skyfield',
-        'pyindi_client',
-        'is_safe_url',
-        'authlib',
-        'pycurl',
-    )
-
-    def find_spec(self, fullname, path, target=None):
-        if any(fullname == p or fullname.startswith(p + '.') for p in self.mock_prefixes):
-            return ModuleSpec(fullname, self, is_package=True)
-        return None
-
-    def create_module(self, spec):
-        mod = MockModule(spec.name)
-        sys.modules[spec.name] = mod
-        return mod
-
-    def exec_module(self, module):
-        pass
-
-sys.meta_path.insert(0, MockImporter())
 
 import os
 import time
@@ -51,7 +8,7 @@ from flask import Flask
 from flask_login import LoginManager
 
 template_config = Path(__file__).resolve().parents[2] / 'flask.json_template'
-os.environ['INDI_ALLSKY_FLASK_CONFIG'] = str(template_config)
+os.environ.setdefault('INDI_ALLSKY_FLASK_CONFIG', str(template_config))
 
 from indi_allsky.flask.auth_views import OIDCBackchannelLogoutView
 

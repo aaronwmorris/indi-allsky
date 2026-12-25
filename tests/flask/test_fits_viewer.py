@@ -1,4 +1,5 @@
 import os
+import socket
 import tempfile
 import io
 from pathlib import Path
@@ -37,6 +38,12 @@ def _generate_dummy_fits_bytes(width=100, height=100):
     buf = io.BytesIO()
     hdu.writeto(buf)
     return buf.getvalue()
+
+
+@pytest.fixture
+def remote_cache(tmp_path, monkeypatch):
+    monkeypatch.setattr(socket, 'getaddrinfo', lambda *args: [(None, None, None, None, ('8.8.8.8', 0))])
+    monkeypatch.setattr(tempfile, 'gettempdir', lambda: str(tmp_path))
 
 
 @pytest.fixture
@@ -118,12 +125,19 @@ def auth_client(flask_app, populated_fits_env):
 # Model Tests: IndiAllSkyDbFileBase / IndiAllSkyDbFitsImageTable
 # ==============================================================================
 
-def test_get_url_local(flask_app, db):
+@pytest.mark.parametrize('absolute', [
+    False,
+    pytest.param(True, marks=pytest.mark.skipif(os.name == 'nt', reason='Linux absolute path handling')),
+])
+def test_get_url_local(flask_app, db, absolute):
     """Test getUrl() with local=True returns relative local URL."""
+    filename = Path('20260908/fits/test.fit')
+    if absolute:
+        filename = Path(flask_app.config['INDI_ALLSKY_IMAGE_FOLDER']) / filename
     with flask_app.app_context():
         fits_img = IndiAllSkyDbFitsImageTable(
             camera_id=1,
-            filename='/var/www/html/allsky/images/20260908/fits/test.fit',
+            filename=str(filename),
             exposure=1.0,
             gain=100.0,
             binmode=1,
@@ -133,7 +147,7 @@ def test_get_url_local(flask_app, db):
         db.session.commit()
 
         local_url = fits_img.getUrl(local=True)
-        assert str(local_url) == 'images/20260908/fits/test.fit'
+        assert local_url.as_posix() == 'images/20260908/fits/test.fit'
 
 
 def test_get_url_remote_url(flask_app, db):
@@ -204,7 +218,7 @@ def test_get_url_nonlocal_fallback_to_local(flask_app, db):
     with flask_app.app_context():
         fits_img = IndiAllSkyDbFitsImageTable(
             camera_id=1,
-            filename='/var/www/html/allsky/images/20260908/fits/test.fit',
+            filename='20260908/fits/test.fit',
             exposure=1.0,
             gain=100.0,
             binmode=1,
@@ -214,7 +228,7 @@ def test_get_url_nonlocal_fallback_to_local(flask_app, db):
         db.session.commit()
 
         url = fits_img.getUrl(local=False)
-        assert str(url) == 'images/20260908/fits/test.fit'
+        assert url.as_posix() == 'images/20260908/fits/test.fit'
 
 
 def test_get_local_or_cached_path_local_hit(flask_app, db, tmp_path):
@@ -240,7 +254,7 @@ def test_get_local_or_cached_path_local_hit(flask_app, db, tmp_path):
             mock_get.assert_not_called()
 
 
-def test_get_local_or_cached_path_remote_download_and_cache(flask_app, db):
+def test_get_local_or_cached_path_remote_download_and_cache(flask_app, db, remote_cache):
     """Test getLocalOrCachedPath downloads missing file from remote URL and caches it."""
     dummy_fits_data = _generate_dummy_fits_bytes(50, 50)
     remote_url = 'https://s3.example.com/allsky/cam_1/fits/image.fits'
@@ -272,7 +286,7 @@ def test_get_local_or_cached_path_remote_download_and_cache(flask_app, db):
             assert cached_path.is_file()
             assert cached_path.name.endswith('.fits')
             assert cached_path.read_bytes() == dummy_fits_data
-            mock_get.assert_called_once_with(remote_url, stream=True, timeout=30.0)
+            mock_get.assert_called_once_with(remote_url, stream=True, timeout=30.0, allow_redirects=False)
 
             # Subsequent call should hit cache without calling requests.get again
             mock_get.reset_mock()
@@ -284,7 +298,7 @@ def test_get_local_or_cached_path_remote_download_and_cache(flask_app, db):
             cached_path.unlink()
 
 
-def test_get_local_or_cached_path_s3_key_fallback(flask_app, db):
+def test_get_local_or_cached_path_s3_key_fallback(flask_app, db, remote_cache):
     """Test getLocalOrCachedPath downloads using s3_prefix + s3_key when remote_url is None."""
     dummy_fits_data = _generate_dummy_fits_bytes(50, 50)
     s3_prefix = 'https://mybucket.s3.amazonaws.com/allsky'
@@ -319,13 +333,14 @@ def test_get_local_or_cached_path_s3_key_fallback(flask_app, db):
                 'https://mybucket.s3.amazonaws.com/allsky/cam_1/fits/20260908/image.fits',
                 stream=True,
                 timeout=30.0,
+                allow_redirects=False,
             )
 
         if cached_path and cached_path.is_file():
             cached_path.unlink()
 
 
-def test_get_local_or_cached_path_remote_404_returns_none(flask_app, db):
+def test_get_local_or_cached_path_remote_404_returns_none(flask_app, db, remote_cache):
     """Test getLocalOrCachedPath returns None when remote download fails with 404."""
     with flask_app.app_context():
         fits_img = IndiAllSkyDbFitsImageTable(
@@ -345,12 +360,13 @@ def test_get_local_or_cached_path_remote_404_returns_none(flask_app, db):
         mock_response.__enter__.return_value = mock_response
         mock_response.raise_for_status.side_effect = requests.HTTPError('404 Not Found')
 
-        with patch('requests.get', return_value=mock_response):
+        with patch('requests.get', return_value=mock_response) as mock_get:
             result = fits_img.getLocalOrCachedPath()
             assert result is None
+            mock_get.assert_called_once()
 
 
-def test_get_local_or_cached_path_connection_error_returns_none(flask_app, db):
+def test_get_local_or_cached_path_connection_error_returns_none(flask_app, db, remote_cache):
     """Test getLocalOrCachedPath returns None when connection fails."""
     with flask_app.app_context():
         fits_img = IndiAllSkyDbFitsImageTable(
@@ -365,9 +381,10 @@ def test_get_local_or_cached_path_connection_error_returns_none(flask_app, db):
         db.session.add(fits_img)
         db.session.commit()
 
-        with patch('requests.get', side_effect=requests.ConnectionError('Network unreachable')):
+        with patch('requests.get', side_effect=requests.ConnectionError('Network unreachable')) as mock_get:
             result = fits_img.getLocalOrCachedPath()
             assert result is None
+            mock_get.assert_called_once()
 
 
 def test_get_local_or_cached_path_no_sources_returns_none(flask_app, db):
@@ -400,7 +417,7 @@ def test_fits_form_filters_local_vs_nonlocal(flask_app, db):
         # Image 1: local-only
         img_local = IndiAllSkyDbFitsImageTable(
             camera_id=1,
-            filename='/var/www/html/allsky/images/20260908/fits/local_only.fit',
+            filename='20260908/fits/local_only.fit',
             createDate=now,
             createDate_year=now.year,
             createDate_month=now.month,
@@ -414,7 +431,7 @@ def test_fits_form_filters_local_vs_nonlocal(flask_app, db):
         # Image 2: S3 remote
         img_remote = IndiAllSkyDbFitsImageTable(
             camera_id=1,
-            filename='/var/www/html/allsky/images/20260908/fits/remote_s3.fit',
+            filename='20260908/fits/remote_s3.fit',
             s3_key='cam_1/fits/20260908/remote_s3.fit',
             createDate=now,
             createDate_year=now.year,
@@ -440,7 +457,7 @@ def test_fits_form_filters_local_vs_nonlocal(flask_app, db):
         images_local = form_local.getImages(now.year, now.month, now.day, now.hour)
         assert len(images_local) == 2
         for item in images_local:
-            assert item['fits'].startswith('images/')
+            assert item['fits'].replace('\\', '/').startswith('images/')
 
         # When local=False: only S3 remote image returned, download link points to S3 URL
         form_nonlocal = IndiAllskyFitsImageViewer(
@@ -559,7 +576,7 @@ def test_ajax_fits_image_viewer_local_url(auth_client, flask_app, db):
 
         fits_row = IndiAllSkyDbFitsImageTable(
             camera_id=camera.id,
-            filename='/var/www/html/allsky/images/20260908/fits/test_local.fit',
+            filename='20260908/fits/test_local.fit',
             s3_key='cam_1/fits/20260908/test_local.fit',
             createDate=now,
             createDate_year=now.year,
@@ -587,7 +604,7 @@ def test_ajax_fits_image_viewer_local_url(auth_client, flask_app, db):
 
     assert 'IMAGE_DATA' in data
     assert len(data['IMAGE_DATA']) == 1
-    assert data['IMAGE_DATA'][0]['fits'].startswith('images/')
+    assert data['IMAGE_DATA'][0]['fits'].replace('\\', '/').startswith('images/')
 
 
 def test_fits2jpeg_local_file_success(auth_client, flask_app, db, tmp_path):
@@ -621,7 +638,7 @@ def test_fits2jpeg_local_file_success(auth_client, flask_app, db, tmp_path):
     assert len(response.data) > 0
 
 
-def test_fits2jpeg_remote_download_cached_success(auth_client, flask_app, db):
+def test_fits2jpeg_remote_download_cached_success(auth_client, flask_app, db, remote_cache):
     """Test GET /indi-allsky/fits2jpeg downloads remote S3 file, caches it, and returns 200 image/jpeg."""
     dummy_fits_data = _generate_dummy_fits_bytes(100, 100)
     now = datetime(2026, 9, 8, 22, 15, 0, tzinfo=timezone.utc)
@@ -660,7 +677,7 @@ def test_fits2jpeg_remote_download_cached_success(auth_client, flask_app, db):
         assert response.content_type == 'image/jpeg'
 
 
-def test_fits2jpeg_file_not_found_returns_404(auth_client, flask_app, db):
+def test_fits2jpeg_file_not_found_returns_404(auth_client, flask_app, db, remote_cache):
     """Test GET /indi-allsky/fits2jpeg returns 404 (not 500) when FITS cannot be found or downloaded."""
     now = datetime(2026, 9, 8, 22, 15, 0, tzinfo=timezone.utc)
 

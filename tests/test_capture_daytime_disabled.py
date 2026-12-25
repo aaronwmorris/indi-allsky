@@ -91,6 +91,15 @@ def _make_worker(monkeypatch, config, states):
         EXPOSURE_NEXT=1.0,
         GAIN_NEXT=0,
         BINNING_NEXT=1,
+        GAIN_MIN_NIGHT=0,
+        GAIN_MAX_NIGHT=100,
+        BINNING_NIGHT=1,
+        GAIN_MIN_MOONMODE=0,
+        GAIN_MAX_MOONMODE=100,
+        BINNING_MOONMODE=1,
+        GAIN_MIN_DAY=0,
+        GAIN_MAX_DAY=100,
+        BINNING_DAY=1,
     )
 
     return worker, status_calls

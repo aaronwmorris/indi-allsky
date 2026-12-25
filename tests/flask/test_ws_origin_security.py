@@ -28,7 +28,22 @@ from indi_allsky.flask import create_app, db  # noqa: E402
 from indi_allsky.flask.models import IndiAllSkyDbConfigTable, IndiAllSkyDbStateTable  # noqa: E402
 
 
-def test_ws_rejects_mismatched_origin():
+def test_ws_rejects_mismatched_origin(tmp_path, monkeypatch):
+    config = {
+        'SQLALCHEMY_TRACK_MODIFICATIONS': False,
+        'MIGRATION_FOLDER': str(tmp_path / 'migrations'),
+        'SECRET_KEY': 'test-secret',
+        'PASSWORD_KEY': Fernet.generate_key().decode(),
+        'INDI_ALLSKY_DOCROOT': str(tmp_path / 'html'),
+        'INDI_ALLSKY_IMAGE_FOLDER': str(tmp_path / 'images'),
+        'LOGIN_DISABLED': False,
+        'INDI_ALLSKY_AUTH_ALL_VIEWS': False,
+        'INDI_ALLSKY_AUTH_MEDIA_VIEWS': False,
+    }
+    config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///:memory:'
+    config_file = tmp_path / 'flask.json'
+    config_file.write_text(json.dumps(config), encoding='utf-8')
+    monkeypatch.setenv('INDI_ALLSKY_FLASK_CONFIG', str(config_file))
     app = create_app()
     app.config['TESTING'] = True
     with app.app_context():
