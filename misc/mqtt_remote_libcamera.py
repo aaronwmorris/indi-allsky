@@ -410,7 +410,7 @@ class MqttRemoteLibcamera(object):
     def on_subscribe(self, client, userdata, mid, reason_code_list, properties):
         # only report a single channel
         if reason_code_list[0].is_failure:
-            logger.error('Broker rejected you subscription: %s', reason_code_list[0])
+            logger.error('Broker rejected your subscription: %s', reason_code_list[0])
         else:
             logger.info('Broker granted the following QoS: %d', reason_code_list[0].value)
 
@@ -427,7 +427,7 @@ class MqttRemoteLibcamera(object):
 
 
     def on_message(self, client, userdata, message):
-        logger.info('Recieved exposure message')
+        logger.info('Received exposure message')
 
         try:
             exposure_data = json.loads(message.payload)
@@ -449,7 +449,7 @@ class MqttRemoteLibcamera(object):
             logger.error('Failed to connect: %s', reason_code)
         else:
             # we should always subscribe from on_connect callback to be sure
-            # our subscribed is persisted across reconnections.
+            # our subscription is persisted across reconnections.
             logger.info('Subscribing to topic %s', MQTT_EXPOSURE_TOPIC)
             client.subscribe(MQTT_EXPOSURE_TOPIC)
 

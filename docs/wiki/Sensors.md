@@ -772,7 +772,7 @@ The AS3935 Lightning sensor has a SPI and i2c interface.  Common I2C addresses a
 
 The recommended configuration is the SPI interface.  The i2c interface has some documented stability problems.
 
-The AS3935 relies on interrupts to indicate when lightning strikes occur which requires a second GPIO pin.  In SPI mode, pin1 is CS, pin2 is INT.  In i2c mode, pin1 is not used (set any valid pin) and pin2 is INT.  Interrupt code uses `RPi.GPIO` therefore this will only on a Raspberry Pi.
+The AS3935 relies on interrupts to indicate when lightning strikes occur which requires a second GPIO pin.  In SPI mode, pin1 is CS, pin2 is INT.  In i2c mode, pin1 is not used (set any valid pin) and pin2 is INT.  Interrupt code uses `RPi.GPIO`, so this will only work on a Raspberry Pi.
 
 Use the following command to scan the lower 7 addresses.
 `i2cdetect -a -y 1 0x00 0x77`

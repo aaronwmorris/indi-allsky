@@ -1,4 +1,4 @@
-/*! tailwindcss v4.3.3 | MIT License | https://tailwindcss.com */
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
 @layer properties;
 @layer theme, base, components, utilities;
 @layer theme {
@@ -45,7 +45,6 @@
     --tw-tracking-widest: 0.1em;
     --tw-leading-tight: 1.25;
     --tw-leading-relaxed: 1.625;
-    --tw-radius-xs: 0.125rem;
     --tw-radius-xl: 0.75rem;
     --tw-drop-shadow-2xl: 0 25px 25px rgb(0 0 0 / 0.15);
     --tw-animate-pulse: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
@@ -225,9 +224,7 @@
       }
     }
     .tw\:range {
-      --range-fill-x: calc(
-      (var(--range-dir, 1) * -100cqw) - (var(--range-dir, 1) * var(--range-thumb-size) / 2)
-    );
+      --range-fill-x: calc(var(--range-dir, 1) * (-100cqw - var(--range-thumb-size) / 2));
       --range-fill-y: 0;
       --range-fill-spread: calc(100cqw * var(--range-fill));
       container-type: inline-size;
@@ -239,7 +236,8 @@
       --radius-selector-max: calc(
       var(--radius-selector) + var(--radius-selector) + var(--radius-selector)
     );
-      border-radius: calc(var(--radius-selector) + min(var(--range-p), var(--radius-selector-max)));
+      --range-radius: calc(var(--radius-selector) + min(var(--range-p), var(--radius-selector-max)));
+      border-radius: var(--range-radius);
       border: none;
       height: var(--range-thumb-size);
     }
@@ -267,16 +265,10 @@
         border: 1px solid;
       }
     }
-    .tw\:range::-moz-range-track {
-      width: 100%;
-      background-color: var(--range-bg);
-      border-radius: var(--radius-selector);
-      height: calc(var(--range-thumb-size) * 0.5);
-    }
     .tw\:range::-webkit-slider-thumb {
       position: relative;
       box-sizing: border-box;
-      border-radius: calc(var(--radius-selector) + min(var(--range-p), var(--radius-selector-max)));
+      border-radius: var(--range-radius);
       background-color: var(--range-thumb);
       height: var(--range-thumb-size);
       width: var(--range-thumb-size);
@@ -286,27 +278,34 @@
       inset-block-start: 50%;
       color: var(--range-progress);
       transform: translateY(-50%);
-      box-shadow: 0 -1px oklch(0% 0 0 / calc(var(--depth) * 0.1)) inset, 0 8px 0 -4px oklch(100% 0 0 / calc(var(--depth) * 0.1)) inset, 0 1px currentColor, 0 0 0 2rem var(--range-thumb) inset, var(--range-fill-x) var(--range-fill-y) 0 var(--range-fill-spread);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:range::-webkit-slider-thumb {
-        box-shadow: 0 -1px oklch(0% 0 0 / calc(var(--depth) * 0.1)) inset, 0 8px 0 -4px oklch(100% 0 0 / calc(var(--depth) * 0.1)) inset, 0 1px color-mix(in oklab, currentColor calc(var(--depth) * 10%), #0000), 0 0 0 2rem var(--range-thumb) inset, var(--range-fill-x) var(--range-fill-y) 0 var(--range-fill-spread);
+      box-shadow: 0 -1px oklch(0% 0 0 / calc(var(--depth) * 0.1)) inset, 0 8px 0 -4px oklch(100% 0 0 / calc(var(--depth) * 0.1)) inset, 0 1px currentColor, var(--range-fill-x) var(--range-fill-y) 0 var(--range-fill-spread);
+      @supports (color: color-mix(in lab, red, red)) {
+        box-shadow: 0 -1px oklch(0% 0 0 / calc(var(--depth) * 0.1)) inset, 0 8px 0 -4px oklch(100% 0 0 / calc(var(--depth) * 0.1)) inset, 0 1px color-mix(in oklab, currentColor calc(var(--depth) * 10%), #0000), var(--range-fill-x) var(--range-fill-y) 0 var(--range-fill-spread);
       }
+    }
+    .tw\:range::-moz-range-track {
+      width: 100%;
+      background-color: var(--range-bg);
+      border-radius: var(--radius-selector);
+      height: calc(var(--range-thumb-size) * 0.5);
+    }
+    .tw\:range::-moz-range-progress {
+      background-color: var(--range-progress);
+      block-size: var(--range-thumb-size);
+      opacity: var(--range-fill);
     }
     .tw\:range::-moz-range-thumb {
       position: relative;
       box-sizing: border-box;
-      border-radius: calc(var(--radius-selector) + min(var(--range-p), var(--radius-selector-max)));
-      background-color: currentColor;
+      border-radius: var(--range-radius);
+      background-color: var(--range-thumb);
       height: var(--range-thumb-size);
       width: var(--range-thumb-size);
       border: var(--range-p) solid;
       color: var(--range-progress);
-      box-shadow: 0 -1px oklch(0% 0 0 / calc(var(--depth) * 0.1)) inset, 0 8px 0 -4px oklch(100% 0 0 / calc(var(--depth) * 0.1)) inset, 0 1px currentColor, 0 0 0 2rem var(--range-thumb) inset, var(--range-fill-x) var(--range-fill-y) 0 var(--range-fill-spread);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:range::-moz-range-thumb {
-        box-shadow: 0 -1px oklch(0% 0 0 / calc(var(--depth) * 0.1)) inset, 0 8px 0 -4px oklch(100% 0 0 / calc(var(--depth) * 0.1)) inset, 0 1px color-mix(in oklab, currentColor calc(var(--depth) * 10%), #0000), 0 0 0 2rem var(--range-thumb) inset, var(--range-fill-x) var(--range-fill-y) 0 var(--range-fill-spread);
+      box-shadow: 0 -1px oklch(0% 0 0 / calc(var(--depth) * 0.1)) inset, 0 8px 0 -4px oklch(100% 0 0 / calc(var(--depth) * 0.1)) inset, 0 1px currentColor;
+      @supports (color: color-mix(in lab, red, red)) {
+        box-shadow: 0 -1px oklch(0% 0 0 / calc(var(--depth) * 0.1)) inset, 0 8px 0 -4px oklch(100% 0 0 / calc(var(--depth) * 0.1)) inset, 0 1px color-mix(in oklab, currentColor calc(var(--depth) * 10%), #0000);
       }
     }
     .tw\:range:disabled {
@@ -329,7 +328,13 @@
       background-color: transparent;
       padding: 0px;
       color: inherit;
-      transition: overlay 0.3s allow-discrete, visibility 0.3s allow-discrete, background-color 0.3s ease-out, opacity 0.1s ease-out;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .tw\:modal {
+        transition: overlay 0.3s allow-discrete, visibility 0.3s allow-discrete, background-color 0.3s ease-out, opacity 0.1s ease-out;
+      }
+    }
+    .tw\:modal {
       overflow: clip;
       overscroll-behavior: contain;
       z-index: 999;
@@ -347,110 +352,34 @@
       color: inherit;
       max-width: none;
       max-height: none;
-    }
-    .tw\:modal[popover]::backdrop {
-      background-color: oklch(0% 0 0/ 0.4);
-      transition: background-color 0.3s ease-out;
+      &::backdrop {
+        background-color: oklch(0% 0 0/ 0.4);
+        @media (prefers-reduced-motion: no-preference) {
+          transition: background-color 0.3s ease-out;
+        }
+      }
     }
   }
   @layer daisyui.l1.l2 {
-    .tw\:modal.tw\:modal-open {
+    .tw\:modal.tw\:modal-open, .tw\:modal[open], .tw\:modal:popover-open, .tw\:modal:target, .tw\:modal-toggle:checked + .tw\:modal {
       pointer-events: auto;
       visibility: visible;
       opacity: 100%;
-      transition: visibility 0s allow-discrete, background-color 0.3s ease-out, opacity 0.1s ease-out;
+      @media (prefers-reduced-motion: no-preference) {
+        transition: visibility 0s allow-discrete, background-color 0.3s ease-out, opacity 0.1s ease-out;
+      }
       background-color: oklch(0% 0 0/ 0.4);
-    }
-    .tw\:modal.tw\:modal-open  > .tw\:modal-box {
-      translate: 0 0;
-      scale: 1;
-      opacity: 1;
-    }
-    :root:has(.tw\:modal.tw\:modal-open) {
-      --page-scroll-lock:  ;
-    }
-    @starting-style {
-      .tw\:modal.tw\:modal-open {
-        opacity: 0%;
+       > .tw\:modal-box {
+        translate: 0 0;
+        scale: 1;
+        opacity: 1;
+      }
+      :root:has(&) {
+        --page-scroll-lock:  ;
       }
     }
-    .tw\:modal[open] {
-      pointer-events: auto;
-      visibility: visible;
-      opacity: 100%;
-      transition: visibility 0s allow-discrete, background-color 0.3s ease-out, opacity 0.1s ease-out;
-      background-color: oklch(0% 0 0/ 0.4);
-    }
-    .tw\:modal[open]  > .tw\:modal-box {
-      translate: 0 0;
-      scale: 1;
-      opacity: 1;
-    }
-    :root:has(.tw\:modal[open]) {
-      --page-scroll-lock:  ;
-    }
     @starting-style {
-      .tw\:modal[open] {
-        opacity: 0%;
-      }
-    }
-    .tw\:modal:popover-open {
-      pointer-events: auto;
-      visibility: visible;
-      opacity: 100%;
-      transition: visibility 0s allow-discrete, background-color 0.3s ease-out, opacity 0.1s ease-out;
-      background-color: oklch(0% 0 0/ 0.4);
-    }
-    .tw\:modal:popover-open  > .tw\:modal-box {
-      translate: 0 0;
-      scale: 1;
-      opacity: 1;
-    }
-    :root:has(.tw\:modal:popover-open) {
-      --page-scroll-lock:  ;
-    }
-    @starting-style {
-      .tw\:modal:popover-open {
-        opacity: 0%;
-      }
-    }
-    .tw\:modal:target {
-      pointer-events: auto;
-      visibility: visible;
-      opacity: 100%;
-      transition: visibility 0s allow-discrete, background-color 0.3s ease-out, opacity 0.1s ease-out;
-      background-color: oklch(0% 0 0/ 0.4);
-    }
-    .tw\:modal:target  > .tw\:modal-box {
-      translate: 0 0;
-      scale: 1;
-      opacity: 1;
-    }
-    :root:has(.tw\:modal:target) {
-      --page-scroll-lock:  ;
-    }
-    @starting-style {
-      .tw\:modal:target {
-        opacity: 0%;
-      }
-    }
-    .tw\:modal-toggle:checked + .tw\:modal {
-      pointer-events: auto;
-      visibility: visible;
-      opacity: 100%;
-      transition: visibility 0s allow-discrete, background-color 0.3s ease-out, opacity 0.1s ease-out;
-      background-color: oklch(0% 0 0/ 0.4);
-    }
-    .tw\:modal-toggle:checked + .tw\:modal  > .tw\:modal-box {
-      translate: 0 0;
-      scale: 1;
-      opacity: 1;
-    }
-    :root:has(.tw\:modal-toggle:checked + .tw\:modal) {
-      --page-scroll-lock:  ;
-    }
-    @starting-style {
-      .tw\:modal-toggle:checked + .tw\:modal {
+      .tw\:modal.tw\:modal-open, .tw\:modal[open], .tw\:modal:popover-open, .tw\:modal:target, .tw\:modal-toggle:checked + .tw\:modal {
         opacity: 0%;
       }
     }
@@ -466,7 +395,7 @@
       --tt-tail: calc(100% + var(--tt-overlap) + 0.25rem);
       --tt-tail-off: max(0.5rem, var(--tt-radius));
     }
-    .tw\:tooltip > .tw\:tooltip-content {
+    .tw\:tooltip > .tw\:tooltip-content, .tw\:tooltip[data-tip]:before {
       position: absolute;
       max-width: 20rem;
       border-radius: var(--radius-field);
@@ -480,28 +409,10 @@
       font-weight: 400;
       line-height: 1.25;
       background-color: var(--tt-bg);
-      width: max-content;
-      pointer-events: none;
-      z-index: 2;
-      --tw-content: attr(data-tip);
-      content: var(--tw-content);
-      transform: translateX(var(--tt-trans, -50%)) translateY(var(--tt-pos, 0.25rem));
-      inset: auto auto var(--tt-off) 50%;
-    }
-    .tw\:tooltip[data-tip]:before {
-      position: absolute;
-      max-width: 20rem;
-      border-radius: var(--radius-field);
-      padding-inline: calc(0.25rem * 2);
-      padding-block: 0.25rem;
-      text-align: center;
-      white-space: normal;
-      color: var(--color-neutral-content);
-      opacity: 0%;
-      font-size: 0.875rem;
-      font-weight: 400;
-      line-height: 1.25;
-      background-color: var(--tt-bg);
+      @media (forced-colors: active) {
+        outline: 1px solid;
+        outline-offset: -1px;
+      }
       width: max-content;
       pointer-events: none;
       z-index: 2;
@@ -511,14 +422,17 @@
       inset: auto auto var(--tt-off) 50%;
     }
     .tw\:tooltip:after {
+      position: absolute;
       opacity: 0%;
       background-color: var(--tt-bg);
+      @media (forced-colors: active) {
+        background-color: CanvasText;
+      }
       content: "";
       pointer-events: none;
       width: 0.625rem;
       height: 0.25rem;
       display: block;
-      position: absolute;
       mask-repeat: no-repeat;
       mask-position: -1px 0;
       --mask-tooltip: url("data:image/svg+xml,%3Csvg width='10' height='4' viewBox='0 0 8 4' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0.500009 1C3.5 1 3.00001 4 5.00001 4C7 4 6.5 1 9.5 1C10 1 10 0.499897 10 0H0C-1.99338e-08 0.5 0 1 0.500009 1Z' fill='black'/%3E%3C/svg%3E%0A");
@@ -527,94 +441,14 @@
       inset: auto auto var(--tt-tail) 50%;
     }
     @media (prefers-reduced-motion: no-preference) {
-      .tw\:tooltip > .tw\:tooltip-content {
-        transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1) 75ms, transform 0.2s cubic-bezier(0.4, 0, 0.2, 1) 75ms;
-      }
-      .tw\:tooltip[data-tip]:before {
-        transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1) 75ms, transform 0.2s cubic-bezier(0.4, 0, 0.2, 1) 75ms;
-      }
-      .tw\:tooltip:after {
+      .tw\:tooltip > .tw\:tooltip-content, .tw\:tooltip[data-tip]:before, .tw\:tooltip:after {
         transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1) 75ms, transform 0.2s cubic-bezier(0.4, 0, 0.2, 1) 75ms;
       }
     }
-    :is(.tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))).tw\:tooltip-open, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):hover, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):has(:focus-visible)) > .tw\:tooltip-content {
+    :is(.tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))).tw\:tooltip-open, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):hover, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):has(:focus-visible)) > .tw\:tooltip-content, :is(.tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))).tw\:tooltip-open, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):hover, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):has(:focus-visible))[data-tip]:before, :is(.tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))).tw\:tooltip-open, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):hover, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):has(:focus-visible)):after {
       opacity: 100%;
       --tt-pos: 0rem;
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      :is(.tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))).tw\:tooltip-open, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):hover, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):has(:focus-visible)) > .tw\:tooltip-content {
-        transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1) 0s, transform 0.2s cubic-bezier(0.4, 0, 0.2, 1) 0s;
-      }
-    }
-    :is(.tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))).tw\:tooltip-open, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):hover, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):has(:focus-visible)) > .tw\:tooltip-content {
-      opacity: 100%;
-      --tt-pos: 0rem;
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      :is(.tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))).tw\:tooltip-open, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):hover, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):has(:focus-visible)) > .tw\:tooltip-content {
-        transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1) 0s, transform 0.2s cubic-bezier(0.4, 0, 0.2, 1) 0s;
-      }
-    }
-    :is(.tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))).tw\:tooltip-open, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):hover, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):has(:focus-visible)) > .tw\:tooltip-content {
-      opacity: 100%;
-      --tt-pos: 0rem;
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      :is(.tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))).tw\:tooltip-open, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):hover, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):has(:focus-visible)) > .tw\:tooltip-content {
-        transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1) 0s, transform 0.2s cubic-bezier(0.4, 0, 0.2, 1) 0s;
-      }
-    }
-    :is(.tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))).tw\:tooltip-open, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):hover, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):has(:focus-visible))[data-tip]:before {
-      opacity: 100%;
-      --tt-pos: 0rem;
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      :is(.tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))).tw\:tooltip-open, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):hover, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):has(:focus-visible))[data-tip]:before {
-        transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1) 0s, transform 0.2s cubic-bezier(0.4, 0, 0.2, 1) 0s;
-      }
-    }
-    :is(.tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))).tw\:tooltip-open, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):hover, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):has(:focus-visible))[data-tip]:before {
-      opacity: 100%;
-      --tt-pos: 0rem;
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      :is(.tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))).tw\:tooltip-open, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):hover, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):has(:focus-visible))[data-tip]:before {
-        transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1) 0s, transform 0.2s cubic-bezier(0.4, 0, 0.2, 1) 0s;
-      }
-    }
-    :is(.tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))).tw\:tooltip-open, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):hover, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):has(:focus-visible))[data-tip]:before {
-      opacity: 100%;
-      --tt-pos: 0rem;
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      :is(.tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))).tw\:tooltip-open, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):hover, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):has(:focus-visible))[data-tip]:before {
-        transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1) 0s, transform 0.2s cubic-bezier(0.4, 0, 0.2, 1) 0s;
-      }
-    }
-    :is(.tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))).tw\:tooltip-open, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):hover, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):has(:focus-visible)):after {
-      opacity: 100%;
-      --tt-pos: 0rem;
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      :is(.tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))).tw\:tooltip-open, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):hover, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):has(:focus-visible)):after {
-        transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1) 0s, transform 0.2s cubic-bezier(0.4, 0, 0.2, 1) 0s;
-      }
-    }
-    :is(.tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))).tw\:tooltip-open, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):hover, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):has(:focus-visible)):after {
-      opacity: 100%;
-      --tt-pos: 0rem;
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      :is(.tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))).tw\:tooltip-open, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):hover, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):has(:focus-visible)):after {
-        transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1) 0s, transform 0.2s cubic-bezier(0.4, 0, 0.2, 1) 0s;
-      }
-    }
-    :is(.tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))).tw\:tooltip-open, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):hover, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):has(:focus-visible)):after {
-      opacity: 100%;
-      --tt-pos: 0rem;
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      :is(.tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))).tw\:tooltip-open, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):hover, .tw\:tooltip:is([data-tip]:not([data-tip=""]), :has(.tw\:tooltip-content:not(:empty))):has(:focus-visible)):after {
+      @media (prefers-reduced-motion: no-preference) {
         transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1) 0s, transform 0.2s cubic-bezier(0.4, 0, 0.2, 1) 0s;
       }
     }
@@ -633,21 +467,21 @@
       margin-inline-start: calc(0.25rem * 4);
       padding-inline-start: calc(0.25rem * 2);
       white-space: nowrap;
-    }
-    .tw\:menu :where(li ul, li menu):before {
-      position: absolute;
-      inset-inline-start: calc(0.25rem * 0);
-      top: calc(0.25rem * 3);
-      bottom: calc(0.25rem * 3);
-      background-color: var(--color-base-content);
-      opacity: 10%;
-      width: var(--border);
-      content: "";
+      &:before {
+        position: absolute;
+        inset-inline-start: calc(0.25rem * 0);
+        top: calc(0.25rem * 3);
+        bottom: calc(0.25rem * 3);
+        background-color: var(--color-base-content);
+        opacity: 10%;
+        width: var(--border);
+        content: "";
+      }
     }
     .tw\:menu :where(li > .tw\:menu-dropdown:not(.tw\:menu-dropdown-show)) {
       display: none;
     }
-    .tw\:menu :where(li:not(.tw\:menu-title) > :not(ul, menu, details, .tw\:menu-title, .tw\:btn)) {
+    .tw\:menu :where(li:not(.tw\:menu-title) > *:not(ul, menu, details, .tw\:menu-title, .tw\:btn)), .tw\:menu  :where(li:not(.tw\:menu-title) > details > summary:not(.tw\:menu-title)) {
       display: grid;
       grid-auto-flow: column;
       align-content: flex-start;
@@ -657,53 +491,39 @@
       padding-inline: calc(0.25rem * 3);
       padding-block: calc(0.25rem * 1.5);
       text-align: start;
-      transition-property: color, background-color, box-shadow;
-      transition-duration: 0.2s;
-      transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
-      grid-auto-columns: minmax(auto, max-content) auto max-content;
-      user-select: none;
-    }
-    .tw\:menu :where(li:not(.tw\:menu-title) > details > summary:not(.tw\:menu-title)) {
-      display: grid;
-      grid-auto-flow: column;
-      align-content: flex-start;
-      align-items: center;
-      gap: calc(0.25rem * 2);
-      border-radius: var(--radius-field);
-      padding-inline: calc(0.25rem * 3);
-      padding-block: calc(0.25rem * 1.5);
-      text-align: start;
-      transition-property: color, background-color, box-shadow;
-      transition-duration: 0.2s;
-      transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
+      @media (prefers-reduced-motion: no-preference) {
+        transition-property: color, background-color, box-shadow;
+        transition-duration: 0.2s;
+        transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
+      }
       grid-auto-columns: minmax(auto, max-content) auto max-content;
       user-select: none;
     }
     .tw\:menu :where(li > details > summary) {
       --tw-outline-style: none;
       outline-style: none;
-    }
-    @media (forced-colors: active) {
-      .tw\:menu :where(li > details > summary) {
-        outline: 2px solid transparent;
-        outline-offset: 2px;
+      &::-webkit-details-marker {
+        display: none;
       }
     }
-    .tw\:menu :where(li > details > summary)::-webkit-details-marker {
-      display: none;
-    }
-    :is(.tw\:menu :where(li > details > summary), .tw\:menu :where(li > .tw\:menu-dropdown-toggle)):after {
+    :is(.tw\:menu :where(li > details > summary), .tw\:menu  :where(li > .tw\:menu-dropdown-toggle)):after {
       justify-self: flex-end;
       display: block;
       height: 0.375rem;
       width: 0.375rem;
       rotate: -135deg;
       translate: 0 -1px;
-      transition-property: rotate, translate;
-      transition-duration: 0.2s;
+      @media (prefers-reduced-motion: no-preference) {
+        transition-property: rotate, translate;
+        transition-duration: 0.2s;
+      }
       content: "";
       transform-origin: 50% 50%;
       box-shadow: 2px 2px inset;
+      @media (forced-colors: active) {
+        border-style: solid;
+        border-width: 2px 0 0 2px;
+      }
       pointer-events: none;
     }
     .tw\:menu details {
@@ -712,9 +532,7 @@
     }
     .tw\:menu details::details-content {
       block-size: 0;
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      .tw\:menu details::details-content {
+      @media (prefers-reduced-motion: no-preference) {
         transition-behavior: allow-discrete;
         transition-property: block-size, content-visibility;
         transition-duration: 0.2s;
@@ -724,74 +542,39 @@
     .tw\:menu details[open]::details-content {
       block-size: auto;
     }
-    .tw\:menu :where(li > details[open] > summary):after {
+    .tw\:menu :where(li > details[open] > summary):after, .tw\:menu  :where(li > .tw\:menu-dropdown-toggle.tw\:menu-dropdown-show):after {
       rotate: 45deg;
       translate: 0 1px;
     }
-    .tw\:menu :where(li > .tw\:menu-dropdown-toggle.tw\:menu-dropdown-show):after {
-      rotate: 45deg;
-      translate: 0 1px;
-    }
-    .tw\:menu :where(li:not(.tw\:menu-title, .tw\:disabled) > :not(ul, menu, details, .tw\:menu-title), li:not(.tw\:menu-title, .tw\:disabled) > details > summary:not(.tw\:menu-title) ):not(.tw\:menu-active, :active, .tw\:btn, [aria-current]:not([aria-current="false"], [aria-current=""]) ).tw\:menu-focus {
+    .tw\:menu :where(li:not(.tw\:menu-title, .tw\:disabled) > *:not(ul, menu, details, .tw\:menu-title), li:not(.tw\:menu-title, .tw\:disabled) > details > summary:not(.tw\:menu-title) ):not(.tw\:menu-active, :active, .tw\:btn, [aria-current]:not([aria-current="false"], [aria-current=""]) ).tw\:menu-focus, .tw\:menu :where(li:not(.tw\:menu-title, .tw\:disabled) > *:not(ul, menu, details, .tw\:menu-title), li:not(.tw\:menu-title, .tw\:disabled) > details > summary:not(.tw\:menu-title) ):not(.tw\:menu-active, :active, .tw\:btn, [aria-current]:not([aria-current="false"], [aria-current=""]) ):focus-visible {
       cursor: pointer;
       background-color: var(--color-base-content);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:menu :where(li:not(.tw\:menu-title, .tw\:disabled) > :not(ul, menu, details, .tw\:menu-title), li:not(.tw\:menu-title, .tw\:disabled) > details > summary:not(.tw\:menu-title) ):not(.tw\:menu-active, :active, .tw\:btn, [aria-current]:not([aria-current="false"], [aria-current=""]) ).tw\:menu-focus {
+      @supports (color: color-mix(in lab, red, red)) {
         background-color: color-mix(in oklab, var(--color-base-content) 10%, transparent);
       }
-    }
-    .tw\:menu :where(li:not(.tw\:menu-title, .tw\:disabled) > :not(ul, menu, details, .tw\:menu-title), li:not(.tw\:menu-title, .tw\:disabled) > details > summary:not(.tw\:menu-title) ):not(.tw\:menu-active, :active, .tw\:btn, [aria-current]:not([aria-current="false"], [aria-current=""]) ).tw\:menu-focus {
       color: var(--color-base-content);
       --tw-outline-style: none;
       outline-style: none;
-    }
-    @media (forced-colors: active) {
-      .tw\:menu :where(li:not(.tw\:menu-title, .tw\:disabled) > :not(ul, menu, details, .tw\:menu-title), li:not(.tw\:menu-title, .tw\:disabled) > details > summary:not(.tw\:menu-title) ):not(.tw\:menu-active, :active, .tw\:btn, [aria-current]:not([aria-current="false"], [aria-current=""]) ).tw\:menu-focus {
+      @media (forced-colors: active) {
         outline: 2px solid transparent;
         outline-offset: 2px;
       }
+      @media (forced-colors: active) {
+        outline-offset: -2px;
+      }
     }
-    .tw\:menu :where(li:not(.tw\:menu-title, .tw\:disabled) > :not(ul, menu, details, .tw\:menu-title), li:not(.tw\:menu-title, .tw\:disabled) > details > summary:not(.tw\:menu-title) ):not(.tw\:menu-active, :active, .tw\:btn, [aria-current]:not([aria-current="false"], [aria-current=""]) ):focus-visible {
+    .tw\:menu :where(li:not(.tw\:menu-title, .tw\:disabled) > *:not(ul, menu, details, .tw\:menu-title):not(.tw\:menu-active, :active, .tw\:btn, [aria-current]:not([aria-current="false"], [aria-current=""]) ):hover, li:not(.tw\:menu-title, .tw\:disabled) > details > summary:not(.tw\:menu-title):not(.tw\:menu-active, :active, .tw\:btn, [aria-current]:not([aria-current="false"], [aria-current=""]) ):hover ) {
       cursor: pointer;
       background-color: var(--color-base-content);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:menu :where(li:not(.tw\:menu-title, .tw\:disabled) > :not(ul, menu, details, .tw\:menu-title), li:not(.tw\:menu-title, .tw\:disabled) > details > summary:not(.tw\:menu-title) ):not(.tw\:menu-active, :active, .tw\:btn, [aria-current]:not([aria-current="false"], [aria-current=""]) ):focus-visible {
+      @supports (color: color-mix(in lab, red, red)) {
         background-color: color-mix(in oklab, var(--color-base-content) 10%, transparent);
       }
-    }
-    .tw\:menu :where(li:not(.tw\:menu-title, .tw\:disabled) > :not(ul, menu, details, .tw\:menu-title), li:not(.tw\:menu-title, .tw\:disabled) > details > summary:not(.tw\:menu-title) ):not(.tw\:menu-active, :active, .tw\:btn, [aria-current]:not([aria-current="false"], [aria-current=""]) ):focus-visible {
-      color: var(--color-base-content);
       --tw-outline-style: none;
       outline-style: none;
-    }
-    @media (forced-colors: active) {
-      .tw\:menu :where(li:not(.tw\:menu-title, .tw\:disabled) > :not(ul, menu, details, .tw\:menu-title), li:not(.tw\:menu-title, .tw\:disabled) > details > summary:not(.tw\:menu-title) ):not(.tw\:menu-active, :active, .tw\:btn, [aria-current]:not([aria-current="false"], [aria-current=""]) ):focus-visible {
+      @media (forced-colors: active) {
         outline: 2px solid transparent;
         outline-offset: 2px;
       }
-    }
-    .tw\:menu :where(li:not(.tw\:menu-title, .tw\:disabled) > :not(ul, menu, details, .tw\:menu-title):not(.tw\:menu-active, :active, .tw\:btn, [aria-current]:not([aria-current="false"], [aria-current=""]) ):hover, li:not(.tw\:menu-title, .tw\:disabled) > details > summary:not(.tw\:menu-title):not(.tw\:menu-active, :active, .tw\:btn, [aria-current]:not([aria-current="false"], [aria-current=""]) ):hover ) {
-      cursor: pointer;
-      background-color: var(--color-base-content);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:menu :where(li:not(.tw\:menu-title, .tw\:disabled) > :not(ul, menu, details, .tw\:menu-title):not(.tw\:menu-active, :active, .tw\:btn, [aria-current]:not([aria-current="false"], [aria-current=""]) ):hover, li:not(.tw\:menu-title, .tw\:disabled) > details > summary:not(.tw\:menu-title):not(.tw\:menu-active, :active, .tw\:btn, [aria-current]:not([aria-current="false"], [aria-current=""]) ):hover ) {
-        background-color: color-mix(in oklab, var(--color-base-content) 10%, transparent);
-      }
-    }
-    .tw\:menu :where(li:not(.tw\:menu-title, .tw\:disabled) > :not(ul, menu, details, .tw\:menu-title):not(.tw\:menu-active, :active, .tw\:btn, [aria-current]:not([aria-current="false"], [aria-current=""]) ):hover, li:not(.tw\:menu-title, .tw\:disabled) > details > summary:not(.tw\:menu-title):not(.tw\:menu-active, :active, .tw\:btn, [aria-current]:not([aria-current="false"], [aria-current=""]) ):hover ) {
-      --tw-outline-style: none;
-      outline-style: none;
-    }
-    @media (forced-colors: active) {
-      .tw\:menu :where(li:not(.tw\:menu-title, .tw\:disabled) > :not(ul, menu, details, .tw\:menu-title):not(.tw\:menu-active, :active, .tw\:btn, [aria-current]:not([aria-current="false"], [aria-current=""]) ):hover, li:not(.tw\:menu-title, .tw\:disabled) > details > summary:not(.tw\:menu-title):not(.tw\:menu-active, :active, .tw\:btn, [aria-current]:not([aria-current="false"], [aria-current=""]) ):hover ) {
-        outline: 2px solid transparent;
-        outline-offset: 2px;
-      }
-    }
-    .tw\:menu :where(li:not(.tw\:menu-title, .tw\:disabled) > :not(ul, menu, details, .tw\:menu-title):not(.tw\:menu-active, :active, .tw\:btn, [aria-current]:not([aria-current="false"], [aria-current=""]) ):hover, li:not(.tw\:menu-title, .tw\:disabled) > details > summary:not(.tw\:menu-title):not(.tw\:menu-active, :active, .tw\:btn, [aria-current]:not([aria-current="false"], [aria-current=""]) ):hover ) {
       box-shadow: 0 1px oklch(0% 0 0 / 0.01) inset, 0 -1px oklch(100% 0 0 / 0.01) inset;
     }
     .tw\:menu :where(li:empty) {
@@ -807,30 +590,33 @@
       flex-direction: column;
       flex-wrap: wrap;
       align-items: stretch;
-    }
-    .tw\:menu :where(li) .tw\:badge {
-      justify-self: flex-end;
-    }
-    .tw\:menu :where(li) > :not(ul, menu, .tw\:menu-title, details, .tw\:btn):active, .tw\:menu :where(li) > :not(ul, menu, .tw\:menu-title, details, .tw\:btn).tw\:menu-active, .tw\:menu :where(li) > :not(ul, menu, .tw\:menu-title, details, .tw\:btn):is([aria-current]:not([aria-current="false"], [aria-current=""]) ), .tw\:menu :where(li) > details > summary:active {
-      --tw-outline-style: none;
-      outline-style: none;
-      @media (forced-colors: active) {
-        outline: 2px solid transparent;
-        outline-offset: 2px;
+      .tw\:badge {
+        justify-self: flex-end;
       }
-      color: var(--menu-active-fg);
-      background-color: var(--menu-active-bg);
-      background-size: auto, calc(var(--noise) * 100%);
-      background-image: none, var(--fx-noise);
-      &:not(&:active) {
-        box-shadow: 0 2px calc(var(--depth) * 3px) -2px var(--menu-active-bg);
+      & > *:not(ul, menu, .tw\:menu-title, details, .tw\:btn):active, & > *:not(ul, menu, .tw\:menu-title, details, .tw\:btn).tw\:menu-active, & > *:not(ul, menu, .tw\:menu-title, details, .tw\:btn):is([aria-current]:not([aria-current="false"], [aria-current=""]) ), & > details > summary:active {
+        --tw-outline-style: none;
+        outline-style: none;
+        @media (forced-colors: active) {
+          outline: 2px solid transparent;
+          outline-offset: 2px;
+        }
+        color: var(--menu-active-fg);
+        background-color: var(--menu-active-bg);
+        background-size: auto, calc(var(--noise) * 100%);
+        background-image: none, var(--fx-noise);
+        &:not(&:active) {
+          box-shadow: 0 2px calc(var(--depth) * 3px) -2px var(--menu-active-bg);
+        }
       }
-    }
-    .tw\:menu :where(li).tw\:menu-disabled, .tw\:menu :where(li)  [disabled] {
-      pointer-events: none;
-      color: var(--color-base-content);
-      @supports (color: color-mix(in lab, red, red)) {
-        color: color-mix(in oklab, var(--color-base-content) 20%, transparent);
+      &.tw\:menu-disabled, [disabled] {
+        pointer-events: none;
+        color: var(--color-base-content);
+        @supports (color: color-mix(in lab, red, red)) {
+          color: color-mix(in oklab, var(--color-base-content) 20%, transparent);
+        }
+        @media (forced-colors: active) {
+          color: GrayText;
+        }
       }
     }
     .tw\:menu .tw\:dropdown:focus-within .tw\:menu-dropdown-toggle:after {
@@ -840,84 +626,32 @@
     .tw\:menu .tw\:dropdown-content {
       margin-top: calc(0.25rem * 2);
       padding: calc(0.25rem * 2);
-    }
-    .tw\:menu .tw\:dropdown-content:before {
-      display: none;
-    }
-    .tw\:collapse-title {
-      grid-column-start: 1;
-      grid-row-start: 1;
-      position: relative;
-      width: 100%;
-      padding: 1rem;
-      padding-inline-end: 3rem;
-      min-height: 1lh;
-      transition: background-color 0.2s ease-out;
+      &:before {
+        display: none;
+      }
     }
   }
   @layer daisyui.l1.l2 {
-    .tw\:collapse-arrow > .tw\:collapse-title:after {
+    .tw\:collapse-arrow  > .tw\:collapse-title:after {
       position: absolute;
       display: block;
       height: 0.5rem;
       width: 0.5rem;
       transform: translateY(-100%) rotate(45deg);
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      .tw\:collapse-arrow > .tw\:collapse-title:after {
+      @media (prefers-reduced-motion: no-preference) {
         transition-property: all;
         transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
         transition-duration: 0.2s;
       }
-    }
-    .tw\:collapse-arrow > .tw\:collapse-title:after {
       top: 50%;
       inset-inline-end: 1.4rem;
       content: "";
       transform-origin: 75% 75%;
       box-shadow: 2px 2px;
-      pointer-events: none;
-    }
-    .tw\:collapse-plus > .tw\:collapse-title:after {
-      position: absolute;
-      display: block;
-      height: 0.5rem;
-      width: 0.5rem;
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      .tw\:collapse-plus > .tw\:collapse-title:after {
-        transition-property: all;
-        transition-duration: 300ms;
-        transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+      @media (forced-colors: active) {
+        border-style: solid;
+        border-width: 0 2px 2px 0;
       }
-    }
-    .tw\:collapse-plus > .tw\:collapse-title:after {
-      top: 0.9rem;
-      inset-inline-end: 1.4rem;
-      --tw-content: "+";
-      content: var(--tw-content);
-      pointer-events: none;
-    }
-    .tw\:collapse-arrow > .tw\:collapse-title:after {
-      position: absolute;
-      display: block;
-      height: 0.5rem;
-      width: 0.5rem;
-      transform: translateY(-100%) rotate(45deg);
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      .tw\:collapse-arrow > .tw\:collapse-title:after {
-        transition-property: all;
-        transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-        transition-duration: 0.2s;
-      }
-    }
-    .tw\:collapse-arrow > .tw\:collapse-title:after {
-      top: 50%;
-      inset-inline-end: 1.4rem;
-      content: "";
-      transform-origin: 75% 75%;
-      box-shadow: 2px 2px;
       pointer-events: none;
     }
   }
@@ -925,6 +659,11 @@
     :where(.tw\:btn) {
       width: unset;
     }
+  }
+  .tw\:prose :where(a.tw\:btn:not(.tw\:btn-link)):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+    text-decoration-line: none;
+  }
+  @layer daisyui.l1.l2.l3 {
     .tw\:btn {
       --size: calc(var(--size-field, 0.25rem) * 10);
       --btn-p: 1rem;
@@ -992,46 +731,33 @@
     }
     .tw\:btn:is([type="checkbox"], [type="radio"]) {
       appearance: none;
-    }
-    .tw\:btn:is([type="checkbox"], [type="radio"])[aria-label]::after {
-      --tw-content: attr(aria-label);
-      content: var(--tw-content);
+      &[aria-label]::after {
+        --tw-content: attr(aria-label);
+        content: var(--tw-content);
+      }
     }
     .tw\:btn:where(:checked:not(.tw\:filter [type="radio"].tw\:btn)) {
       --btn-color: var(--color-primary);
       --btn-fg: var(--color-primary-content);
     }
   }
-  .tw\:prose :where(a.tw\:btn:not(.tw\:btn-link)):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
-    text-decoration-line: none;
-  }
   @layer daisyui.l1 {
     @media (hover: hover) {
       .tw\:btn:hover {
         --btn-bg: var(--btn-color, var(--color-base-200));
-      }
-      @supports (color: color-mix(in lab, red, red)) {
-        .tw\:btn:hover {
+        @supports (color: color-mix(in lab, red, red)) {
           --btn-bg: color-mix(in oklab, var(--btn-color, var(--color-base-200)), #000 7%);
         }
-      }
-      .tw\:btn:hover {
         color: var(--btn-fg);
         --btn-border: var(--btn-bg);
-      }
-      @supports (color: color-mix(in lab, red, red)) {
-        .tw\:btn:hover {
+        @supports (color: color-mix(in lab, red, red)) {
           --btn-border: color-mix(in oklab, var(--btn-bg), #000 calc(var(--depth) * 5%));
         }
-      }
-      .tw\:btn:hover {
         --btn-border-style: solid;
         --btn-inset: 0 0.5px 0 0.5px oklch(100% 0 0 / calc(var(--depth) * 6%));
         --btn-shadow: 0 3px 2px -2px var(--btn-bg),
           0 4px 3px -2px var(--btn-bg);
-      }
-      @supports (color: color-mix(in lab, red, red)) {
-        .tw\:btn:hover {
+        @supports (color: color-mix(in lab, red, red)) {
           --btn-shadow: 0 3px 2px -2px color-mix(in oklab, var(--btn-bg) calc(var(--depth) * 30%), #0000),
           0 4px 3px -2px color-mix(in oklab, var(--btn-bg) calc(var(--depth) * 30%), #0000);
         }
@@ -1040,22 +766,14 @@
     .tw\:btn:active:not(.tw\:btn-active, [aria-pressed="true"], [aria-checked="true"], [aria-current]:not([aria-current="false"], [aria-current=""]) ) {
       translate: 0 0.5px;
       --btn-bg: var(--btn-color, var(--color-base-200));
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:btn:active:not(.tw\:btn-active, [aria-pressed="true"], [aria-checked="true"], [aria-current]:not([aria-current="false"], [aria-current=""]) ) {
+      @supports (color: color-mix(in lab, red, red)) {
         --btn-bg: color-mix(in oklab, var(--btn-color, var(--color-base-200)), #000 5%);
       }
-    }
-    .tw\:btn:active:not(.tw\:btn-active, [aria-pressed="true"], [aria-checked="true"], [aria-current]:not([aria-current="false"], [aria-current=""]) ) {
       color: var(--btn-fg, var(--color-base-content));
       --btn-border: var(--btn-color, var(--color-base-200));
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:btn:active:not(.tw\:btn-active, [aria-pressed="true"], [aria-checked="true"], [aria-current]:not([aria-current="false"], [aria-current=""]) ) {
+      @supports (color: color-mix(in lab, red, red)) {
         --btn-border: color-mix(in oklab, var(--btn-color, var(--color-base-200)), #000 7%);
       }
-    }
-    .tw\:btn:active:not(.tw\:btn-active, [aria-pressed="true"], [aria-checked="true"], [aria-current]:not([aria-current="false"], [aria-current=""]) ) {
       --btn-border-style: solid;
       --btn-inset: 0 0 0 0 oklch(0% 0 0/0);
       --btn-shadow: 0 0 0 0 oklch(0% 0 0/0);
@@ -1064,33 +782,20 @@
       --btn-bg: var(--btn-color, var(--color-base-200));
       color: var(--btn-fg, var(--color-base-content));
       --btn-border: var(--btn-bg);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:btn:where(:checked:not(.tw\:filter [type="radio"].tw\:btn), :not([type="radio"], [type="checkbox"]):focus-visible ) {
+      @supports (color: color-mix(in lab, red, red)) {
         --btn-border: color-mix(in oklab, var(--btn-bg), #000 calc(var(--depth) * 5%));
       }
-    }
-    .tw\:btn:where(:checked:not(.tw\:filter [type="radio"].tw\:btn), :not([type="radio"], [type="checkbox"]):focus-visible ) {
       --btn-border-style: solid;
       --btn-inset: 0 0.5px 0 0.5px oklch(100% 0 0 / calc(var(--depth) * 6%));
       --btn-shadow: 0 3px 2px -2px var(--btn-bg),
         0 4px 3px -2px var(--btn-bg);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:btn:where(:checked:not(.tw\:filter [type="radio"].tw\:btn), :not([type="radio"], [type="checkbox"]):focus-visible ) {
+      @supports (color: color-mix(in lab, red, red)) {
         --btn-shadow: 0 3px 2px -2px color-mix(in oklab, var(--btn-bg) calc(var(--depth) * 30%), #0000),
         0 4px 3px -2px color-mix(in oklab, var(--btn-bg) calc(var(--depth) * 30%), #0000);
       }
-    }
-    .tw\:btn:where(:checked:not(.tw\:filter [type="radio"].tw\:btn), :not([type="radio"], [type="checkbox"]):focus-visible ) {
       isolation: isolate;
     }
-    .tw\:btn:focus-visible {
-      outline-width: 2px;
-      outline-style: solid;
-      isolation: isolate;
-    }
-    .tw\:btn:has(:focus-visible) {
+    .tw\:btn:focus-visible, .tw\:btn:has(:focus-visible) {
       outline-width: 2px;
       outline-style: solid;
       isolation: isolate;
@@ -1122,28 +827,32 @@
     }
   }
   @layer daisyui {
-    .tw\:btn:is(:disabled, [disabled], [aria-disabled="true"]) {
+    .tw\:btn:is(.tw\:btn-disabled, :disabled, [disabled], [aria-disabled="true"]) {
       pointer-events: none;
       color: var(--color-base-content);
     }
     @supports (color: color-mix(in lab, red, red)) {
-      .tw\:btn:is(:disabled, [disabled], [aria-disabled="true"]) {
+      .tw\:btn:is(.tw\:btn-disabled, :disabled, [disabled], [aria-disabled="true"]) {
         color: color-mix(in oklch, var(--color-base-content) 20%, #0000);
       }
     }
-    .tw\:btn:is(:disabled, [disabled], [aria-disabled="true"]) {
+    .tw\:btn:is(.tw\:btn-disabled, :disabled, [disabled], [aria-disabled="true"]) {
       --btn-bg: #0000;
       --btn-border: #0000;
       background-image: none;
       --btn-inset: 0 0 0 0 oklch(0% 0 0/0);
       --btn-shadow: 0 0 0 0 oklch(0% 0 0/0);
     }
-    :is(.tw\:btn-disabled, .tw\:btn:is(:disabled, [disabled], [aria-disabled="true"])):not(.tw\:btn-link, .tw\:btn-ghost) {
+    .tw\:btn:is(.tw\:btn-disabled, :disabled, [disabled], [aria-disabled="true"]):not(.tw\:btn-link, .tw\:btn-ghost) {
       background-color: var(--color-base-content);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      :is(.tw\:btn-disabled, .tw\:btn:is(:disabled, [disabled], [aria-disabled="true"])):not(.tw\:btn-link, .tw\:btn-ghost) {
+      @supports (color: color-mix(in lab, red, red)) {
         background-color: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+      }
+    }
+    @media (forced-colors: active) {
+      .tw\:btn:is(.tw\:btn-disabled, :disabled, [disabled], [aria-disabled="true"]) {
+        color: GrayText;
+        border-color: GrayText;
       }
     }
   }
@@ -1156,6 +865,13 @@
       background-color: currentcolor;
       vertical-align: middle;
       width: calc(var(--size-selector, 0.25rem) * 6);
+    }
+    @media (forced-colors: active) {
+      .tw\:loading {
+        background-color: CanvasText;
+      }
+    }
+    .tw\:loading {
       mask-size: 100%;
       mask-repeat: no-repeat;
       mask-position: center;
@@ -1168,28 +884,32 @@
     }
   }
   @layer daisyui {
-    .tw\:btn-disabled {
+    .tw\:btn:is(:is(.tw\:btn-disabled), :disabled, [disabled], [aria-disabled="true"]) {
       pointer-events: none;
       color: var(--color-base-content);
     }
     @supports (color: color-mix(in lab, red, red)) {
-      .tw\:btn-disabled {
+      .tw\:btn:is(:is(.tw\:btn-disabled), :disabled, [disabled], [aria-disabled="true"]) {
         color: color-mix(in oklch, var(--color-base-content) 20%, #0000);
       }
     }
-    .tw\:btn-disabled {
+    .tw\:btn:is(:is(.tw\:btn-disabled), :disabled, [disabled], [aria-disabled="true"]) {
       --btn-bg: #0000;
       --btn-border: #0000;
       background-image: none;
       --btn-inset: 0 0 0 0 oklch(0% 0 0/0);
       --btn-shadow: 0 0 0 0 oklch(0% 0 0/0);
     }
-    :is(:is(.tw\:btn-disabled), .tw\:btn:is(:disabled, [disabled], [aria-disabled="true"])):not(.tw\:btn-link, .tw\:btn-ghost) {
+    .tw\:btn:is(:is(.tw\:btn-disabled), :disabled, [disabled], [aria-disabled="true"]):not(.tw\:btn-link, .tw\:btn-ghost) {
       background-color: var(--color-base-content);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      :is(:is(.tw\:btn-disabled), .tw\:btn:is(:disabled, [disabled], [aria-disabled="true"])):not(.tw\:btn-link, .tw\:btn-ghost) {
+      @supports (color: color-mix(in lab, red, red)) {
         background-color: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+      }
+    }
+    @media (forced-colors: active) {
+      .tw\:btn:is(:is(.tw\:btn-disabled), :disabled, [disabled], [aria-disabled="true"]) {
+        color: GrayText;
+        border-color: GrayText;
       }
     }
   }
@@ -1219,7 +939,9 @@
         padding: 1rem;
         padding-inline-end: 3rem;
         min-height: 1lh;
-        transition: background-color 0.2s ease-out;
+        @media (prefers-reduced-motion: no-preference) {
+          transition: background-color 0.2s ease-out;
+        }
       }
       &:is([open], [tabindex]:focus:not(.tw\:collapse-close), [tabindex]:focus-within:not(.tw\:collapse-close) ), &:not(.tw\:collapse-close):has( > input:is([type="checkbox"], [type="radio"]):checked) {
         grid-template-rows: max-content 1fr;
@@ -1365,20 +1087,6 @@
       content-visibility: visible;
     }
   }
-  @layer daisyui.l1.l2 {
-    .tw\:collapse-open > .tw\:collapse-content {
-      --overflow-delay: 0.2s;
-      overflow: revert-layer;
-      content-visibility: visible;
-      min-height: fit-content;
-      padding-bottom: 1rem;
-    }
-    @supports not (content-visibility: visible) {
-      .tw\:collapse-open > .tw\:collapse-content {
-        visibility: visible;
-      }
-    }
-  }
   .tw\:collapse {
     visibility: collapse;
   }
@@ -1408,8 +1116,12 @@
         box-shadow: 0 1px color-mix(in oklab, currentColor calc(var(--depth) * 10%), #0000) inset;
       }
     }
+    @media (prefers-reduced-motion: no-preference) {
+      .tw\:toggle {
+        transition: color 0.3s, grid-template-columns 0.2s;
+      }
+    }
     .tw\:toggle {
-      transition: color 0.3s, grid-template-columns 0.2s;
       --input-color: var(--color-base-content);
     }
     @supports (color: color-mix(in lab, red, red)) {
@@ -1423,7 +1135,7 @@
       width: calc((var(--size) * 2) - (var(--border) + var(--toggle-p)) * 2);
       height: var(--size);
     }
-    .tw\:toggle > * {
+    .tw\:toggle  > * {
       z-index: 1;
       grid-column: span 1 / span 1;
       grid-column-start: 2;
@@ -1433,31 +1145,33 @@
       appearance: none;
       background-color: transparent;
       padding: calc(0.25rem * 0.5);
-      transition: opacity 0.2s, rotate 0.4s;
+      @media (prefers-reduced-motion: no-preference) {
+        transition: opacity 0.2s, rotate 0.4s;
+      }
       border: none;
-    }
-    .tw\:toggle > *:focus {
-      --tw-outline-style: none;
-      outline-style: none;
-      @media (forced-colors: active) {
-        outline: 2px solid transparent;
-        outline-offset: 2px;
+      &:focus {
+        --tw-outline-style: none;
+        outline-style: none;
+        @media (forced-colors: active) {
+          outline: 2px solid transparent;
+          outline-offset: 2px;
+        }
+      }
+      &:nth-child(2) {
+        color: var(--color-base-100);
+        rotate: 0deg;
+      }
+      &:nth-child(3) {
+        color: var(--color-base-100);
+        opacity: 0%;
+        rotate: -15deg;
       }
     }
-    .tw\:toggle > *:nth-child(2) {
-      color: var(--color-base-100);
-      rotate: 0deg;
-    }
-    .tw\:toggle > *:nth-child(3) {
-      color: var(--color-base-100);
-      opacity: 0%;
-      rotate: -15deg;
-    }
-    .tw\:toggle:has(:checked) > :nth-child(2) {
+    .tw\:toggle:has(:checked)  > :nth-child(2) {
       opacity: 0%;
       rotate: 15deg;
     }
-    .tw\:toggle:has(:checked) > :nth-child(3) {
+    .tw\:toggle:has(:checked)  > :nth-child(3) {
       opacity: 100%;
       rotate: 0deg;
     }
@@ -1474,23 +1188,20 @@
       translate: 0;
       --tw-content: "";
       content: var(--tw-content);
-      transition: background-color 0.1s, translate 0.2s, inset-inline-start 0.2s;
+      @media (prefers-reduced-motion: no-preference) {
+        transition: background-color 0.1s, translate 0.2s, inset-inline-start 0.2s;
+      }
       box-shadow: 0 -1px oklch(0% 0 0 / calc(var(--depth) * 0.1)) inset, 0 8px 0 -4px oklch(100% 0 0 / calc(var(--depth) * 0.1)) inset, 0 1px currentColor;
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:toggle:before {
+      @supports (color: color-mix(in lab, red, red)) {
         box-shadow: 0 -1px oklch(0% 0 0 / calc(var(--depth) * 0.1)) inset, 0 8px 0 -4px oklch(100% 0 0 / calc(var(--depth) * 0.1)) inset, 0 1px color-mix(in oklab, currentColor calc(var(--depth) * 10%), #0000);
       }
-    }
-    .tw\:toggle:before {
       background-size: auto, calc(var(--noise) * 100%);
       background-image: none, var(--fx-noise);
     }
     @media (forced-colors: active) {
       .tw\:toggle:before {
-        outline-style: var(--tw-outline-style);
-        outline-width: 1px;
-        outline-offset: calc(1px * -1);
+        outline: 1px solid;
+        outline-offset: -1px;
       }
     }
     @media print {
@@ -1499,51 +1210,21 @@
         outline-offset: -1rem;
       }
     }
-    .tw\:toggle:focus-visible {
+    .tw\:toggle:focus-visible, .tw\:toggle:has(:focus-visible) {
       outline: 2px solid currentColor;
       outline-offset: 2px;
     }
-    .tw\:toggle:has(:focus-visible) {
-      outline: 2px solid currentColor;
-      outline-offset: 2px;
-    }
-    .tw\:toggle:checked {
+    .tw\:toggle:checked, .tw\:toggle[aria-checked="true"], .tw\:toggle:has( > input:checked) {
       grid-template-columns: 1fr 1fr 0fr;
       background-color: var(--color-base-100);
       --input-color: var(--color-base-content);
-    }
-    .tw\:toggle:checked:before {
-      background-color: currentcolor;
-    }
-    @starting-style {
-      .tw\:toggle:checked:before {
-        opacity: 0;
+      &:before {
+        background-color: currentcolor;
       }
-    }
-    .tw\:toggle[aria-checked="true"] {
-      grid-template-columns: 1fr 1fr 0fr;
-      background-color: var(--color-base-100);
-      --input-color: var(--color-base-content);
-    }
-    .tw\:toggle[aria-checked="true"]:before {
-      background-color: currentcolor;
-    }
-    @starting-style {
-      .tw\:toggle[aria-checked="true"]:before {
-        opacity: 0;
-      }
-    }
-    .tw\:toggle:has( > input:checked) {
-      grid-template-columns: 1fr 1fr 0fr;
-      background-color: var(--color-base-100);
-      --input-color: var(--color-base-content);
-    }
-    .tw\:toggle:has( > input:checked):before {
-      background-color: currentcolor;
-    }
-    @starting-style {
-      .tw\:toggle:has( > input:checked):before {
-        opacity: 0;
+      @starting-style {
+        &:before {
+          opacity: 0;
+        }
       }
     }
     .tw\:toggle:indeterminate {
@@ -1552,10 +1233,10 @@
     .tw\:toggle:disabled {
       cursor: not-allowed;
       opacity: 30%;
-    }
-    .tw\:toggle:disabled:before {
-      background-color: transparent;
-      border: var(--border) solid currentColor;
+      &:before {
+        background-color: transparent;
+        border: var(--border) solid currentColor;
+      }
     }
     .tw\:input {
       position: relative;
@@ -1600,21 +1281,21 @@
       appearance: none;
       background-color: transparent;
       border: none;
-    }
-    .tw\:input input::placeholder {
-      color: var(--color-base-content);
-      opacity: 50%;
-    }
-    .tw\:input input:focus, .tw\:input input:focus-within {
-      --tw-outline-style: none;
-      outline-style: none;
-      @media (forced-colors: active) {
-        outline: 2px solid transparent;
-        outline-offset: 2px;
+      &::placeholder {
+        color: var(--color-base-content);
+        opacity: 50%;
       }
-    }
-    .tw\:input input::-webkit-calendar-picker-indicator {
-      inset-inline-end: -0.15em;
+      &:focus, &:focus-within {
+        --tw-outline-style: none;
+        outline-style: none;
+        @media (forced-colors: active) {
+          outline: 2px solid transparent;
+          outline-offset: 2px;
+        }
+      }
+      &::-webkit-calendar-picker-indicator {
+        inset-inline-end: -0.15em;
+      }
     }
     .tw\:input::-webkit-inner-spin-button {
       margin-inline-end: -10px;
@@ -1622,153 +1303,65 @@
     .tw\:input::-webkit-calendar-picker-indicator {
       inset-inline-end: 0.75em;
     }
-    input.tw\:input {
+    input.tw\:input, .tw\:input  input {
       position: relative;
       display: inline-flex;
       text-align: start;
-    }
-    input.tw\:input[type="url"], input.tw\:input[type="tel"], input.tw\:input[type="email"], input.tw\:input[type="number"] {
-      direction: ltr;
-    }
-    input.tw\:input::-webkit-datetime-edit, input.tw\:input::-webkit-date-and-time-value {
-      display: grid;
-      min-height: 100%;
-      align-items: center;
-      text-align: inherit;
-    }
-    input.tw\:input::-webkit-inner-spin-button {
-      margin-block: calc(0.25rem * var(--spin-my, -3));
-    }
-    input.tw\:input::-webkit-calendar-picker-indicator {
-      position: absolute;
-      width: 1em;
-      height: 1em;
-      cursor: pointer;
-    }
-    input.tw\:input::-webkit-color-swatch-wrapper {
-      padding-block: 0.25rem;
-    }
-    .tw\:input input {
-      position: relative;
-      display: inline-flex;
-      text-align: start;
-    }
-    .tw\:input input[type="url"], .tw\:input input[type="tel"], .tw\:input input[type="email"], .tw\:input input[type="number"] {
-      direction: ltr;
-    }
-    .tw\:input input::-webkit-datetime-edit, .tw\:input input::-webkit-date-and-time-value {
-      display: grid;
-      min-height: 100%;
-      align-items: center;
-      text-align: inherit;
-    }
-    .tw\:input input::-webkit-inner-spin-button {
-      margin-block: calc(0.25rem * var(--spin-my, -3));
-    }
-    .tw\:input input::-webkit-calendar-picker-indicator {
-      position: absolute;
-      width: 1em;
-      height: 1em;
-      cursor: pointer;
-    }
-    .tw\:input input::-webkit-color-swatch-wrapper {
-      padding-block: 0.25rem;
-    }
-    .tw\:input:focus {
-      --input-color: var(--color-base-content);
-      box-shadow: 0 1px var(--input-color);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:input:focus {
-        box-shadow: 0 1px color-mix(in oklab, var(--input-color) calc(var(--depth) * 10%), #0000);
+      &[type="url"], &[type="tel"], &[type="email"], &[type="number"] {
+        direction: ltr;
+      }
+      &::-webkit-datetime-edit, &::-webkit-date-and-time-value {
+        display: grid;
+        min-height: 100%;
+        align-items: center;
+        text-align: inherit;
+      }
+      &::-webkit-inner-spin-button {
+        margin-block: calc(0.25rem * var(--spin-my, -3));
+      }
+      &::-webkit-calendar-picker-indicator {
+        position: absolute;
+        width: 1em;
+        height: 1em;
+        cursor: pointer;
+      }
+      &::-webkit-color-swatch-wrapper {
+        padding-block: 0.25rem;
       }
     }
-    .tw\:input:focus {
+    .tw\:input:focus, .tw\:input:focus-within {
+      --input-color: var(--color-base-content);
+      box-shadow: 0 1px var(--input-color);
+      @supports (color: color-mix(in lab, red, red)) {
+        box-shadow: 0 1px color-mix(in oklab, var(--input-color) calc(var(--depth) * 10%), #0000);
+      }
       outline: 2px solid var(--input-color);
       outline-offset: 2px;
     }
     @media (pointer: coarse) {
       @supports (-webkit-touch-callout: none) {
-        .tw\:input:focus {
-          --font-size: 1rem;
-        }
-      }
-    }
-    .tw\:input:focus-within {
-      --input-color: var(--color-base-content);
-      box-shadow: 0 1px var(--input-color);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:input:focus-within {
-        box-shadow: 0 1px color-mix(in oklab, var(--input-color) calc(var(--depth) * 10%), #0000);
-      }
-    }
-    .tw\:input:focus-within {
-      outline: 2px solid var(--input-color);
-      outline-offset: 2px;
-    }
-    @media (pointer: coarse) {
-      @supports (-webkit-touch-callout: none) {
-        .tw\:input:focus-within {
+        .tw\:input:focus, .tw\:input:focus-within {
           --font-size: 1rem;
         }
       }
     }
   }
   @layer daisyui.l1.l2 {
-    .tw\:input:has( > input[disabled]) {
+    .tw\:input:has( > input[disabled]), .tw\:input:is(:disabled, [disabled]), fieldset:disabled .tw\:input {
       cursor: not-allowed;
       border-color: var(--color-base-200);
       background-color: var(--color-base-200);
-    }
-    .tw\:input:has( > input[disabled]):is(input), .tw\:input:has( > input[disabled])  :is(input) {
-      color: var(--color-base-content);
-      @supports (color: color-mix(in lab, red, red)) {
-        color: color-mix(in oklab, var(--color-base-content) 40%, transparent);
+      &:is(input), :is(input) {
+        color: var(--color-base-content);
+        @supports (color: color-mix(in lab, red, red)) {
+          color: color-mix(in oklab, var(--color-base-content) 40%, transparent);
+        }
       }
-    }
-    .tw\:input:has( > input[disabled]) {
       box-shadow: none;
-    }
-    .tw\:input:has( > input[disabled])::placeholder, .tw\:input:has( > input[disabled])  ::placeholder {
-      color: var(--color-base-content);
-      opacity: 20%;
-    }
-    .tw\:input:is(:disabled, [disabled]) {
-      cursor: not-allowed;
-      border-color: var(--color-base-200);
-      background-color: var(--color-base-200);
-    }
-    .tw\:input:is(:disabled, [disabled]):is(input), .tw\:input:is(:disabled, [disabled])  :is(input) {
-      color: var(--color-base-content);
-      @supports (color: color-mix(in lab, red, red)) {
-        color: color-mix(in oklab, var(--color-base-content) 40%, transparent);
+      &::placeholder, ::placeholder {
+        color: var(--color-base-content);
+        opacity: 20%;
       }
-    }
-    .tw\:input:is(:disabled, [disabled]) {
-      box-shadow: none;
-    }
-    .tw\:input:is(:disabled, [disabled])::placeholder, .tw\:input:is(:disabled, [disabled])  ::placeholder {
-      color: var(--color-base-content);
-      opacity: 20%;
-    }
-    fieldset:disabled .tw\:input {
-      cursor: not-allowed;
-      border-color: var(--color-base-200);
-      background-color: var(--color-base-200);
-    }
-    fieldset:disabled .tw\:input:is(input), fieldset:disabled .tw\:input  :is(input) {
-      color: var(--color-base-content);
-      @supports (color: color-mix(in lab, red, red)) {
-        color: color-mix(in oklab, var(--color-base-content) 40%, transparent);
-      }
-    }
-    fieldset:disabled .tw\:input {
-      box-shadow: none;
-    }
-    fieldset:disabled .tw\:input::placeholder, fieldset:disabled .tw\:input  ::placeholder {
-      color: var(--color-base-content);
-      opacity: 20%;
     }
     .tw\:input:has( > input[disabled]) > input[disabled] {
       cursor: not-allowed;
@@ -1808,21 +1401,15 @@
     .tw\:table :where(thead, tfoot) {
       white-space: nowrap;
       color: var(--color-base-content);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:table :where(thead, tfoot) {
+      @supports (color: color-mix(in lab, red, red)) {
         color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
       }
-    }
-    .tw\:table :where(thead, tfoot) {
       font-size: 0.875rem;
       font-weight: 600;
     }
     .tw\:table :where(tfoot tr:first-child :is(td, th)) {
       border-top: var(--border) solid var(--color-base-content);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:table :where(tfoot tr:first-child :is(td, th)) {
+      @supports (color: color-mix(in lab, red, red)) {
         border-top: var(--border) solid color-mix(in oklch, var(--color-base-content) 5%, #0000);
       }
     }
@@ -1847,117 +1434,10 @@
     }
     .tw\:table :where(thead tr :is(td, th), tbody tr:not(:last-child) :is(td, th)) {
       border-bottom: var(--border) solid var(--color-base-content);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:table :where(thead tr :is(td, th), tbody tr:not(:last-child) :is(td, th)) {
+      @supports (color: color-mix(in lab, red, red)) {
         border-bottom: var(--border) solid color-mix(in oklch, var(--color-base-content) 5%, #0000);
       }
     }
-    .tw\:table :where(.tw\:table-pin-rows thead) {
-      position: sticky;
-      top: 0px;
-      z-index: 1;
-    }
-    .tw\:table :where(.tw\:table-pin-rows tfoot) {
-      position: sticky;
-      bottom: 0px;
-      z-index: 1;
-    }
-    .tw\:table :where(.tw\:table-pin-rows :is(thead, tfoot) tr) {
-      background-color: var(--color-base-100);
-    }
-    .tw\:steps .tw\:step {
-      display: grid;
-      grid-template-columns: repeat(1, minmax(0, 1fr));
-      grid-template-columns: auto;
-      grid-template-rows: repeat(2, minmax(0, 1fr));
-      grid-template-rows: 40px 1fr;
-      place-items: center;
-      text-align: center;
-      min-width: 4rem;
-      --step-bg: var(--color-base-300);
-      --step-fg: var(--color-base-content);
-    }
-    .tw\:steps .tw\:step:before {
-      top: 0px;
-      grid-column-start: 1;
-      grid-row-start: 1;
-      height: calc(0.25rem * 2);
-      width: 100%;
-      border: 1px solid;
-      color: var(--step-bg);
-      background-color: var(--step-bg);
-      content: "";
-      margin-inline-start: -100%;
-    }
-    .tw\:steps .tw\:step  > .tw\:step-icon, .tw\:steps .tw\:step:not(:has(.tw\:step-icon)):after {
-      --tw-content: counter(step);
-      content: var(--tw-content);
-      counter-increment: step;
-      z-index: 1;
-      color: var(--step-fg);
-      background-color: var(--step-bg);
-      border: 1px solid var(--step-bg);
-      position: relative;
-      grid-column-start: 1;
-      grid-row-start: 1;
-      display: grid;
-      height: calc(0.25rem * 8);
-      width: calc(0.25rem * 8);
-      place-items: center;
-      place-self: center;
-      border-radius: calc(infinity * 1px);
-    }
-    .tw\:steps .tw\:step:first-child:before {
-      --tw-content: none;
-      content: var(--tw-content);
-    }
-    .tw\:steps .tw\:step[data-content]:after {
-      --tw-content: attr(data-content);
-      content: var(--tw-content);
-    }
-  }
-  @layer daisyui.l1.l2 {
-    .tw\:steps-horizontal .tw\:step {
-      display: grid;
-      grid-template-columns: repeat(1, minmax(0, 1fr));
-      grid-template-columns: auto;
-      grid-template-rows: repeat(2, minmax(0, 1fr));
-      grid-template-rows: 40px 1fr;
-      place-items: center;
-      text-align: center;
-      min-width: 4rem;
-    }
-    .tw\:steps-horizontal .tw\:step:before {
-      height: calc(0.25rem * 2);
-      width: 100%;
-      translate: 0;
-      margin-inline-start: -100%;
-    }
-    [dir="rtl"] :is(.tw\:steps-horizontal .tw\:step):before {
-      translate: 0;
-    }
-    .tw\:steps-vertical .tw\:step {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      grid-template-columns: 40px 1fr;
-      grid-template-rows: repeat(1, minmax(0, 1fr));
-      grid-template-rows: auto;
-      gap: 0.5rem;
-      min-height: 4rem;
-      justify-items: start;
-    }
-    .tw\:steps-vertical .tw\:step:before {
-      height: 100%;
-      width: calc(0.25rem * 2);
-      translate: -50% -50%;
-      margin-inline-start: 50%;
-    }
-    [dir="rtl"] :is(.tw\:steps-vertical .tw\:step):before {
-      translate: 50% -50%;
-    }
-  }
-  @layer daisyui.l1.l2.l3 {
     .tw\:steps {
       display: inline-grid;
       grid-auto-flow: column;
@@ -1977,142 +1457,86 @@
       min-width: 4rem;
       --step-bg: var(--color-base-300);
       --step-fg: var(--color-base-content);
-    }
-    .tw\:steps .tw\:step:before {
-      top: 0px;
-      grid-column-start: 1;
-      grid-row-start: 1;
-      height: calc(0.25rem * 2);
-      width: 100%;
-      border: 1px solid;
-      color: var(--step-bg);
-      background-color: var(--step-bg);
-      content: "";
-      margin-inline-start: -100%;
-    }
-    .tw\:steps .tw\:step  > .tw\:step-icon, .tw\:steps .tw\:step:not(:has(.tw\:step-icon)):after {
-      --tw-content: counter(step);
-      content: var(--tw-content);
-      counter-increment: step;
-      z-index: 1;
-      color: var(--step-fg);
-      background-color: var(--step-bg);
-      border: 1px solid var(--step-bg);
-      position: relative;
-      grid-column-start: 1;
-      grid-row-start: 1;
-      display: grid;
-      height: calc(0.25rem * 8);
-      width: calc(0.25rem * 8);
-      place-items: center;
-      place-self: center;
-      border-radius: calc(infinity * 1px);
-    }
-    .tw\:steps .tw\:step:first-child:before {
-      --tw-content: none;
-      content: var(--tw-content);
-    }
-    .tw\:steps .tw\:step[data-content]:after {
-      --tw-content: attr(data-content);
-      content: var(--tw-content);
+      &:before {
+        top: 0px;
+        grid-column-start: 1;
+        grid-row-start: 1;
+        height: calc(0.25rem * 2);
+        width: 100%;
+        border: 1px solid;
+        color: var(--step-bg);
+        background-color: var(--step-bg);
+        content: "";
+        margin-inline-start: -100%;
+      }
+       > .tw\:step-icon, &:not(:has(.tw\:step-icon)):after {
+        --tw-content: counter(step);
+        content: var(--tw-content);
+        counter-increment: step;
+        z-index: 1;
+        color: var(--step-fg);
+        background-color: var(--step-bg);
+        border: 1px solid var(--step-bg);
+        position: relative;
+        grid-column-start: 1;
+        grid-row-start: 1;
+        display: grid;
+        height: calc(0.25rem * 8);
+        width: calc(0.25rem * 8);
+        place-items: center;
+        place-self: center;
+        border-radius: calc(infinity * 1px);
+      }
+      &:first-child:before {
+        --tw-content: none;
+        content: var(--tw-content);
+      }
+      &[data-content]:after {
+        --tw-content: attr(data-content);
+        content: var(--tw-content);
+      }
     }
   }
   @layer daisyui.l1.l2 {
-    .tw\:steps .tw\:step-neutral + .tw\:step-neutral:before {
+    .tw\:steps .tw\:step-neutral  + .tw\:step-neutral:before, .tw\:steps .tw\:step-neutral:after, .tw\:steps .tw\:step-neutral   > .tw\:step-icon {
       --step-bg: var(--color-neutral);
       --step-fg: var(--color-neutral-content);
     }
-    .tw\:steps .tw\:step-neutral:after {
-      --step-bg: var(--color-neutral);
-      --step-fg: var(--color-neutral-content);
-    }
-    .tw\:steps .tw\:step-neutral > .tw\:step-icon {
-      --step-bg: var(--color-neutral);
-      --step-fg: var(--color-neutral-content);
-    }
-    .tw\:steps .tw\:step-primary + .tw\:step-primary:before {
+    .tw\:steps .tw\:step-primary  + .tw\:step-primary:before, .tw\:steps .tw\:step-primary:after, .tw\:steps .tw\:step-primary   > .tw\:step-icon {
       --step-bg: var(--color-primary);
       --step-fg: var(--color-primary-content);
     }
-    .tw\:steps .tw\:step-primary:after {
-      --step-bg: var(--color-primary);
-      --step-fg: var(--color-primary-content);
-    }
-    .tw\:steps .tw\:step-primary > .tw\:step-icon {
-      --step-bg: var(--color-primary);
-      --step-fg: var(--color-primary-content);
-    }
-    .tw\:steps .tw\:step-secondary + .tw\:step-secondary:before {
+    .tw\:steps .tw\:step-secondary  + .tw\:step-secondary:before, .tw\:steps .tw\:step-secondary:after, .tw\:steps .tw\:step-secondary   > .tw\:step-icon {
       --step-bg: var(--color-secondary);
       --step-fg: var(--color-secondary-content);
     }
-    .tw\:steps .tw\:step-secondary:after {
-      --step-bg: var(--color-secondary);
-      --step-fg: var(--color-secondary-content);
-    }
-    .tw\:steps .tw\:step-secondary > .tw\:step-icon {
-      --step-bg: var(--color-secondary);
-      --step-fg: var(--color-secondary-content);
-    }
-    .tw\:steps .tw\:step-accent + .tw\:step-accent:before {
+    .tw\:steps .tw\:step-accent  + .tw\:step-accent:before, .tw\:steps .tw\:step-accent:after, .tw\:steps .tw\:step-accent   > .tw\:step-icon {
       --step-bg: var(--color-accent);
       --step-fg: var(--color-accent-content);
     }
-    .tw\:steps .tw\:step-accent:after {
-      --step-bg: var(--color-accent);
-      --step-fg: var(--color-accent-content);
-    }
-    .tw\:steps .tw\:step-accent > .tw\:step-icon {
-      --step-bg: var(--color-accent);
-      --step-fg: var(--color-accent-content);
-    }
-    .tw\:steps .tw\:step-info + .tw\:step-info:before {
+    .tw\:steps .tw\:step-info  + .tw\:step-info:before, .tw\:steps .tw\:step-info:after, .tw\:steps .tw\:step-info   > .tw\:step-icon {
       --step-bg: var(--color-info);
       --step-fg: var(--color-info-content);
     }
-    .tw\:steps .tw\:step-info:after {
-      --step-bg: var(--color-info);
-      --step-fg: var(--color-info-content);
-    }
-    .tw\:steps .tw\:step-info > .tw\:step-icon {
-      --step-bg: var(--color-info);
-      --step-fg: var(--color-info-content);
-    }
-    .tw\:steps .tw\:step-success + .tw\:step-success:before {
+    .tw\:steps .tw\:step-success  + .tw\:step-success:before, .tw\:steps .tw\:step-success:after, .tw\:steps .tw\:step-success   > .tw\:step-icon {
       --step-bg: var(--color-success);
       --step-fg: var(--color-success-content);
     }
-    .tw\:steps .tw\:step-success:after {
-      --step-bg: var(--color-success);
-      --step-fg: var(--color-success-content);
-    }
-    .tw\:steps .tw\:step-success > .tw\:step-icon {
-      --step-bg: var(--color-success);
-      --step-fg: var(--color-success-content);
-    }
-    .tw\:steps .tw\:step-warning + .tw\:step-warning:before {
+    .tw\:steps .tw\:step-warning  + .tw\:step-warning:before, .tw\:steps .tw\:step-warning:after, .tw\:steps .tw\:step-warning   > .tw\:step-icon {
       --step-bg: var(--color-warning);
       --step-fg: var(--color-warning-content);
     }
-    .tw\:steps .tw\:step-warning:after {
-      --step-bg: var(--color-warning);
-      --step-fg: var(--color-warning-content);
-    }
-    .tw\:steps .tw\:step-warning > .tw\:step-icon {
-      --step-bg: var(--color-warning);
-      --step-fg: var(--color-warning-content);
-    }
-    .tw\:steps .tw\:step-error + .tw\:step-error:before {
+    .tw\:steps .tw\:step-error  + .tw\:step-error:before, .tw\:steps .tw\:step-error:after, .tw\:steps .tw\:step-error   > .tw\:step-icon {
       --step-bg: var(--color-error);
       --step-fg: var(--color-error-content);
     }
-    .tw\:steps .tw\:step-error:after {
-      --step-bg: var(--color-error);
-      --step-fg: var(--color-error-content);
-    }
-    .tw\:steps .tw\:step-error > .tw\:step-icon {
-      --step-bg: var(--color-error);
-      --step-fg: var(--color-error-content);
+    @media (forced-colors: active) {
+      .tw\:steps :is(.tw\:step-neutral, .tw\:step-primary, .tw\:step-secondary, .tw\:step-accent, .tw\:step-info, .tw\:step-success, .tw\:step-warning, .tw\:step-error ):after, .tw\:steps :is(.tw\:step-neutral, .tw\:step-primary, .tw\:step-secondary, .tw\:step-accent, .tw\:step-info, .tw\:step-success, .tw\:step-warning, .tw\:step-error )   > .tw\:step-icon {
+        forced-color-adjust: none;
+        border-color: CanvasText;
+        background-color: CanvasText;
+        color: Canvas;
+      }
     }
   }
   @layer daisyui.l1.l2.l3 {
@@ -2120,42 +1544,42 @@
       position: relative;
       display: flex;
     }
-    .tw\:timeline > li {
+    .tw\:timeline  > li {
       position: relative;
       display: grid;
       flex-shrink: 0;
       align-items: center;
       grid-template-rows: var(--timeline-row-start, minmax(0, 1fr)) auto var( --timeline-row-end, minmax(0, 1fr) );
       grid-template-columns: var(--timeline-col-start, minmax(0, 1fr)) auto var( --timeline-col-end, minmax(0, 1fr) );
-    }
-    .tw\:timeline > li  > hr {
-      border: none;
-      width: 100%;
-      &:first-child {
-        grid-column-start: 1;
-        grid-row-start: 2;
-      }
-      &:last-child {
-        grid-column-start: 3;
-        grid-column-end: none;
-        grid-row-start: 2;
-        grid-row-end: auto;
-      }
-      @media print {
-        border: 0.1px solid var(--color-base-300);
+       > hr {
+        border: none;
+        width: 100%;
+        &:first-child {
+          grid-column-start: 1;
+          grid-row-start: 2;
+        }
+        &:last-child {
+          grid-column-start: 3;
+          grid-column-end: none;
+          grid-row-start: 2;
+          grid-row-end: auto;
+        }
+        @media print, (forced-colors: active) {
+          border: 0.1px solid var(--color-base-300);
+        }
       }
     }
     .tw\:timeline :where(hr) {
       height: 0.25rem;
       background-color: var(--color-base-300);
     }
-    .tw\:timeline:has(.tw\:timeline-middle hr):first-child {
+    .tw\:timeline:has(.tw\:timeline-middle)  > li  > hr:first-child {
       border-start-start-radius: 0;
       border-end-start-radius: 0;
       border-start-end-radius: var(--radius-selector);
       border-end-end-radius: var(--radius-selector);
     }
-    .tw\:timeline:has(.tw\:timeline-middle hr):last-child {
+    .tw\:timeline:has(.tw\:timeline-middle)  > li  > hr:last-child {
       border-start-start-radius: var(--radius-selector);
       border-end-start-radius: var(--radius-selector);
       border-start-end-radius: 0;
@@ -2172,6 +1596,20 @@
       border-end-start-radius: 0;
       border-start-end-radius: var(--radius-selector);
       border-end-end-radius: var(--radius-selector);
+    }
+    .tw\:collapse-title {
+      grid-column-start: 1;
+      grid-row-start: 1;
+      position: relative;
+      width: 100%;
+      padding: 1rem;
+      padding-inline-end: 3rem;
+      min-height: 1lh;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .tw\:collapse-title {
+        transition: background-color 0.2s ease-out;
+      }
     }
     .tw\:select {
       position: relative;
@@ -2238,68 +1676,37 @@
       background: inherit;
       border-radius: inherit;
       border-style: none;
-    }
-    .tw\:select select::placeholder {
-      color: var(--color-base-content);
-      opacity: 50%;
-    }
-    .tw\:select select:focus, .tw\:select select:focus-within {
-      --tw-outline-style: none;
-      outline-style: none;
-      @media (forced-colors: active) {
-        outline: 2px solid transparent;
-        outline-offset: 2px;
+      &::placeholder {
+        color: var(--color-base-content);
+        opacity: 50%;
+      }
+      &:focus, &:focus-within {
+        --tw-outline-style: none;
+        outline-style: none;
+        @media (forced-colors: active) {
+          outline: 2px solid transparent;
+          outline-offset: 2px;
+        }
+      }
+      &:not(:last-child) {
+        margin-inline-end: calc(0.25rem * -5.5);
+        background-image: none;
       }
     }
-    .tw\:select select:not(:last-child) {
-      margin-inline-end: calc(0.25rem * -5.5);
-      background-image: none;
-    }
-    .tw\:select:focus {
+    .tw\:select:focus, .tw\:select:focus-within, .tw\:select:open {
       --input-color: var(--color-base-content);
       box-shadow: 0 1px var(--input-color);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:select:focus {
+      @supports (color: color-mix(in lab, red, red)) {
         box-shadow: 0 1px color-mix(in oklab, var(--input-color) calc(var(--depth) * 10%), #0000);
       }
-    }
-    .tw\:select:focus {
-      outline: 2px solid var(--input-color);
-      outline-offset: 2px;
-    }
-    .tw\:select:focus-within {
-      --input-color: var(--color-base-content);
-      box-shadow: 0 1px var(--input-color);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:select:focus-within {
-        box-shadow: 0 1px color-mix(in oklab, var(--input-color) calc(var(--depth) * 10%), #0000);
-      }
-    }
-    .tw\:select:focus-within {
       outline: 2px solid var(--input-color);
       outline-offset: 2px;
     }
     .tw\:select:open {
-      --input-color: var(--color-base-content);
-      box-shadow: 0 1px var(--input-color);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:select:open {
-        box-shadow: 0 1px color-mix(in oklab, var(--input-color) calc(var(--depth) * 10%), #0000);
-      }
-    }
-    .tw\:select:open {
-      outline: 2px solid var(--input-color);
-      outline-offset: 2px;
       background-image: linear-gradient(135deg, #0000 50%, currentColor 50%), linear-gradient(45deg, currentColor 50%, #0000 50%);
     }
     @supports (appearance: base-select) {
-      :is(:is(.tw\:select), .tw\:select select) {
-        appearance: base-select;
-      }
-      :is(:is(.tw\:select), .tw\:select select)::picker(select) {
+      :is(:is(.tw\:select), .tw\:select select), :is(:is(.tw\:select), .tw\:select select)::picker(select) {
         appearance: base-select;
       }
     }
@@ -2318,6 +1725,9 @@
     }
     :is(:is(.tw\:select), .tw\:select select)::picker-icon {
       display: none;
+      @media (forced-colors: active) {
+        display: block;
+      }
     }
     :is(:is(.tw\:select), .tw\:select select) selectedcontent {
       width: 100%;
@@ -2327,15 +1737,11 @@
     }
     :is(:is(.tw\:select), .tw\:select select) optgroup {
       padding-top: 0.5em;
-    }
-    :is(:is(.tw\:select), .tw\:select select) optgroup option:nth-child(1) {
-      margin-top: 0.5em;
-    }
-    :is(:is(.tw\:select), .tw\:select select) optgroup {
-      padding-top: 0.5em;
-    }
-    :is(:is(.tw\:select), .tw\:select select) optgroup option:nth-child(1) {
-      margin-top: 0.5em;
+      option {
+        &:nth-child(1) {
+          margin-top: 0.5em;
+        }
+      }
     }
     :is(:is(.tw\:select), .tw\:select select) option {
       border-radius: var(--radius-field);
@@ -2345,113 +1751,47 @@
       transition-duration: 0.2s;
       transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
       white-space: normal;
-    }
-    :is(:is(.tw\:select), .tw\:select select) option:not(:disabled):hover, :is(:is(.tw\:select), .tw\:select select) option:not(:disabled):focus-visible {
-      cursor: pointer;
-      background-color: var(--color-base-content);
-      @supports (color: color-mix(in lab, red, red)) {
-        background-color: color-mix(in oklab, var(--color-base-content) 10%, transparent);
-      }
-      --tw-outline-style: none;
-      outline-style: none;
-      @media (forced-colors: active) {
-        outline: 2px solid transparent;
-        outline-offset: 2px;
-      }
-    }
-    :is(:is(.tw\:select), .tw\:select select) option:not(:disabled):active {
-      background-color: var(--color-neutral);
-      color: var(--color-neutral-content);
-      box-shadow: 0 2px calc(var(--depth) * 3px) -2px var(--color-neutral);
-    }
-    :is(:is(.tw\:select), .tw\:select select) option {
-      border-radius: var(--radius-field);
-      padding-block: calc(0.25rem * 1.5);
-      padding-inline: calc(0.25rem * var(--option-px, 3));
-      transition-property: color, background-color;
-      transition-duration: 0.2s;
-      transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
-      white-space: normal;
-    }
-    :is(:is(.tw\:select), .tw\:select select) option:not(:disabled):hover, :is(:is(.tw\:select), .tw\:select select) option:not(:disabled):focus-visible {
-      cursor: pointer;
-      background-color: var(--color-base-content);
-      @supports (color: color-mix(in lab, red, red)) {
-        background-color: color-mix(in oklab, var(--color-base-content) 10%, transparent);
-      }
-      --tw-outline-style: none;
-      outline-style: none;
-      @media (forced-colors: active) {
-        outline: 2px solid transparent;
-        outline-offset: 2px;
+      &:not(:disabled) {
+        &:hover, &:focus-visible {
+          cursor: pointer;
+          background-color: var(--color-base-content);
+          @supports (color: color-mix(in lab, red, red)) {
+            background-color: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+          }
+          --tw-outline-style: none;
+          outline-style: none;
+          @media (forced-colors: active) {
+            outline: 2px solid transparent;
+            outline-offset: 2px;
+          }
+        }
+        &:active {
+          background-color: var(--color-neutral);
+          color: var(--color-neutral-content);
+          box-shadow: 0 2px calc(var(--depth) * 3px) -2px var(--color-neutral);
+        }
       }
     }
-    :is(:is(.tw\:select), .tw\:select select) option:not(:disabled):active {
-      background-color: var(--color-neutral);
-      color: var(--color-neutral-content);
-      box-shadow: 0 2px calc(var(--depth) * 3px) -2px var(--color-neutral);
-    }
-    [dir="rtl"] .tw\:select::picker(select) {
-      translate: 0.5rem 0;
-    }
-    [dir="rtl"] .tw\:select select::picker(select) {
+    [dir="rtl"] .tw\:select::picker(select), [dir="rtl"] .tw\:select  select::picker(select) {
       translate: 0.5rem 0;
     }
   }
   @layer daisyui.l1.l2 {
-    .tw\:select:has( > select[disabled]) {
+    .tw\:select:has( > select[disabled]), .tw\:select:is(:disabled, [disabled]), fieldset:disabled .tw\:select {
       cursor: not-allowed;
       border-color: var(--color-base-200);
       background-color: var(--color-base-200);
-    }
-    .tw\:select:has( > select[disabled]):is(select), .tw\:select:has( > select[disabled])  :is(select) {
-      color: var(--color-base-content);
-      @supports (color: color-mix(in lab, red, red)) {
-        color: color-mix(in oklab, var(--color-base-content) 40%, transparent);
+      &:is(select), :is(select) {
+        color: var(--color-base-content);
+        @supports (color: color-mix(in lab, red, red)) {
+          color: color-mix(in oklab, var(--color-base-content) 40%, transparent);
+        }
       }
-    }
-    .tw\:select:has( > select[disabled]) {
       box-shadow: none;
-    }
-    .tw\:select:has( > select[disabled])::placeholder, .tw\:select:has( > select[disabled])  ::placeholder {
-      color: var(--color-base-content);
-      opacity: 20%;
-    }
-    .tw\:select:is(:disabled, [disabled]) {
-      cursor: not-allowed;
-      border-color: var(--color-base-200);
-      background-color: var(--color-base-200);
-    }
-    .tw\:select:is(:disabled, [disabled]):is(select), .tw\:select:is(:disabled, [disabled])  :is(select) {
-      color: var(--color-base-content);
-      @supports (color: color-mix(in lab, red, red)) {
-        color: color-mix(in oklab, var(--color-base-content) 40%, transparent);
+      &::placeholder, ::placeholder {
+        color: var(--color-base-content);
+        opacity: 20%;
       }
-    }
-    .tw\:select:is(:disabled, [disabled]) {
-      box-shadow: none;
-    }
-    .tw\:select:is(:disabled, [disabled])::placeholder, .tw\:select:is(:disabled, [disabled])  ::placeholder {
-      color: var(--color-base-content);
-      opacity: 20%;
-    }
-    fieldset:disabled .tw\:select {
-      cursor: not-allowed;
-      border-color: var(--color-base-200);
-      background-color: var(--color-base-200);
-    }
-    fieldset:disabled .tw\:select:is(select), fieldset:disabled .tw\:select  :is(select) {
-      color: var(--color-base-content);
-      @supports (color: color-mix(in lab, red, red)) {
-        color: color-mix(in oklab, var(--color-base-content) 40%, transparent);
-      }
-    }
-    fieldset:disabled .tw\:select {
-      box-shadow: none;
-    }
-    fieldset:disabled .tw\:select::placeholder, fieldset:disabled .tw\:select  ::placeholder {
-      color: var(--color-base-content);
-      opacity: 20%;
     }
     .tw\:select:has( > select[disabled]) > select[disabled] {
       cursor: not-allowed;
@@ -2477,7 +1817,13 @@
       vertical-align: middle;
       color: var(--color-base-content);
       box-shadow: 0 1px oklch(0% 0 0 / calc(var(--depth) * 0.1)) inset, 0 0 #0000 inset, 0 0 #0000;
-      transition: background-color 0.2s, box-shadow 0.2s;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .tw\:checkbox {
+        transition: background-color 0.2s, box-shadow 0.2s;
+      }
+    }
+    .tw\:checkbox {
       --size: calc(var(--size-selector, 0.25rem) * 6);
       width: var(--size);
       height: var(--size);
@@ -2493,8 +1839,10 @@
       rotate: 45deg;
       background-color: currentcolor;
       opacity: 0%;
-      transition: clip-path 0.3s, opacity 0.1s, rotate 0.3s, translate 0.3s;
-      transition-delay: 0.1s;
+      @media (prefers-reduced-motion: no-preference) {
+        transition: clip-path 0.3s, opacity 0.1s, rotate 0.3s, translate 0.3s;
+        transition-delay: 0.1s;
+      }
       clip-path: polygon(20% 100%, 20% 80%, 50% 80%, 50% 80%, 70% 80%, 70% 100%);
       box-shadow: 0px 3px 0 0px oklch(100% 0 0 / calc(var(--depth) * 0.1)) inset;
       font-size: 1rem;
@@ -2504,83 +1852,51 @@
       outline: 2px solid var(--input-color, currentColor);
       outline-offset: 2px;
     }
-    .tw\:checkbox:checked {
+    .tw\:checkbox:checked, .tw\:checkbox[aria-checked="true"] {
       background-color: var(--input-color, #0000);
       box-shadow: 0 0 #0000 inset, 0 8px 0 -4px oklch(100% 0 0 / calc(var(--depth) * 0.1)) inset, 0 1px oklch(0% 0 0 / calc(var(--depth) * 0.1));
-    }
-    .tw\:checkbox:checked:before {
-      clip-path: polygon(20% 100%, 20% 80%, 50% 80%, 50% 0%, 70% 0%, 70% 100%);
-      translate: 3.5% -7%;
-      opacity: 100%;
-    }
-    @media (forced-colors: active) {
-      .tw\:checkbox:checked:before {
-        rotate: 0deg;
-        background-color: transparent;
-        --tw-content: "✔︎";
-        clip-path: none;
+      &:before {
+        clip-path: polygon(20% 100%, 20% 80%, 50% 80%, 50% 0%, 70% 0%, 70% 100%);
+        translate: 3.5% -7%;
+        opacity: 100%;
+      }
+      @media (forced-colors: active) {
+        &:before {
+          rotate: 0deg;
+          background-color: transparent;
+          --tw-content: "✔︎";
+          clip-path: none;
+        }
+      }
+      @media print {
+        &:before {
+          rotate: 0deg;
+          background-color: transparent;
+          --tw-content: "✔︎";
+          clip-path: none;
+        }
       }
     }
-    @media print {
-      .tw\:checkbox:checked:before {
-        rotate: 0deg;
-        background-color: transparent;
-        --tw-content: "✔︎";
-        clip-path: none;
-      }
-    }
-    .tw\:checkbox[aria-checked="true"] {
-      background-color: var(--input-color, #0000);
-      box-shadow: 0 0 #0000 inset, 0 8px 0 -4px oklch(100% 0 0 / calc(var(--depth) * 0.1)) inset, 0 1px oklch(0% 0 0 / calc(var(--depth) * 0.1));
-    }
-    .tw\:checkbox[aria-checked="true"]:before {
-      clip-path: polygon(20% 100%, 20% 80%, 50% 80%, 50% 0%, 70% 0%, 70% 100%);
-      translate: 3.5% -7%;
-      opacity: 100%;
-    }
-    @media (forced-colors: active) {
-      .tw\:checkbox[aria-checked="true"]:before {
-        rotate: 0deg;
-        background-color: transparent;
-        --tw-content: "✔︎";
-        clip-path: none;
-      }
-    }
-    @media print {
-      .tw\:checkbox[aria-checked="true"]:before {
-        rotate: 0deg;
-        background-color: transparent;
-        --tw-content: "✔︎";
-        clip-path: none;
-      }
-    }
-    .tw\:checkbox:indeterminate {
+    .tw\:checkbox:indeterminate, .tw\:checkbox[aria-checked="mixed"] {
       background-color: var( --input-color, var(--color-base-content) );
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:checkbox:indeterminate {
+      @supports (color: color-mix(in lab, red, red)) {
         background-color: var( --input-color, color-mix(in oklab, var(--color-base-content) 20%, #0000) );
       }
-    }
-    .tw\:checkbox:indeterminate:before {
-      rotate: 0deg;
-      opacity: 100%;
-      translate: 0 -40%;
-      clip-path: polygon(20% 100%, 20% 80%, 50% 80%, 50% 80%, 80% 80%, 80% 100%);
-    }
-    .tw\:checkbox[aria-checked="mixed"] {
-      background-color: var( --input-color, var(--color-base-content) );
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:checkbox[aria-checked="mixed"] {
-        background-color: var( --input-color, color-mix(in oklab, var(--color-base-content) 20%, #0000) );
+      &:before {
+        rotate: 0deg;
+        opacity: 100%;
+        translate: 0 -40%;
+        clip-path: polygon(20% 100%, 20% 80%, 50% 80%, 50% 80%, 80% 80%, 80% 100%);
       }
-    }
-    .tw\:checkbox[aria-checked="mixed"]:before {
-      rotate: 0deg;
-      opacity: 100%;
-      translate: 0 -40%;
-      clip-path: polygon(20% 100%, 20% 80%, 50% 80%, 50% 80%, 80% 80%, 80% 100%);
+      @media (forced-colors: active) {
+        &:before {
+          rotate: 0deg;
+          background-color: transparent;
+          --tw-content: "−";
+          clip-path: none;
+          translate: 0;
+        }
+      }
     }
   }
   @layer daisyui.l1.l2 {
@@ -2590,79 +1906,35 @@
     }
   }
   @layer daisyui.l1.l2.l3 {
-    .tw\:card-body {
-      display: flex;
-      flex: auto;
-      flex-direction: column;
-      gap: calc(0.25rem * 2);
-      padding: var(--card-p, 1.5rem);
-      font-size: var(--card-fs, 0.875rem);
-    }
-  }
-  @layer daisyui.l1.l2.l3.l4 {
-    .tw\:card-body p {
-      flex-grow: 1;
-    }
-  }
-  @layer daisyui.l1.l2 {
-    .tw\:image-full > .tw\:card-body {
-      position: relative;
-      color: var(--color-neutral-content);
-    }
-    .tw\:card-xs .tw\:card-body {
-      --card-p: 0.5rem;
-      --card-fs: 0.6875rem;
-    }
-    .tw\:card-sm .tw\:card-body {
-      --card-p: 1rem;
-      --card-fs: 0.75rem;
-    }
-    .tw\:card-md .tw\:card-body {
-      --card-p: 1.5rem;
-      --card-fs: 0.875rem;
-    }
-    .tw\:card-lg .tw\:card-body {
-      --card-p: 2rem;
-      --card-fs: 1rem;
-    }
-    .tw\:card-xl .tw\:card-body {
-      --card-p: 2.5rem;
-      --card-fs: 1.125rem;
-    }
-  }
-  @layer daisyui.l1.l2.l3 {
     .tw\:card {
       position: relative;
       display: flex;
       flex-direction: column;
       border-radius: var(--radius-box);
-      transition: outline 0.2s ease-in-out;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .tw\:card {
+        transition: outline 0.2s ease-in-out;
+      }
+    }
+    .tw\:card {
       outline: 2px solid #0000;
       outline-offset: 2px;
     }
-    .tw\:card:focus-visible {
+    .tw\:card:focus-visible, .tw\:card[aria-checked="true"], .tw\:card:has( > :checked,  > :is([type="checkbox"], [type="radio"]):focus-visible) {
       outline-color: currentColor;
+      @media (forced-colors: active) {
+        outline-color: Highlight;
+      }
     }
-    .tw\:card[aria-checked="true"] {
-      outline-color: currentColor;
-    }
-    .tw\:card:has( > :checked,  > :is([type="checkbox"], [type="radio"]):focus-visible) {
-      outline-color: currentColor;
-    }
-    .tw\:card:has( > :checked:focus-visible) {
-      outline-width: 4px;
-    }
-    .tw\:card[aria-checked="true"]:focus-visible {
-      outline-width: 4px;
-    }
-    .tw\:card[aria-checked="true"]:has( > :is([type="checkbox"], [type="radio"]):focus-visible) {
+    .tw\:card:has( > :checked:focus-visible), .tw\:card[aria-checked="true"]:focus-visible, .tw\:card[aria-checked="true"]:has( > :is([type="checkbox"], [type="radio"]):focus-visible) {
       outline-width: 4px;
     }
     .tw\:card:has( > :is([type="checkbox"], [type="radio"])) {
       cursor: pointer;
       user-select: none;
     }
-    .tw\:card > :is([type="checkbox"], [type="radio"]) {
+    .tw\:card  > :is([type="checkbox"], [type="radio"]) {
       appearance: none;
     }
   }
@@ -2712,32 +1984,38 @@
     .tw\:progress {
       color: var(--color-base-content);
     }
+    @media (forced-colors: active) {
+      .tw\:progress {
+        border: 1px solid;
+      }
+    }
     .tw\:progress:indeterminate {
       background-image: repeating-linear-gradient( 90deg, currentColor -1%, currentColor 10%, #0000 10%, #0000 90% );
       background-size: 200%;
       background-position-x: 15%;
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      .tw\:progress:indeterminate {
+      @media (prefers-reduced-motion: no-preference) {
         animation: progress 5s ease-in-out infinite;
+      }
+      @supports (-moz-appearance: none) {
+        &::-moz-progress-bar {
+          background-color: transparent;
+          @media (prefers-reduced-motion: no-preference) {
+            animation: progress 5s ease-in-out infinite;
+            background-image: repeating-linear-gradient( 90deg, currentColor -1%, currentColor 10%, #0000 10%, #0000 90% );
+            background-size: 200%;
+            background-position-x: 15%;
+          }
+        }
       }
     }
     @supports (-moz-appearance: none) {
-      .tw\:progress:indeterminate::-moz-progress-bar {
-        background-color: transparent;
-        @media (prefers-reduced-motion: no-preference) {
-          animation: progress 5s ease-in-out infinite;
-          background-image: repeating-linear-gradient( 90deg, currentColor -1%, currentColor 10%, #0000 10%, #0000 90% );
-          background-size: 200%;
-          background-position-x: 15%;
-        }
-      }
       .tw\:progress::-moz-progress-bar {
         border-radius: var(--radius-box);
         background-color: currentcolor;
-      }
-      @media (prefers-reduced-motion: no-preference) {
-        .tw\:progress::-moz-progress-bar {
+        @media (forced-colors: active) {
+          background-color: CanvasText;
+        }
+        @media (prefers-reduced-motion: no-preference) {
           transition: inline-size 0.3s ease;
         }
       }
@@ -2750,11 +2028,20 @@
       .tw\:progress::-webkit-progress-value {
         border-radius: var(--radius-box);
         background-color: currentColor;
-      }
-      @media (prefers-reduced-motion: no-preference) {
-        .tw\:progress::-webkit-progress-value {
+        @media (forced-colors: active) {
+          background-color: CanvasText;
+        }
+        @media (prefers-reduced-motion: no-preference) {
           transition: inline-size 0.3s ease;
         }
+      }
+    }
+  }
+  @layer daisyui.l1 {
+    @media (forced-colors: active) {
+      .tw\:progress:indeterminate {
+        forced-color-adjust: none;
+        color: CanvasText;
       }
     }
   }
@@ -2777,13 +2064,7 @@
     .tw\:tooltip-right {
       --tt-tail-off: clamp(0.5rem, var(--tt-radius) + 3px, 0.8rem - 2px);
     }
-    .tw\:tooltip-right > .tw\:tooltip-content {
-      transform: translateX(calc(var(--tt-pos, -0.25rem) + 0.25rem)) translateY(var(--tt-trans, -50%));
-      left: var(--tt-off);
-      right: auto;
-      inset-block: var(--tt-inset, 50% auto);
-    }
-    .tw\:tooltip-right[data-tip]:before {
+    .tw\:tooltip-right  > .tw\:tooltip-content, .tw\:tooltip-right[data-tip]:before {
       transform: translateX(calc(var(--tt-pos, -0.25rem) + 0.25rem)) translateY(var(--tt-trans, -50%));
       left: var(--tt-off);
       right: auto;
@@ -2837,9 +2118,9 @@
   }
   @layer daisyui.l1.l2.l3 {
     .tw\:file-input {
+      cursor: pointer;
       border: var(--border) solid #0000;
       display: inline-flex;
-      cursor: pointer;
       appearance: none;
       align-items: center;
       background-color: var(--color-base-100);
@@ -2894,29 +2175,19 @@
       background-image: var(--fx-noise);
       text-shadow: 0 0.5px oklch(1 0 0 / calc(var(--depth) * 0.15));
       box-shadow: 0 0.5px 0 0.5px white inset, var(--btn-shadow);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:file-input::file-selector-button {
+      @supports (color: color-mix(in lab, red, red)) {
         box-shadow: 0 0.5px 0 0.5px color-mix( in oklab, color-mix(in oklab, white 30%, var(--btn-bg)) calc(var(--depth) * 20%), #0000 ) inset, var(--btn-shadow);
       }
-    }
-    .tw\:file-input::file-selector-button {
       --size: calc(var(--size-field, 0.25rem) * 10);
       --btn-bg: var(--btn-color, var(--color-base-200));
       --btn-fg: var(--color-base-content);
       --btn-border: var(--btn-bg);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:file-input::file-selector-button {
+      @supports (color: color-mix(in lab, red, red)) {
         --btn-border: color-mix(in oklab, var(--btn-bg), #000 5%);
       }
-    }
-    .tw\:file-input::file-selector-button {
       --btn-shadow: 0 3px 2px -2px var(--btn-bg),
         0 4px 3px -2px var(--btn-bg);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:file-input::file-selector-button {
+      @supports (color: color-mix(in lab, red, red)) {
         --btn-shadow: 0 3px 2px -2px color-mix(in oklab, var(--btn-bg) 30%, #0000),
         0 4px 3px -2px color-mix(in oklab, var(--btn-bg) 30%, #0000);
       }
@@ -2924,79 +2195,40 @@
     .tw\:file-input:focus {
       --input-color: var(--color-base-content);
       box-shadow: 0 1px var(--input-color);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:file-input:focus {
+      @supports (color: color-mix(in lab, red, red)) {
         box-shadow: 0 1px color-mix(in oklab, var(--input-color) 10%, #0000);
       }
-    }
-    .tw\:file-input:focus {
       outline: 2px solid var(--input-color);
       outline-offset: 2px;
       isolation: isolate;
     }
   }
   @layer daisyui.l1.l2 {
-    .tw\:file-input:has( > input[disabled]) {
+    .tw\:file-input:has( > input[disabled]), .tw\:file-input:is(:disabled, [disabled]) {
       cursor: not-allowed;
       border-color: var(--color-base-200);
       background-color: var(--color-base-200);
-    }
-    .tw\:file-input:has( > input[disabled])::placeholder {
-      color: var(--color-base-content);
-      @supports (color: color-mix(in lab, red, red)) {
-        color: color-mix(in oklab, var(--color-base-content) 20%, transparent);
+      &::placeholder {
+        color: var(--color-base-content);
+        @supports (color: color-mix(in lab, red, red)) {
+          color: color-mix(in oklab, var(--color-base-content) 20%, transparent);
+        }
       }
-    }
-    .tw\:file-input:has( > input[disabled]) {
       box-shadow: none;
       color: var(--color-base-content);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:file-input:has( > input[disabled]) {
+      @supports (color: color-mix(in lab, red, red)) {
         color: color-mix(in oklch, var(--color-base-content) 20%, #0000);
       }
-    }
-    .tw\:file-input:has( > input[disabled])::file-selector-button {
-      cursor: not-allowed;
-      border-color: var(--color-base-200);
-      background-color: var(--color-base-200);
-      --btn-border: #0000;
-      background-image: none;
-      --btn-fg: var(--color-base-content);
-      @supports (color: color-mix(in lab, red, red)) {
-        --btn-fg: color-mix(in oklch, var(--color-base-content) 20%, #0000);
-      }
-    }
-    .tw\:file-input:is(:disabled, [disabled]) {
-      cursor: not-allowed;
-      border-color: var(--color-base-200);
-      background-color: var(--color-base-200);
-    }
-    .tw\:file-input:is(:disabled, [disabled])::placeholder {
-      color: var(--color-base-content);
-      @supports (color: color-mix(in lab, red, red)) {
-        color: color-mix(in oklab, var(--color-base-content) 20%, transparent);
-      }
-    }
-    .tw\:file-input:is(:disabled, [disabled]) {
-      box-shadow: none;
-      color: var(--color-base-content);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:file-input:is(:disabled, [disabled]) {
-        color: color-mix(in oklch, var(--color-base-content) 20%, #0000);
-      }
-    }
-    .tw\:file-input:is(:disabled, [disabled])::file-selector-button {
-      cursor: not-allowed;
-      border-color: var(--color-base-200);
-      background-color: var(--color-base-200);
-      --btn-border: #0000;
-      background-image: none;
-      --btn-fg: var(--color-base-content);
-      @supports (color: color-mix(in lab, red, red)) {
-        --btn-fg: color-mix(in oklch, var(--color-base-content) 20%, #0000);
+      &::file-selector-button {
+        cursor: not-allowed;
+        border-color: var(--color-base-200);
+        background-color: var(--color-base-200);
+        --btn-border: #0000;
+        background-image: none;
+        --btn-fg: var(--color-base-content);
+        @supports (color: color-mix(in lab, red, red)) {
+          --btn-fg: color-mix(in oklch, var(--color-base-content) 20%, #0000);
+        }
       }
     }
   }
@@ -3033,98 +2265,51 @@
       appearance: none;
       background-color: transparent;
       border: none;
-    }
-    .tw\:textarea textarea::placeholder {
-      color: var(--color-base-content);
-      opacity: 50%;
-    }
-    .tw\:textarea textarea:focus, .tw\:textarea textarea:focus-within {
-      --tw-outline-style: none;
-      outline-style: none;
-      @media (forced-colors: active) {
-        outline: 2px solid transparent;
-        outline-offset: 2px;
+      &::placeholder {
+        color: var(--color-base-content);
+        opacity: 50%;
       }
-    }
-    .tw\:textarea:focus {
-      --input-color: var(--color-base-content);
-      box-shadow: 0 1px var(--input-color);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:textarea:focus {
-        box-shadow: 0 1px color-mix(in oklab, var(--input-color) calc(var(--depth) * 10%), #0000);
-      }
-    }
-    .tw\:textarea:focus {
-      outline: 2px solid var(--input-color);
-      outline-offset: 2px;
-      isolation: isolate;
-    }
-    @media (pointer: coarse) {
-      @supports (-webkit-touch-callout: none) {
-        .tw\:textarea:focus {
-          --font-size: 1rem;
+      &:focus, &:focus-within {
+        --tw-outline-style: none;
+        outline-style: none;
+        @media (forced-colors: active) {
+          outline: 2px solid transparent;
+          outline-offset: 2px;
         }
       }
     }
-    .tw\:textarea:focus-within {
+    .tw\:textarea:focus, .tw\:textarea:focus-within {
       --input-color: var(--color-base-content);
       box-shadow: 0 1px var(--input-color);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:textarea:focus-within {
+      @supports (color: color-mix(in lab, red, red)) {
         box-shadow: 0 1px color-mix(in oklab, var(--input-color) calc(var(--depth) * 10%), #0000);
       }
-    }
-    .tw\:textarea:focus-within {
       outline: 2px solid var(--input-color);
       outline-offset: 2px;
       isolation: isolate;
     }
     @media (pointer: coarse) {
       @supports (-webkit-touch-callout: none) {
-        .tw\:textarea:focus-within {
+        .tw\:textarea:focus, .tw\:textarea:focus-within {
           --font-size: 1rem;
         }
       }
     }
   }
   @layer daisyui.l1.l2 {
-    .tw\:textarea:has( > textarea[disabled]) {
+    .tw\:textarea:has( > textarea[disabled]), .tw\:textarea:is(:disabled, [disabled]) {
       cursor: not-allowed;
       border-color: var(--color-base-200);
       background-color: var(--color-base-200);
       color: var(--color-base-content);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:textarea:has( > textarea[disabled]) {
+      @supports (color: color-mix(in lab, red, red)) {
         color: color-mix(in oklab, var(--color-base-content) 40%, transparent);
       }
-    }
-    .tw\:textarea:has( > textarea[disabled]) {
       box-shadow: none;
-    }
-    .tw\:textarea:has( > textarea[disabled])::placeholder, .tw\:textarea:has( > textarea[disabled])  ::placeholder {
-      color: var(--color-base-content);
-      opacity: 20%;
-    }
-    .tw\:textarea:is(:disabled, [disabled]) {
-      cursor: not-allowed;
-      border-color: var(--color-base-200);
-      background-color: var(--color-base-200);
-      color: var(--color-base-content);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:textarea:is(:disabled, [disabled]) {
-        color: color-mix(in oklab, var(--color-base-content) 40%, transparent);
+      &::placeholder, ::placeholder {
+        color: var(--color-base-content);
+        opacity: 20%;
       }
-    }
-    .tw\:textarea:is(:disabled, [disabled]) {
-      box-shadow: none;
-    }
-    .tw\:textarea:is(:disabled, [disabled])::placeholder, .tw\:textarea:is(:disabled, [disabled])  ::placeholder {
-      color: var(--color-base-content);
-      opacity: 20%;
     }
     .tw\:textarea:has( > textarea[disabled]) > textarea[disabled] {
       cursor: not-allowed;
@@ -3139,40 +2324,49 @@
     --join-ee: 0;
     --join-ml: 0;
     --join-mt: 0;
+    --join-last: 0;
     --join-v: 0;
     --join-h: 1;
-    @scope (&) {
-       > :where(:focus, :has(:focus)) {
-        z-index: 2;
-      }
-      @media (hover: hover) {
-         > :where(.tw\:btn:hover, :has(.tw\:btn:hover)) {
-          z-index: 1;
-        }
-      }
-      :where(:scope > :first-child) {
-        --join-ss: var(--radius-field);
-        --join-se: calc(var(--radius-field) * var(--join-v));
-        --join-es: calc(var(--radius-field) * var(--join-h));
-        --join-ee: 0;
-      }
-      :where(:scope > :last-child) {
-        --join-ss: 0;
-        --join-se: calc(var(--radius-field) * var(--join-h));
-        --join-es: calc(var(--radius-field) * var(--join-v));
-        --join-ee: var(--radius-field);
-      }
-      :where(:scope > :only-child) {
-        --join-ss: var(--radius-field);
-        --join-se: var(--radius-field);
-        --join-es: var(--radius-field);
-        --join-ee: var(--radius-field);
-      }
-      :where(:scope > :not(:first-child)) {
-        --join-ml: calc(var(--border, 1px) * -1 * var(--join-h));
-        --join-mt: calc(var(--border, 1px) * -1 * var(--join-v));
+  }
+  @scope (:is(.tw\:join)) {
+    :where(:scope > :focus, :scope > :has(:focus)) {
+      z-index: 2;
+    }
+    @media (hover: hover) {
+      :where(:scope > .tw\:btn:hover, :scope > :has(.tw\:btn:hover)) {
+        z-index: 1;
       }
     }
+    :where(:scope > :first-child) {
+      --join-ss: var(--join-r-ss, var(--join-r, var(--radius-field)));
+      --join-se: calc(var(--join-r-se, var(--join-r, var(--radius-field))) * var(--join-v));
+      --join-es: calc(var(--join-r-es, var(--join-r, var(--radius-field))) * var(--join-h));
+      --join-ee: 0;
+    }
+    :where(:scope > :last-child) {
+      --join-ss: 0;
+      --join-se: calc(var(--join-r-se, var(--join-r, var(--radius-field))) * var(--join-h));
+      --join-es: calc(var(--join-r-es, var(--join-r, var(--radius-field))) * var(--join-v));
+      --join-ee: var(--join-r-ee, var(--join-r, var(--radius-field)));
+      --join-last: 1;
+    }
+    :where(:scope > :only-child) {
+      --join-ss: var(--join-r-ss, var(--join-r, var(--radius-field)));
+      --join-se: var(--join-r-se, var(--join-r, var(--radius-field)));
+      --join-es: var(--join-r-es, var(--join-r, var(--radius-field)));
+      --join-ee: var(--join-r-ee, var(--join-r, var(--radius-field)));
+    }
+    :where(:scope > :not(:first-child)) {
+      --join-ml: calc(var(--border, 1px) * -1 * var(--join-h));
+      --join-mt: calc(var(--border, 1px) * -1 * var(--join-v));
+    }
+  }
+  :where(.tw\:join) {
+    --join-r: initial;
+    --join-r-ss: initial;
+    --join-r-se: initial;
+    --join-r-es: initial;
+    --join-r-ee: initial;
   }
   .tw\:z-10 {
     z-index: 10;
@@ -3205,6 +2399,15 @@
     grid-column: 1 / -1;
   }
   @layer daisyui.l1.l2.l3 {
+    .tw\:timeline-end {
+      grid-column-start: 1;
+      grid-column-end: 4;
+      grid-row-start: 3;
+      grid-row-end: 4;
+      margin: 0.25rem;
+      align-self: flex-start;
+      justify-self: center;
+    }
     .tw\:timeline-start {
       grid-column-start: 1;
       grid-column-end: 4;
@@ -3216,118 +2419,26 @@
     }
   }
   @layer daisyui.l1.l2 {
-    .tw\:timeline-compact .tw\:timeline-start {
-      grid-column-start: 1;
-      grid-column-end: 4;
-      grid-row-start: 3;
-      grid-row-end: 4;
-      align-self: flex-start;
-      justify-self: center;
-    }
-    .tw\:timeline-compact li:has(.tw\:timeline-start) .tw\:timeline-end {
-      grid-column-start: none;
-      grid-row-start: auto;
-    }
-    .tw\:timeline-compact.tw\:timeline-vertical .tw\:timeline-start {
-      grid-column-start: 3;
-      grid-column-end: 4;
-      grid-row-start: 1;
-      grid-row-end: 4;
-      align-self: center;
-      justify-self: flex-start;
-    }
-    .tw\:timeline-compact.tw\:timeline-vertical li:has(.tw\:timeline-start) .tw\:timeline-end {
-      grid-column-start: auto;
-      grid-row-start: none;
-    }
-    .tw\:timeline-vertical .tw\:timeline-start {
-      grid-column-start: 1;
-      grid-column-end: 2;
-      grid-row-start: 1;
-      grid-row-end: 4;
-      align-self: center;
-      justify-self: flex-end;
-    }
-    .tw\:timeline-horizontal .tw\:timeline-start {
-      grid-column-start: 1;
-      grid-column-end: 4;
-      grid-row-start: 1;
-      grid-row-end: 2;
-      align-self: flex-end;
-      justify-self: center;
-    }
-  }
-  @layer daisyui.l1.l2.l3 {
-    .tw\:timeline-end {
-      grid-column-start: 1;
-      grid-column-end: 4;
-      grid-row-start: 3;
-      grid-row-end: 4;
-      margin: 0.25rem;
-      align-self: flex-start;
-      justify-self: center;
-    }
-  }
-  @layer daisyui.l1.l2 {
-    .tw\:timeline-compact li:has(.tw\:timeline-start) .tw\:timeline-end {
-      grid-column-start: none;
-      grid-row-start: auto;
-    }
-    .tw\:timeline-compact.tw\:timeline-vertical li:has(.tw\:timeline-start) .tw\:timeline-end {
-      grid-column-start: auto;
-      grid-row-start: none;
-    }
-    .tw\:timeline-vertical .tw\:timeline-end {
-      grid-column-start: 3;
-      grid-column-end: 4;
-      grid-row-start: 1;
-      grid-row-end: 4;
-      align-self: center;
-      justify-self: flex-start;
-    }
-    .tw\:timeline-horizontal .tw\:timeline-end {
-      grid-column-start: 1;
-      grid-column-end: 4;
-      grid-row-start: 3;
-      grid-row-end: 4;
-      align-self: flex-start;
-      justify-self: center;
-    }
-    .tw\:timeline-compact.tw\:timeline-vertical > li {
-      --timeline-col-start: 0;
-    }
-    .tw\:timeline-compact.tw\:timeline-vertical .tw\:timeline-start {
-      grid-column-start: 3;
-      grid-column-end: 4;
-      grid-row-start: 1;
-      grid-row-end: 4;
-      align-self: center;
-      justify-self: flex-start;
-    }
-    .tw\:timeline-compact.tw\:timeline-vertical li:has(.tw\:timeline-start) .tw\:timeline-end {
-      grid-column-start: auto;
-      grid-row-start: none;
-    }
     .tw\:timeline-vertical {
       flex-direction: column;
     }
-    .tw\:timeline-vertical > li {
+    .tw\:timeline-vertical  > li {
       justify-items: center;
       --timeline-row-start: minmax(0, 1fr);
       --timeline-row-end: minmax(0, 1fr);
-    }
-    .tw\:timeline-vertical > li  > hr {
-      height: 100%;
-      width: 0.25rem;
-      &:first-child {
-        grid-column-start: 2;
-        grid-row-start: 1;
-      }
-      &:last-child {
-        grid-column-start: 2;
-        grid-column-end: auto;
-        grid-row-start: 3;
-        grid-row-end: none;
+       > hr {
+        height: 100%;
+        width: 0.25rem;
+        &:first-child {
+          grid-column-start: 2;
+          grid-row-start: 1;
+        }
+        &:last-child {
+          grid-column-start: 2;
+          grid-column-end: auto;
+          grid-row-start: 3;
+          grid-row-end: none;
+        }
       }
     }
     .tw\:timeline-vertical .tw\:timeline-start {
@@ -3346,31 +2457,31 @@
       align-self: center;
       justify-self: flex-start;
     }
-    .tw\:timeline-vertical:has(.tw\:timeline-middle) > li > hr:first-child {
+    .tw\:timeline-vertical:has(.tw\:timeline-middle)  > li  > hr:first-child {
       border-top-left-radius: 0;
       border-top-right-radius: 0;
       border-bottom-right-radius: var(--radius-selector);
       border-bottom-left-radius: var(--radius-selector);
     }
-    .tw\:timeline-vertical:has(.tw\:timeline-middle) > li > hr:last-child {
+    .tw\:timeline-vertical:has(.tw\:timeline-middle)  > li  > hr:last-child {
       border-top-left-radius: var(--radius-selector);
       border-top-right-radius: var(--radius-selector);
       border-bottom-right-radius: 0;
       border-bottom-left-radius: 0;
     }
-    .tw\:timeline-vertical:not(:has(.tw\:timeline-middle)) :first-child > hr:last-child {
+    .tw\:timeline-vertical:not(:has(.tw\:timeline-middle)) :first-child  > hr:last-child {
       border-top-left-radius: var(--radius-selector);
       border-top-right-radius: var(--radius-selector);
       border-bottom-right-radius: 0;
       border-bottom-left-radius: 0;
     }
-    .tw\:timeline-vertical:not(:has(.tw\:timeline-middle)) :last-child > hr:first-child {
+    .tw\:timeline-vertical:not(:has(.tw\:timeline-middle)) :last-child  > hr:first-child {
       border-top-left-radius: 0;
       border-top-right-radius: 0;
       border-bottom-right-radius: var(--radius-selector);
       border-bottom-left-radius: var(--radius-selector);
     }
-    .tw\:timeline-vertical.tw\:timeline-snap-icon > li {
+    .tw\:timeline-vertical:where(.tw\:timeline-snap-icon) > li {
       --timeline-col-start: minmax(0, 1fr);
       --timeline-row-start: 0.5rem;
     }
@@ -3391,7 +2502,13 @@
       max-width: 32rem;
       background-color: var(--color-base-100);
       padding: calc(0.25rem * 6);
-      transition: translate 0.3s ease-out, scale 0.3s ease-out, opacity 0.2s ease-out 0.05s, box-shadow 0.3s ease-out;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .tw\:modal-box {
+        transition: translate 0.3s ease-out, scale 0.3s ease-out, opacity 0.2s ease-out 0.05s, box-shadow 0.3s ease-out;
+      }
+    }
+    .tw\:modal-box {
       border-top-left-radius: var(--modal-tl, var(--radius-box));
       border-top-right-radius: var(--modal-tr, var(--radius-box));
       border-bottom-left-radius: var(--modal-bl, var(--radius-box));
@@ -3402,128 +2519,16 @@
       overflow-y: auto;
       overscroll-behavior: contain;
     }
-  }
-  @layer daisyui.l1.l2 {
-    .tw\:modal-top > .tw\:modal-box {
-      height: auto;
-      width: 100%;
-      max-width: none;
-      max-height: calc(100vh - 5em);
-      translate: 0 -100%;
-      scale: 1;
-      --modal-tl: 0;
-      --modal-tr: 0;
-      --modal-bl: var(--radius-box);
-      --modal-br: var(--radius-box);
-    }
-    .tw\:modal-middle > .tw\:modal-box {
-      height: auto;
-      width: calc(11 / 12 * 100%);
-      max-width: 32rem;
-      max-height: calc(100vh - 5em);
-      translate: 0 2%;
-      scale: 98%;
-      --modal-tl: var(--radius-box);
-      --modal-tr: var(--radius-box);
-      --modal-bl: var(--radius-box);
-      --modal-br: var(--radius-box);
-    }
-    .tw\:modal-bottom > .tw\:modal-box {
-      height: auto;
-      width: 100%;
-      max-width: none;
-      max-height: calc(100vh - 5em);
-      translate: 0 100%;
-      scale: 1;
-      --modal-tl: var(--radius-box);
-      --modal-tr: var(--radius-box);
-      --modal-bl: 0;
-      --modal-br: 0;
-    }
-    .tw\:modal-start > .tw\:modal-box {
-      height: 100vh;
-      max-height: none;
-      width: auto;
-      max-width: none;
-      translate: -100% 0;
-      scale: 1;
-      --modal-tl: 0;
-      --modal-tr: var(--radius-box);
-      --modal-bl: 0;
-      --modal-br: var(--radius-box);
-    }
-    [dir="rtl"] :is(.tw\:modal-start > .tw\:modal-box) {
-      translate: 100% 0;
-      --modal-tl: var(--radius-box);
-      --modal-tr: 0;
-      --modal-bl: var(--radius-box);
-      --modal-br: 0;
-    }
-    .tw\:modal-end > .tw\:modal-box {
-      height: 100vh;
-      max-height: none;
-      width: auto;
-      max-width: none;
-      translate: 100% 0;
-      scale: 1;
-      --modal-tl: var(--radius-box);
-      --modal-tr: 0;
-      --modal-bl: var(--radius-box);
-      --modal-br: 0;
-    }
-    [dir="rtl"] :is(.tw\:modal-end > .tw\:modal-box) {
-      translate: -100% 0;
-      --modal-tl: 0;
-      --modal-tr: var(--radius-box);
-      --modal-bl: 0;
-      --modal-br: var(--radius-box);
-    }
-  }
-  @layer daisyui.l1.l2.l3 {
-    .tw\:timeline:has(.tw\:timeline-middle hr):first-child {
-      border-start-start-radius: 0;
-      border-end-start-radius: 0;
-      border-start-end-radius: var(--radius-selector);
-      border-end-end-radius: var(--radius-selector);
-    }
-    .tw\:timeline:has(.tw\:timeline-middle hr):last-child {
-      border-start-start-radius: var(--radius-selector);
-      border-end-start-radius: var(--radius-selector);
-      border-start-end-radius: 0;
-      border-end-end-radius: 0;
+    @media (forced-colors: active) {
+      .tw\:modal-box {
+        outline: 1px solid;
+        outline-offset: -1px;
+      }
     }
     .tw\:timeline-middle {
       grid-column-start: 2;
       grid-row-start: 2;
     }
-  }
-  @layer daisyui.l1.l2 {
-    .tw\:timeline-vertical:has(.tw\:timeline-middle) > li > hr:first-child {
-      border-top-left-radius: 0;
-      border-top-right-radius: 0;
-      border-bottom-right-radius: var(--radius-selector);
-      border-bottom-left-radius: var(--radius-selector);
-    }
-    .tw\:timeline-vertical:has(.tw\:timeline-middle) > li > hr:last-child {
-      border-top-left-radius: var(--radius-selector);
-      border-top-right-radius: var(--radius-selector);
-      border-bottom-right-radius: 0;
-      border-bottom-left-radius: 0;
-    }
-    .tw\:timeline-horizontal:has(.tw\:timeline-middle) > li > hr:first-child {
-      border-start-start-radius: 0;
-      border-end-start-radius: 0;
-      border-start-end-radius: var(--radius-selector);
-      border-end-end-radius: var(--radius-selector);
-    }
-    .tw\:timeline-horizontal:has(.tw\:timeline-middle) > li > hr:last-child {
-      border-start-start-radius: var(--radius-selector);
-      border-end-start-radius: var(--radius-selector);
-      border-start-end-radius: 0;
-      border-end-end-radius: 0;
-    }
-  }
-  @layer daisyui.l1.l2.l3 {
     .tw\:stat-value {
       grid-column-start: 1;
       white-space: nowrap;
@@ -3591,60 +2596,20 @@
         --divider-color: color-mix(in oklab, var(--color-base-content) 10%, transparent);
       }
     }
-    .tw\:divider:before {
+    .tw\:divider:before, .tw\:divider:after {
       content: "";
       height: calc(0.25rem * 0.5);
       width: 100%;
       flex-grow: 1;
       background-color: var(--divider-color);
     }
-    @media print {
-      .tw\:divider:before {
-        border: 0.5px solid;
-      }
-    }
-    .tw\:divider:after {
-      content: "";
-      height: calc(0.25rem * 0.5);
-      width: 100%;
-      flex-grow: 1;
-      background-color: var(--divider-color);
-    }
-    @media print {
-      .tw\:divider:after {
+    @media print, (forced-colors: active) {
+      .tw\:divider:before, .tw\:divider:after {
         border: 0.5px solid;
       }
     }
     .tw\:divider:not(:empty) {
       gap: calc(0.25rem * 4);
-    }
-  }
-  @layer daisyui.l1.l2 {
-    .tw\:divider-horizontal.tw\:divider {
-      height: auto;
-      width: calc(0.25rem * 4);
-      flex-direction: column;
-    }
-    .tw\:divider-horizontal.tw\:divider:before {
-      height: 100%;
-      width: calc(0.25rem * 0.5);
-    }
-    .tw\:divider-horizontal.tw\:divider:after {
-      height: 100%;
-      width: calc(0.25rem * 0.5);
-    }
-    .tw\:divider-vertical.tw\:divider {
-      height: calc(0.25rem * 4);
-      width: auto;
-      flex-direction: row;
-    }
-    .tw\:divider-vertical.tw\:divider:before {
-      height: calc(0.25rem * 0.5);
-      width: 100%;
-    }
-    .tw\:divider-vertical.tw\:divider:after {
-      height: calc(0.25rem * 0.5);
-      width: 100%;
     }
   }
   .tw\:m-0 {
@@ -3691,69 +2656,21 @@
       padding-inline: calc(0.25rem * 3);
       white-space: nowrap;
       font-size: inherit;
-    }
-    .tw\:label:is(.tw\:input > *, .tw\:select > *):first-child {
-      margin-inline-start: calc(0.25rem * -3);
-      margin-inline-end: calc(0.25rem * 3);
-      border-inline-end: var(--border) solid currentColor;
-      @supports (color: color-mix(in lab, red, red)) {
-        border-inline-end: var(--border) solid color-mix(in oklab, currentColor 10%, #0000);
+      &:first-child {
+        margin-inline-start: calc(0.25rem * -3);
+        margin-inline-end: calc(0.25rem * 3);
+        border-inline-end: var(--border) solid currentColor;
+        @supports (color: color-mix(in lab, red, red)) {
+          border-inline-end: var(--border) solid color-mix(in oklab, currentColor 10%, #0000);
+        }
       }
-    }
-    .tw\:label:is(.tw\:input > *, .tw\:select > *):last-child {
-      margin-inline-start: calc(0.25rem * 3);
-      margin-inline-end: calc(0.25rem * -3);
-      border-inline-start: var(--border) solid currentColor;
-      @supports (color: color-mix(in lab, red, red)) {
-        border-inline-start: var(--border) solid color-mix(in oklab, currentColor 10%, #0000);
-      }
-    }
-    .tw\:label:is(.tw\:input > *, .tw\:select > *) {
-      display: flex;
-      height: calc(100% - 0.5rem);
-      align-items: center;
-      padding-inline: calc(0.25rem * 3);
-      white-space: nowrap;
-      font-size: inherit;
-    }
-    .tw\:label:is(.tw\:input > *, .tw\:select > *):first-child {
-      margin-inline-start: calc(0.25rem * -3);
-      margin-inline-end: calc(0.25rem * 3);
-      border-inline-end: var(--border) solid currentColor;
-      @supports (color: color-mix(in lab, red, red)) {
-        border-inline-end: var(--border) solid color-mix(in oklab, currentColor 10%, #0000);
-      }
-    }
-    .tw\:label:is(.tw\:input > *, .tw\:select > *):last-child {
-      margin-inline-start: calc(0.25rem * 3);
-      margin-inline-end: calc(0.25rem * -3);
-      border-inline-start: var(--border) solid currentColor;
-      @supports (color: color-mix(in lab, red, red)) {
-        border-inline-start: var(--border) solid color-mix(in oklab, currentColor 10%, #0000);
-      }
-    }
-    .tw\:label:is(.tw\:input > *, .tw\:select > *) {
-      display: flex;
-      height: calc(100% - 0.5rem);
-      align-items: center;
-      padding-inline: calc(0.25rem * 3);
-      white-space: nowrap;
-      font-size: inherit;
-    }
-    .tw\:label:is(.tw\:input > *, .tw\:select > *):first-child {
-      margin-inline-start: calc(0.25rem * -3);
-      margin-inline-end: calc(0.25rem * 3);
-      border-inline-end: var(--border) solid currentColor;
-      @supports (color: color-mix(in lab, red, red)) {
-        border-inline-end: var(--border) solid color-mix(in oklab, currentColor 10%, #0000);
-      }
-    }
-    .tw\:label:is(.tw\:input > *, .tw\:select > *):last-child {
-      margin-inline-start: calc(0.25rem * 3);
-      margin-inline-end: calc(0.25rem * -3);
-      border-inline-start: var(--border) solid currentColor;
-      @supports (color: color-mix(in lab, red, red)) {
-        border-inline-start: var(--border) solid color-mix(in oklab, currentColor 10%, #0000);
+      &:last-child {
+        margin-inline-start: calc(0.25rem * 3);
+        margin-inline-end: calc(0.25rem * -3);
+        border-inline-start: var(--border) solid currentColor;
+        @supports (color: color-mix(in lab, red, red)) {
+          border-inline-start: var(--border) solid color-mix(in oklab, currentColor 10%, #0000);
+        }
       }
     }
   }
@@ -3764,6 +2681,7 @@
         --join-se: initial;
         --join-es: initial;
         --join-ee: initial;
+        --join-last: initial;
       }
     }
     border-style: solid;
@@ -3778,8 +2696,8 @@
     }
     &:is(:disabled, [disabled], .tw\:btn-disabled) {
       border-width: var(--border, 1px);
-      border-inline-end-width: calc(var(--border, 1px) * var(--join-v));
-      border-block-end-width: calc(var(--border, 1px) * var(--join-h));
+      border-inline-end-width: calc(var(--border, 1px) * max(var(--join-v), var(--join-last, 0)));
+      border-block-end-width: calc(var(--border, 1px) * max(var(--join-h), var(--join-last, 0)));
     }
   }
   @layer daisyui.l1.l2 {
@@ -3799,15 +2717,15 @@
       place-items: center;
       text-align: center;
       min-width: 4rem;
-    }
-    .tw\:steps-horizontal .tw\:step:before {
-      height: calc(0.25rem * 2);
-      width: 100%;
-      translate: 0;
-      margin-inline-start: -100%;
-    }
-    [dir="rtl"] :is(.tw\:steps-horizontal .tw\:step):before {
-      translate: 0;
+      &:before {
+        height: calc(0.25rem * 2);
+        width: 100%;
+        translate: 0;
+        margin-inline-start: -100%;
+      }
+      [dir="rtl"] &:before {
+        translate: 0;
+      }
     }
   }
   @layer daisyui.l1.l2.l3 {
@@ -4500,7 +3418,7 @@
     mask-repeat: no-repeat;
     -webkit-mask-size: 100% 100%;
     mask-size: 100% 100%;
-    --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'%3E%3Cg fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='2'%3E%3Cpath d='M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71'/%3E%3Cpath d='M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'/%3E%3C/g%3E%3C/svg%3E");
+    --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'%3E%3Cpath fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m11 6l1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13m-5 5l-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11m3 4l6-6'/%3E%3C/svg%3E");
   }
   .tw\:icon-\[lucide--lock\] {
     display: inline-block;
@@ -5111,36 +4029,23 @@
     }
     .tw\:stat:not(:last-child) {
       border-inline-end: var(--border) dashed currentColor;
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:stat:not(:last-child) {
+      @supports (color: color-mix(in lab, red, red)) {
         border-inline-end: var(--border) dashed color-mix(in oklab, currentColor 10%, #0000);
       }
-    }
-    .tw\:stat:not(:last-child) {
       border-block-end: none;
+    }
+    .tw\:card-body {
+      display: flex;
+      flex: auto;
+      flex-direction: column;
+      gap: calc(0.25rem * 2);
+      padding: var(--card-p, 1.5rem);
+      font-size: var(--card-fs, 0.875rem);
     }
   }
-  @layer daisyui.l1.l2 {
-    .tw\:stats-horizontal .tw\:stat:not(:last-child) {
-      border-inline-end: var(--border) dashed currentColor;
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:stats-horizontal .tw\:stat:not(:last-child) {
-        border-inline-end: var(--border) dashed color-mix(in oklab, currentColor 10%, #0000);
-      }
-    }
-    .tw\:stats-horizontal .tw\:stat:not(:last-child) {
-      border-block-end: none;
-    }
-    .tw\:stats-vertical .tw\:stat:not(:last-child) {
-      border-inline-end: none;
-      border-block-end: var(--border) dashed currentColor;
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:stats-vertical .tw\:stat:not(:last-child) {
-        border-block-end: var(--border) dashed color-mix(in oklab, currentColor 10%, #0000);
-      }
+  @layer daisyui.l1.l2.l3.l4 {
+    .tw\:card-body p {
+      flex-grow: 1;
     }
   }
   .tw\:alert {
@@ -5172,6 +4077,9 @@
       }
       &:has( > :nth-child(2)) {
         grid-template-columns: auto minmax(auto, 1fr);
+        &:not(:has( > :nth-child(3),  > :is(svg, img, i))):has( > :last-child:is(button, .tw\:btn, [class*="btn"]),  > :last-child > :is(button, .tw\:btn, [class*="btn"]) ) {
+          grid-template-columns: minmax(auto, 1fr) auto;
+        }
       }
     }
   }
@@ -5190,23 +4098,6 @@
       gap: calc(0.25rem * 2);
       font-size: var(--cardtitle-fs, 1.125rem);
       font-weight: 600;
-    }
-  }
-  @layer daisyui.l1.l2 {
-    .tw\:card-xs .tw\:card-title {
-      --cardtitle-fs: 0.875rem;
-    }
-    .tw\:card-sm .tw\:card-title {
-      --cardtitle-fs: 1rem;
-    }
-    .tw\:card-md .tw\:card-title {
-      --cardtitle-fs: 1.125rem;
-    }
-    .tw\:card-lg .tw\:card-title {
-      --cardtitle-fs: 1.25rem;
-    }
-    .tw\:card-xl .tw\:card-title {
-      --cardtitle-fs: 1.375rem;
     }
   }
   .tw\:block {
@@ -5241,14 +4132,14 @@
       height: auto;
       width: calc(0.25rem * 4);
       flex-direction: column;
-    }
-    .tw\:divider-horizontal.tw\:divider:before {
-      height: 100%;
-      width: calc(0.25rem * 0.5);
-    }
-    .tw\:divider-horizontal.tw\:divider:after {
-      height: 100%;
-      width: calc(0.25rem * 0.5);
+      &:before {
+        height: 100%;
+        width: calc(0.25rem * 0.5);
+      }
+      &:after {
+        height: 100%;
+        width: calc(0.25rem * 0.5);
+      }
     }
     .tw\:btn-circle {
       border-radius: calc(infinity * 1px);
@@ -5501,9 +4392,7 @@
     .tw\:link:focus {
       --tw-outline-style: none;
       outline-style: none;
-    }
-    @media (forced-colors: active) {
-      .tw\:link:focus {
+      @media (forced-colors: active) {
         outline: 2px solid transparent;
         outline-offset: 2px;
       }
@@ -5541,13 +4430,9 @@
     }
     .tw\:stats-horizontal .tw\:stat:not(:last-child) {
       border-inline-end: var(--border) dashed currentColor;
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:stats-horizontal .tw\:stat:not(:last-child) {
+      @supports (color: color-mix(in lab, red, red)) {
         border-inline-end: var(--border) dashed color-mix(in oklab, currentColor 10%, #0000);
       }
-    }
-    .tw\:stats-horizontal .tw\:stat:not(:last-child) {
       border-block-end: none;
     }
   }
@@ -5922,40 +4807,11 @@
     }
   }
   @layer daisyui.l1.l2 {
-    :is(.tw\:tabs-lift :checked, .tw\:tabs-lift label:has(:checked), .tw\:tabs-lift :is(:is(.tw\:tab-active), [aria-selected="true"], [aria-current="true"], [aria-current="page"])) + .tw\:tab-content:nth-child(1) {
-      --tabcontent-radius-ss: var(--radius-box);
-    }
-    :is(.tw\:tabs-lift :checked, .tw\:tabs-lift label:has(:checked), .tw\:tabs-lift :is(:is(.tw\:tab-active), [aria-selected="true"], [aria-current="true"], [aria-current="page"])) + .tw\:tab-content:nth-child(n + 3) {
-      --tabcontent-radius-ss: var(--radius-box);
-    }
-    :is(.tw\:tabs-top :checked, .tw\:tabs-top label:has(:checked), .tw\:tabs-top :is(:is(.tw\:tab-active), [aria-selected="true"], [aria-current="true"], [aria-current="page"])) + .tw\:tab-content:nth-child(1) {
-      --tabcontent-radius-ss: var(--radius-box);
-    }
-    :is(.tw\:tabs-top :checked, .tw\:tabs-top label:has(:checked), .tw\:tabs-top :is(:is(.tw\:tab-active), [aria-selected="true"], [aria-current="true"], [aria-current="page"])) + .tw\:tab-content:nth-child(n + 3) {
-      --tabcontent-radius-ss: var(--radius-box);
-    }
-    :is(.tw\:tabs-bottom > :checked, .tw\:tabs-bottom > :is(label:has(:checked)), .tw\:tabs-bottom > :is(:is(.tw\:tab-active), [aria-selected="true"], [aria-current="true"], [aria-current="page"])) + .tw\:tab-content:not(:nth-child(2)) {
-      --tabcontent-radius-es: var(--radius-box);
-    }
-    .tw\:tabs-box > :is(:is(.tw\:tab-active), [aria-selected="true"], [aria-current="true"], [aria-current="page"]):not(.tw\:tab-disabled, [disabled] ) {
-      background-color: var(--tab-bg, var(--color-base-100));
-      box-shadow: 0 1px oklch(100% 0 0 / calc(var(--depth) * 0.1)) inset, 0 1px 1px -1px var(--color-neutral), 0 1px 6px -4px var(--color-neutral);
-    }
-    @supports (color: color-mix(in lab, red, red)) {
-      .tw\:tabs-box > :is(:is(.tw\:tab-active), [aria-selected="true"], [aria-current="true"], [aria-current="page"]):not(.tw\:tab-disabled, [disabled] ) {
-        box-shadow: 0 1px oklch(100% 0 0 / calc(var(--depth) * 0.1)) inset, 0 1px 1px -1px color-mix(in oklab, var(--color-neutral) calc(var(--depth) * 50%), #0000), 0 1px 6px -4px color-mix(in oklab, var(--color-neutral) calc(var(--depth) * 100%), #0000);
-      }
-    }
-    @media (forced-colors: active) {
-      .tw\:tabs-box > :is(:is(.tw\:tab-active), [aria-selected="true"], [aria-current="true"], [aria-current="page"]):not(.tw\:tab-disabled, [disabled] ) {
-        border: 1px solid;
-      }
-    }
     .tw\:table-zebra tbody tr:where(:nth-child(even)) {
       background-color: var(--color-base-200);
-    }
-    .tw\:table-zebra tbody tr:where(:nth-child(even)) :where(.tw\:table-pin-cols tr th) {
-      background-color: var(--color-base-200);
+      :where(.tw\:table-pin-cols tr th) {
+        background-color: var(--color-base-200);
+      }
     }
     @media (hover: hover) {
       :is(:is(.tw\:table-zebra tbody tr.tw\:row-hover), .tw\:table-zebra tbody tr.tw\:row-hover:where(:nth-child(even))):hover {
@@ -6517,36 +5373,6 @@
     white-space: nowrap;
   }
   @layer daisyui.l1.l2 {
-    .tw\:file-input-error {
-      --btn-color: var(--color-error);
-    }
-    .tw\:file-input-error::file-selector-button {
-      color: var(--color-error-content);
-    }
-    :is(.tw\:file-input-error) {
-      --input-color: var(--color-error);
-    }
-    .tw\:file-input-error:focus {
-      --input-color: var(--color-error);
-    }
-    .tw\:file-input-error:focus-within {
-      --input-color: var(--color-error);
-    }
-    .tw\:file-input-primary {
-      --btn-color: var(--color-primary);
-    }
-    .tw\:file-input-primary::file-selector-button {
-      color: var(--color-primary-content);
-    }
-    :is(.tw\:file-input-primary) {
-      --input-color: var(--color-primary);
-    }
-    .tw\:file-input-primary:focus {
-      --input-color: var(--color-primary);
-    }
-    .tw\:file-input-primary:focus-within {
-      --input-color: var(--color-primary);
-    }
     .tw\:alert-error {
       color: var(--color-error-content);
       --alert-border-color: var(--color-error);
@@ -6567,6 +5393,24 @@
       --alert-border-color: var(--color-warning);
       --alert-color: var(--color-warning);
     }
+    .tw\:file-input-error {
+      --btn-color: var(--color-error);
+    }
+    .tw\:file-input-error::file-selector-button {
+      color: var(--color-error-content);
+    }
+    :is(.tw\:file-input-error), .tw\:file-input-error:focus, .tw\:file-input-error:focus-within {
+      --input-color: var(--color-error);
+    }
+    .tw\:file-input-primary {
+      --btn-color: var(--color-primary);
+    }
+    .tw\:file-input-primary::file-selector-button {
+      color: var(--color-primary-content);
+    }
+    :is(.tw\:file-input-primary), .tw\:file-input-primary:focus, .tw\:file-input-primary:focus-within {
+      --input-color: var(--color-primary);
+    }
     .tw\:checkbox-error {
       color: var(--color-error-content);
       --input-color: var(--color-error);
@@ -6579,18 +5423,16 @@
       color: var(--color-warning-content);
       --input-color: var(--color-warning);
     }
+    .tw\:link-info {
+      color: var(--color-info);
+    }
     @media (hover: hover) {
       .tw\:link-info:hover {
         color: var(--color-info);
-      }
-      @supports (color: color-mix(in lab, red, red)) {
-        .tw\:link-info:hover {
+        @supports (color: color-mix(in lab, red, red)) {
           color: color-mix(in oklab, var(--color-info) 80%, #000);
         }
       }
-    }
-    .tw\:link-info {
-      color: var(--color-info);
     }
     .tw\:range-primary {
       color: var(--color-primary);
@@ -6812,7 +5654,7 @@
     box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
   }
   .tw\:ring-2 {
-    --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+    --tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
     box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
   }
   .tw\:ring-primary {
@@ -6820,42 +5662,42 @@
   }
   .tw\:ring-offset-2 {
     --tw-ring-offset-width: 2px;
-    --tw-ring-offset-shadow: var(--tw-ring-inset,) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);
+    --tw-ring-offset-shadow: var(--tw-ring-inset, ) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);
   }
   .tw\:drop-shadow-2xl {
     --tw-drop-shadow-size: drop-shadow(0 25px 25px var(--tw-drop-shadow-color, rgb(0 0 0 / 0.15)));
     --tw-drop-shadow: drop-shadow(var(--tw-drop-shadow-2xl));
-    filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,) var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,) var(--tw-drop-shadow,);
+    filter: var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, );
   }
   .tw\:drop-shadow-\[0_0_12px_rgba\(59\,130\,246\,0\.4\)\] {
     --tw-drop-shadow-size: drop-shadow(0 0 12px var(--tw-drop-shadow-color, rgba(59,130,246,0.4)));
     --tw-drop-shadow: var(--tw-drop-shadow-size);
-    filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,) var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,) var(--tw-drop-shadow,);
+    filter: var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, );
   }
   .tw\:drop-shadow-\[0_0_12px_rgba\(245\,158\,11\,0\.4\)\] {
     --tw-drop-shadow-size: drop-shadow(0 0 12px var(--tw-drop-shadow-color, rgba(245,158,11,0.4)));
     --tw-drop-shadow: var(--tw-drop-shadow-size);
-    filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,) var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,) var(--tw-drop-shadow,);
+    filter: var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, );
   }
   .tw\:drop-shadow-\[0_0_35px_rgba\(255\,165\,0\,0\.15\)\] {
     --tw-drop-shadow-size: drop-shadow(0 0 35px var(--tw-drop-shadow-color, rgba(255,165,0,0.15)));
     --tw-drop-shadow: var(--tw-drop-shadow-size);
-    filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,) var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,) var(--tw-drop-shadow,);
+    filter: var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, );
   }
   .tw\:backdrop-blur-2xl {
     --tw-backdrop-blur: blur(var(--tw-blur-2xl));
-    -webkit-backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,);
-    backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,);
+    -webkit-backdrop-filter: var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );
+    backdrop-filter: var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );
   }
   .tw\:backdrop-blur-md {
     --tw-backdrop-blur: blur(var(--tw-blur-md));
-    -webkit-backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,);
-    backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,);
+    -webkit-backdrop-filter: var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );
+    backdrop-filter: var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );
   }
   .tw\:backdrop-blur-sm {
     --tw-backdrop-blur: blur(var(--tw-blur-sm));
-    -webkit-backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,);
-    backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,);
+    -webkit-backdrop-filter: var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );
+    backdrop-filter: var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );
   }
   .tw\:transition-all {
     transition-property: all;
@@ -6890,18 +5732,6 @@
     transition-duration: 700ms;
   }
   @layer daisyui.l1.l2 {
-    .tw\:steps .tw\:step-primary + .tw\:step-primary:before {
-      --step-bg: var(--color-primary);
-      --step-fg: var(--color-primary-content);
-    }
-    .tw\:steps .tw\:step-primary:after {
-      --step-bg: var(--color-primary);
-      --step-fg: var(--color-primary-content);
-    }
-    .tw\:steps .tw\:step-primary > .tw\:step-icon {
-      --step-bg: var(--color-primary);
-      --step-fg: var(--color-primary-content);
-    }
     .tw\:input-sm {
       --in-size-mul: 8;
       --font-size-min: 0.75rem;
@@ -6934,18 +5764,6 @@
       --btn-fg: var(--color-neutral-content);
       --btn-soft-bg: var(--color-neutral-content) 80%;
       --btn-rest-fg: initial;
-    }
-    :is(.tw\:select-error) {
-      --input-color: var(--color-error);
-    }
-    .tw\:select-error:focus {
-      --input-color: var(--color-error);
-    }
-    .tw\:select-error:focus-within {
-      --input-color: var(--color-error);
-    }
-    .tw\:select-error:open {
-      --input-color: var(--color-error);
     }
     .tw\:btn-accent {
       --btn-color: var(--color-accent);
@@ -6992,24 +5810,6 @@
       --btn-p: 0.5rem;
       --size: calc(var(--size-field, 0.25rem) * 6);
     }
-    :is(.tw\:input-error) {
-      --input-color: var(--color-error);
-    }
-    .tw\:input-error:focus {
-      --input-color: var(--color-error);
-    }
-    .tw\:input-error:focus-within {
-      --input-color: var(--color-error);
-    }
-    :is(.tw\:textarea-error) {
-      --input-color: var(--color-error);
-    }
-    .tw\:textarea-error:focus {
-      --input-color: var(--color-error);
-    }
-    .tw\:textarea-error:focus-within {
-      --input-color: var(--color-error);
-    }
     .tw\:badge-error {
       --badge-color: var(--color-error);
       --badge-fg: var(--color-error-content);
@@ -7048,58 +5848,29 @@
     user-select: none;
   }
   @layer daisyui.l1.l2 {
-    .tw\:toggle-error:checked {
+    :is(.tw\:input-error), .tw\:input-error:focus, .tw\:input-error:focus-within {
       --input-color: var(--color-error);
     }
-    .tw\:toggle-error[aria-checked="true"] {
+    :is(.tw\:select-error), .tw\:select-error:focus, .tw\:select-error:focus-within, .tw\:select-error:open {
       --input-color: var(--color-error);
     }
-    .tw\:toggle-primary:checked {
+    :is(.tw\:textarea-error), .tw\:textarea-error:focus, .tw\:textarea-error:focus-within {
+      --input-color: var(--color-error);
+    }
+    .tw\:toggle-error:checked, .tw\:toggle-error[aria-checked="true"] {
+      --input-color: var(--color-error);
+    }
+    .tw\:toggle-primary:checked, .tw\:toggle-primary[aria-checked="true"] {
       --input-color: var(--color-primary);
     }
-    .tw\:toggle-primary[aria-checked="true"] {
-      --input-color: var(--color-primary);
-    }
-    .tw\:toggle-sm:is([type="checkbox"]) {
+    .tw\:toggle-sm:is([type="checkbox"]), .tw\:toggle-sm:has([type="checkbox"]) {
       --size: calc(var(--size-selector, 0.25rem) * 5);
     }
-    .tw\:toggle-sm:has([type="checkbox"]) {
-      --size: calc(var(--size-selector, 0.25rem) * 5);
-    }
-    .tw\:toggle-warning:checked {
+    .tw\:toggle-warning:checked, .tw\:toggle-warning[aria-checked="true"] {
       --input-color: var(--color-warning);
     }
-    .tw\:toggle-warning[aria-checked="true"] {
-      --input-color: var(--color-warning);
-    }
-    .tw\:toggle-xs:is([type="checkbox"]) {
+    .tw\:toggle-xs:is([type="checkbox"]), .tw\:toggle-xs:has([type="checkbox"]) {
       --size: calc(var(--size-selector, 0.25rem) * 4);
-    }
-    .tw\:toggle-xs:has([type="checkbox"]) {
-      --size: calc(var(--size-selector, 0.25rem) * 4);
-    }
-  }
-  @layer daisyui.l1.l2.l3 {
-    .tw\:aura:has( > .tw\:card,  > .tw\:alert) {
-      --aura-radius: var(--radius-box);
-    }
-    .tw\:aura:has( > .tw\:checkbox,  > .tw\:toggle,  > .tw\:badge) {
-      --aura-radius: var(--radius-selector);
-    }
-    .tw\:aura:has( > .tw\:btn,  > .tw\:input,  > .tw\:select) {
-      --aura-radius: var(--radius-field);
-    }
-    .tw\:aura:has( > .tw\:card,  > .tw\:alert) {
-      --aura-radius: var(--radius-box);
-    }
-    .tw\:aura:has( > .tw\:checkbox,  > .tw\:toggle,  > .tw\:badge) {
-      --aura-radius: var(--radius-selector);
-    }
-    .tw\:aura:has( > .tw\:btn,  > .tw\:input,  > .tw\:select) {
-      --aura-radius: var(--radius-field);
-    }
-    .tw\:aura:has( > .tw\:checkbox,  > .tw\:toggle,  > .tw\:badge) {
-      --aura-radius: var(--radius-selector);
     }
   }
   .tw\:empty\:hidden:empty {
@@ -8626,6 +7397,16 @@ calendar-select-month::part(option):disabled, calendar-select-year::part(option)
     --depth: 1;
     --noise: 0;
   }
+  @property --radialprogress {
+    syntax: "<percentage>";
+    inherits: true;
+    initial-value: 0%;
+  }
+  @property --aura-angle {
+    syntax: "<angle>";
+    inherits: false;
+    initial-value: 0deg;
+  }
   :root, [data-theme] {
     background-color: var(--root-bg);
     color: var(--color-base-content);
@@ -8637,7 +7418,6 @@ calendar-select-month::part(option):disabled, calendar-select-year::part(option)
     --root-bg: var(--color-base-100);
   }
   :root {
-    --fx-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cfilter id='a'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.34' numOctaves='4' stitchTiles='stitch'%3E%3C/feTurbulence%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23a)' opacity='0.2'%3E%3C/rect%3E%3C/svg%3E");
     --page-has-backdrop: var(--page-scroll-lock) 1;
     --page-scroll-bg: var(--page-scroll-lock)
     var(--root-bg, #0000);
@@ -8646,7 +7426,9 @@ calendar-select-month::part(option):disabled, calendar-select-year::part(option)
     color-mix(in srgb, var(--root-bg, #0000), oklch(0% 0 0) calc(var(--page-has-backdrop, 0) * 40%));
     }
     background-image: var(--page-scroll-lock) linear-gradient(var(--root-bg, #0000), var(--root-bg, #0000));
-    transition: var(--page-scroll-lock) background-color 0.3s ease-out;
+    @media (prefers-reduced-motion: no-preference) {
+      transition: var(--page-scroll-lock) background-color 0.3s ease-out;
+    }
     animation: var(--page-scroll-lock) set-page-has-scroll forwards;
     animation-timeline: var(--page-scroll-lock) scroll();
     --page-has-scroll: initial;
@@ -8657,26 +7439,19 @@ calendar-select-month::part(option):disabled, calendar-select-year::part(option)
       --page-has-scroll:  ;
     }
   }
-  @property --radialprogress {
-    syntax: "<percentage>";
-    inherits: true;
-    initial-value: 0%;
+  :root {
+    --page-scroll-lock: initial;
+    --page-overflow: var(--page-scroll-lock) hidden;
   }
-  @property --aura-angle {
-    syntax: "<angle>";
-    inherits: false;
-    initial-value: 0deg;
+  :root:not(span) {
+    overflow: var(--page-overflow);
   }
   :root {
     scrollbar-color: currentColor #0000;
     @supports (color: color-mix(in lab, red, red)) {
       scrollbar-color: color-mix(in oklch, currentColor 35%, #0000) #0000;
     }
-    --page-scroll-lock: initial;
-    --page-overflow: var(--page-scroll-lock) hidden;
-  }
-  :root:not(span) {
-    overflow: var(--page-overflow);
+    --fx-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cfilter id='a'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.34' numOctaves='4' stitchTiles='stitch'%3E%3C/feTurbulence%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23a)' opacity='0.2'%3E%3C/rect%3E%3C/svg%3E");
   }
 }
 @keyframes rotator {
@@ -8690,22 +7465,20 @@ calendar-select-month::part(option):disabled, calendar-select-year::part(option)
     translate: 0 -100%;
   }
 }
+@keyframes radio {
+  0% {
+    padding: 5px;
+  }
+  50% {
+    padding: 3px;
+  }
+}
 @keyframes skeleton {
   0% {
     background-position: 150%;
   }
   100% {
     background-position: -50%;
-  }
-}
-@keyframes menu {
-  0% {
-    opacity: 0;
-  }
-}
-@keyframes dropdown {
-  0% {
-    opacity: 0;
   }
 }
 @keyframes toast {
@@ -8716,20 +7489,6 @@ calendar-select-month::part(option):disabled, calendar-select-year::part(option)
   100% {
     scale: 1;
     opacity: 1;
-  }
-}
-@keyframes radio {
-  0% {
-    padding: 5px;
-  }
-  50% {
-    padding: 3px;
-  }
-}
-@keyframes rating {
-  0%, 40% {
-    scale: 1.1;
-    filter: brightness(1.05) contrast(1.05);
   }
 }
 @keyframes progress {
@@ -8761,6 +7520,27 @@ calendar-select-month::part(option):disabled, calendar-select-year::part(option)
   50% {
     opacity: 0.6;
     filter: blur(1.5rem);
+  }
+}
+@keyframes rating {
+  0%, 40% {
+    scale: 1.1;
+    filter: brightness(1.05) contrast(1.05);
+  }
+}
+@keyframes dropdown {
+  0% {
+    opacity: 0;
+  }
+}
+@keyframes menu {
+  0% {
+    opacity: 0;
+  }
+}
+@keyframes menu-paged-page-in {
+  from {
+    translate: var(--menu-paged-enter-x) var(--menu-paged-enter-y);
   }
 }
 @property --tw-translate-x {
@@ -8979,7 +7759,7 @@ calendar-select-month::part(option):disabled, calendar-select-year::part(option)
   }
 }
 @layer properties {
-  @supports ((-webkit-hyphens: none) and (not (margin-trim: inline))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {
+  @supports ((-webkit-hyphens: none) and (not (margin-trim: block))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {
     *, ::before, ::after, ::backdrop {
       --tw-translate-x: 0;
       --tw-translate-y: 0;
