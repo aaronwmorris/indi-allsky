@@ -4100,6 +4100,12 @@
       font-weight: 600;
     }
   }
+  .tw\:line-clamp-3 {
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
   .tw\:block {
     display: block;
   }
@@ -5371,6 +5377,9 @@
   }
   .tw\:whitespace-nowrap {
     white-space: nowrap;
+  }
+  .tw\:whitespace-pre-wrap {
+    white-space: pre-wrap;
   }
   @layer daisyui.l1.l2 {
     .tw\:alert-error {
