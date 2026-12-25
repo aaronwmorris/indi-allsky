@@ -16,7 +16,7 @@ try:
     from opentelemetry.propagate import extract, inject
     from opentelemetry.sdk._logs import LoggerProvider
     try:
-        from opentelemetry.instrumentation.logging import LoggingHandler
+        from opentelemetry.instrumentation.logging.handler import LoggingHandler
     except ImportError:
         from opentelemetry.sdk._logs import LoggingHandler
     from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
