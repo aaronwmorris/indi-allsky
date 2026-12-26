@@ -120,6 +120,7 @@ def test_invalid_argument_value_fails_task(dispatch):
         }),
         ('updateAuroraData', {'camera_id': 1}),
         ('updateSatelliteTleData', {}),
+        ('systemHealthCheck', {}),
     ],
 )
 def test_valid_action_is_dispatched(dispatch, action, kwargs):
