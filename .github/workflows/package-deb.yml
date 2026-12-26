@@ -638,13 +638,12 @@ jobs:
           CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           echo "=== Deploying APT Repository to Cloudflare R2 ==="
-          # 1. Sync immutable binary artifacts (.deb, .gpg) with long cache
+          # 1. Upload new/updated binary artifacts (.deb, .gpg) WITHOUT --delete so existing dists/ references remain valid on failure
           aws s3 sync apt-repo/ "s3://${R2_BUCKET}/" \
             --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" \
             --exclude "dists/*" \
             --exclude "*.html" \
-            --cache-control "public, max-age=31536000, immutable" \
-            --delete
+            --cache-control "public, max-age=31536000, immutable"
 
           # 2. Sync index metadata (InRelease, Release, Packages*) with no-cache to prevent hash mismatch
           aws s3 sync apt-repo/dists/ "s3://${R2_BUCKET}/dists/" \
@@ -652,7 +651,15 @@ jobs:
             --cache-control "no-cache, no-store, must-revalidate" \
             --delete
 
-          # 3. Sync web landing page
+          # 3. Prune obsolete binary artifacts only AFTER dists/ points to the new packages
+          aws s3 sync apt-repo/ "s3://${R2_BUCKET}/" \
+            --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" \
+            --exclude "dists/*" \
+            --exclude "*.html" \
+            --cache-control "public, max-age=31536000, immutable" \
+            --delete
+
+          # 4. Sync web landing page
           aws s3 cp apt-repo/index.html "s3://${R2_BUCKET}/index.html" \
             --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" \
             --cache-control "public, max-age=3600, must-revalidate" || true
