@@ -204,6 +204,20 @@ def test_index_img_view(flask_app, view_db):
     client = flask_app.test_client()
     res = client.get('/indi-allsky/index_img?camera_id=1')
     assert res.status_code == 200
+    assert b'id="latest-image-loader"' in res.data
+    assert b'/indi-allsky/companion?camera_id=1' in res.data
+
+
+def test_companion_from_latest_capture(flask_app, view_db):
+    client = flask_app.test_client()
+    popup = client.get('/indi-allsky/companion?camera_id=1')
+    assert popup.status_code == 200
+    assert b'/indi-allsky/js/companion?camera_id=1' in popup.data
+    status = client.get('/indi-allsky/js/companion?camera_id=1')
+    assert status.status_code == 200
+    assert status.json['camera_id'] == 1
+    assert status.json['image'] is None
+    assert 'astronomy' in status.json
 
 
 def test_virtual_sky_view(flask_app, view_db):
@@ -226,21 +240,14 @@ def test_json_latest_image_view_branches(flask_app, view_db, tmp_path):
     assert res.status_code == 200
 
     # 2. Focus mode enabled branch
-    with patch("indi_allsky.flask.views.JsonLatestImageView.cameraSetup") as mock_setup:
+    with flask_app.test_request_context('/js/latest_image_view?camera_id=1&limit_s=900'):
         view = JsonLatestImageView()
         view.indi_allsky_config = {'FOCUS_MODE': True, 'IMAGE_FILE_TYPE': 'jpg', 'IMAGE_FOLDER': str(tmp_path)}
-        view.local_indi_allsky = True
-        view.web_nonlocal_images = False
-        view.capture_pause = False
         temp_img = tmp_path / 'latest.jpg'
         temp_img.touch()
-        with flask_app.test_request_context('/js/latest_image_view?camera_id=1&limit_s=900'):
-            view.camera = IndiAllSkyDbCameraTable.query.first()
-            view.camera_now = datetime.now()
-            assert view.get_objects()['latest_image']['url'] is None  # incomplete file
-            temp_img.write_bytes(b'frame')
-            view.camera_now = datetime.now()
-            assert view.get_objects()['latest_image']['url'] is not None
+        assert view.get_objects()['latest_image']['url'] is None  # incomplete file
+        temp_img.write_bytes(b'frame')
+        assert view.get_objects()['latest_image']['url'] is not None
 
     # 3. Capture pause branch
     with flask_app.test_request_context('/js/latest?camera_id=1'):
@@ -335,13 +342,9 @@ def test_json_latest_image_view_more_branches(flask_app, view_db):
         view.local_indi_allsky = True
         view.camera = IndiAllSkyDbCameraTable.query.first()
         view.indi_allsky_config = {'FOCUS_MODE': True, 'IMAGE_FILE_TYPE': 'jpg', 'IMAGE_FOLDER': '/tmp/nonexistent_folder_xyz'}
-        view.camera_now = datetime.now()
-        view.web_nonlocal_images = False
-        view.capture_pause = False
-        with patch.object(view, 'cameraSetup'):
-            with patch.object(view, 'getLatestImage', return_value={'url': None}):
-                data = view.get_objects()
-                assert data['latest_image']['url'] is None
+        with patch.object(view, 'getLatestImage', return_value={'url': None}):
+            data = view.get_objects()
+            assert data['latest_image']['url'] is None
 
     # 3. Daytime capture with non-local images verify_admin_network fail
     with flask_app.test_request_context('/js/latest?camera_id=1&night=0'):
@@ -375,7 +378,7 @@ def test_json_latest_image_view_more_branches(flask_app, view_db):
             view.daytime_capture = True
             view.daytime_capture_save = False
             view.local_indi_allsky = True
-            view.camera = IndiAllSkyDbCameraTable.query.first()
+            view.camera = db.session.get(IndiAllSkyDbCameraTable, 1)
             with patch.object(view, 'cameraSetup'):
                 data = view.get_objects()
                 assert data['latest_image']['url'] is not None

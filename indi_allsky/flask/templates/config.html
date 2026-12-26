@@ -832,6 +832,8 @@ const checkbox_field_names = [
     'LIBCAMERA__IMMEDIATE_DAY',
     'ACCUM_CAMERA__EVEN_EXPOSURES',
     'ACCUM_CAMERA__CLAMP_16BIT',
+    'VIRTUALSKY__FLIP_H',
+    'VIRTUALSKY__FLIP_V',
     'VIRTUALSKY__CONSTELLATIONS',
     'VIRTUALSKY__CONSTELLATIONLABELS',
     'VIRTUALSKY__SHOWSTARS',
@@ -899,7 +901,15 @@ checkbox_field_names.forEach(item => {
     };
 });
 
+// Validation can fail for controls hidden by the current selections; reveal them
+// before focusing the first error so the user can see and correct the offending value.
+function revealErroredFields(errors) {
+    Object.keys(errors).forEach((key) => {
+        if (key === 'form_global' || !fields[key]) return;
 
+        fields[key].input.parents('.tw\\:hidden').removeClass('tw:hidden');
+    });
+}
 
 
 $('#form_config').on('submit', function() {
@@ -972,6 +982,7 @@ $('#form_config').on('submit', function() {
             var errorFieldNames = [];
 
             var firstErrorTab = null;
+            revealErroredFields(errors);
             Object.keys(errors).forEach((key) => {
                 if (key === 'form_global' || !fields[key]) return;
 
@@ -1170,12 +1181,14 @@ $('#DAYTIME_CAPTURE_SAVE').on('change', function() {
 });
 
 
-var group_fields_focus = [
-    'FOCUS_DELAY',
-];
+function updateFocusVisibility() {
+    $('#focus-delay-settings').toggleClass(
+        'tw:hidden',
+        !$('#FOCUS_MODE').prop('checked')
+    );
+}
 
-// Focus mode
-group_on_change('FOCUS_MODE', group_fields_focus, []);
+$('#FOCUS_MODE').on('change', updateFocusVisibility);
 
 
 var group_fields_cooling = [
@@ -1251,157 +1264,50 @@ $('#CARDINAL_DIRS__ENABLE').on('change', function() {
     }
 });
 
-// Night color settings
-$('#USE_NIGHT_COLOR').on('change', function() {
-    if ($('#USE_NIGHT_COLOR').prop('checked')) {
-        $('#SCNR_ALGORITHM_DAY').attr({'readonly': true, 'disabled': true});
-        $('#SCNR_ALGORITHM_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#SCNR_MTF_MIDTONES_DAY').attr({'readonly': true, 'disabled': true});
-        $('#SCNR_MTF_MIDTONES_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#IMAGE_DENOISE_DAY').attr({'readonly': true, 'disabled': true});
-        $('#IMAGE_DENOISE_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#IMAGE_DENOISE_STRENGTH_DAY').attr({'readonly': true, 'disabled': true});
-        $('#IMAGE_DENOISE_STRENGTH_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#BILATERAL_SIGMA_COLOR_DAY').attr({'readonly': true, 'disabled': true});
-        $('#BILATERAL_SIGMA_COLOR_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#BILATERAL_SIGMA_SPACE_DAY').attr({'readonly': true, 'disabled': true});
-        $('#BILATERAL_SIGMA_SPACE_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#WBR_FACTOR_DAY').attr({'readonly': true, 'disabled': true});
-        $('#WBR_FACTOR_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#WBG_FACTOR_DAY').attr({'readonly': true, 'disabled': true});
-        $('#WBG_FACTOR_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#WBB_FACTOR_DAY').attr({'readonly': true, 'disabled': true});
-        $('#WBB_FACTOR_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#WBR_MTF_MIDTONES_DAY').attr({'readonly': true, 'disabled': true});
-        $('#WBR_MTF_MIDTONES_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#WBG_MTF_MIDTONES_DAY').attr({'readonly': true, 'disabled': true});
-        $('#WBG_MTF_MIDTONES_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#WBB_MTF_MIDTONES_DAY').attr({'readonly': true, 'disabled': true});
-        $('#WBB_MTF_MIDTONES_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#AUTO_WB_DAY').attr({'disabled': true});
-        $('#SATURATION_FACTOR_DAY').attr({'readonly': true, 'disabled': true});
-        $('#SATURATION_FACTOR_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#GAMMA_CORRECTION_DAY').attr({'readonly': true, 'disabled': true});
-        $('#GAMMA_CORRECTION_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#SHARPEN_AMOUNT_DAY').attr({'readonly': true, 'disabled': true});
-        $('#SHARPEN_AMOUNT_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-    } else {
-        $('#SCNR_ALGORITHM_DAY').removeAttr('readonly disabled');
-        $('#SCNR_ALGORITHM_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#SCNR_MTF_MIDTONES_DAY').removeAttr('readonly disabled');
-        $('#SCNR_MTF_MIDTONES_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#IMAGE_DENOISE_DAY').removeAttr('readonly disabled');
-        $('#IMAGE_DENOISE_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        // re-evaluate denoise day dependent fields based on day dropdown
-        if ($('#IMAGE_DENOISE_DAY').val()) {
-            $('#IMAGE_DENOISE_STRENGTH_DAY').removeAttr('readonly disabled');
-            $('#IMAGE_DENOISE_STRENGTH_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        } else {
-            $('#IMAGE_DENOISE_STRENGTH_DAY').attr({'readonly': true, 'disabled': true});
-            $('#IMAGE_DENOISE_STRENGTH_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        }
-        if ($('#IMAGE_DENOISE_DAY').val() === 'bilateral') {
-            $('#BILATERAL_SIGMA_COLOR_DAY').removeAttr('readonly disabled');
-            $('#BILATERAL_SIGMA_COLOR_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-            $('#BILATERAL_SIGMA_SPACE_DAY').removeAttr('readonly disabled');
-            $('#BILATERAL_SIGMA_SPACE_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        } else {
-            $('#BILATERAL_SIGMA_COLOR_DAY').attr({'readonly': true, 'disabled': true});
-            $('#BILATERAL_SIGMA_COLOR_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-            $('#BILATERAL_SIGMA_SPACE_DAY').attr({'readonly': true, 'disabled': true});
-            $('#BILATERAL_SIGMA_SPACE_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        }
-        $('#WBR_FACTOR_DAY').removeAttr('readonly disabled');
-        $('#WBR_FACTOR_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#WBG_FACTOR_DAY').removeAttr('readonly disabled');
-        $('#WBG_FACTOR_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#WBB_FACTOR_DAY').removeAttr('readonly disabled');
-        $('#WBB_FACTOR_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#WBR_MTF_MIDTONES_DAY').removeAttr('readonly disabled');
-        $('#WBR_MTF_MIDTONES_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#WBG_MTF_MIDTONES_DAY').removeAttr('readonly disabled');
-        $('#WBG_MTF_MIDTONES_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#WBB_MTF_MIDTONES_DAY').removeAttr('readonly disabled');
-        $('#WBB_MTF_MIDTONES_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#AUTO_WB_DAY').removeAttr('disabled');
-        $('#SATURATION_FACTOR_DAY').removeAttr('readonly disabled');
-        $('#SATURATION_FACTOR_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#GAMMA_CORRECTION_DAY').removeAttr('readonly disabled');
-        $('#GAMMA_CORRECTION_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#SHARPEN_AMOUNT_DAY').removeAttr('readonly disabled');
-        $('#SHARPEN_AMOUNT_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-    }
-});
+function updateNightColorVisibility() {
+    var hidden = $('#USE_NIGHT_COLOR').prop('checked');
+    $('#day-processing-settings').toggleClass('tw:hidden', hidden);
+    $('#day-white-balance-settings').toggleClass('tw:hidden', hidden);
+}
 
-// Star detection method - only the threshold for the active method is editable
+$('#USE_NIGHT_COLOR').on('change', updateNightColorVisibility);
+
+// Star detection method - only show controls for the active method
 function applyDetectStarsMethod(val) {
-    var $tmpl = $('#DETECT_STARS_THOLD');
-    var $sep = $('#DETECT_STARS_SEP_THOLD').add($('#DETECT_STARS_SEP_MAX_RADIUS'));
-
-    if (val === 'sep') {
-        $tmpl.attr({'readonly': true, 'disabled': true}).addClass('tw:opacity-50 tw:bg-base-300');
-        $sep.removeAttr('readonly disabled').removeClass('tw:opacity-50 tw:bg-base-300');
-    } else {
-        $sep.attr({'readonly': true, 'disabled': true}).addClass('tw:opacity-50 tw:bg-base-300');
-        $tmpl.removeAttr('readonly disabled').removeClass('tw:opacity-50 tw:bg-base-300');
-    }
+    var useSep = val === 'sep';
+    $('#DETECT_STARS_THOLD_settings').toggleClass('tw:hidden', useSep);
+    $('#DETECT_STARS_SEP_THOLD_settings').toggleClass('tw:hidden', !useSep);
+    $('#DETECT_STARS_SEP_MAX_RADIUS_settings').toggleClass('tw:hidden', !useSep);
 }
 
 $('#DETECT_STARS_METHOD').on('change', function() {
     applyDetectStarsMethod($(this).val());
 });
 
-// Denoise dependent fields - night
-$('#IMAGE_DENOISE').on('change', function() {
-    var val = $(this).val();
-    $('#bilateral-settings').toggleClass('tw:hidden', val !== 'bilateral');
-    if (val) {
-        $('#IMAGE_DENOISE_STRENGTH').removeAttr('readonly disabled');
-        $('#IMAGE_DENOISE_STRENGTH').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        // Set default to 3 for all methods
-        $('#IMAGE_DENOISE_STRENGTH').val(3);
-    } else {
-        $('#IMAGE_DENOISE_STRENGTH').attr({'readonly': true, 'disabled': true});
-        $('#IMAGE_DENOISE_STRENGTH').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-    }
-    if (val === 'bilateral') {
-        $('#BILATERAL_SIGMA_COLOR').removeAttr('readonly disabled');
-        $('#BILATERAL_SIGMA_COLOR').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#BILATERAL_SIGMA_SPACE').removeAttr('readonly disabled');
-        $('#BILATERAL_SIGMA_SPACE').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-    } else {
-        $('#BILATERAL_SIGMA_COLOR').attr({'readonly': true, 'disabled': true});
-        $('#BILATERAL_SIGMA_COLOR').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#BILATERAL_SIGMA_SPACE').attr({'readonly': true, 'disabled': true});
-        $('#BILATERAL_SIGMA_SPACE').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-    }
-});
+function updateDenoiseVisibility(methodSelector, strengthGroup, bilateralGroup) {
+    var method = $(methodSelector).val();
+    $(strengthGroup).toggleClass('tw:hidden', !method);
+    $(bilateralGroup).toggleClass('tw:hidden', method !== 'bilateral');
+}
 
-// Denoise dependent fields - day
-$('#IMAGE_DENOISE_DAY').on('change', function() {
-    var val = $(this).val();
-    $('#bilateral-settings-day').toggleClass('tw:hidden', val !== 'bilateral');
-    if (val) {
-        $('#IMAGE_DENOISE_STRENGTH_DAY').removeAttr('readonly disabled');
-        $('#IMAGE_DENOISE_STRENGTH_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        // Set default to 3 for all methods
-        $('#IMAGE_DENOISE_STRENGTH_DAY').val(3);
-    } else {
-        $('#IMAGE_DENOISE_STRENGTH_DAY').attr({'readonly': true, 'disabled': true});
-        $('#IMAGE_DENOISE_STRENGTH_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-    }
-    if (val === 'bilateral') {
-        $('#BILATERAL_SIGMA_COLOR_DAY').removeAttr('readonly disabled');
-        $('#BILATERAL_SIGMA_COLOR_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#BILATERAL_SIGMA_SPACE_DAY').removeAttr('readonly disabled');
-        $('#BILATERAL_SIGMA_SPACE_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-    } else {
-        $('#BILATERAL_SIGMA_COLOR_DAY').attr({'readonly': true, 'disabled': true});
-        $('#BILATERAL_SIGMA_COLOR_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#BILATERAL_SIGMA_SPACE_DAY').attr({'readonly': true, 'disabled': true});
-        $('#BILATERAL_SIGMA_SPACE_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-    }
-});
+function updateNightDenoiseVisibility() {
+    updateDenoiseVisibility(
+        '#IMAGE_DENOISE',
+        '#denoise-strength-settings',
+        '#bilateral-settings'
+    );
+}
+
+function updateDayDenoiseVisibility() {
+    updateDenoiseVisibility(
+        '#IMAGE_DENOISE_DAY',
+        '#denoise-strength-day-settings',
+        '#bilateral-settings-day'
+    );
+}
+
+$('#IMAGE_DENOISE').on('change', updateNightDenoiseVisibility);
+$('#IMAGE_DENOISE_DAY').on('change', updateDayDenoiseVisibility);
 
 
 // Night timelapse settings
@@ -1432,50 +1338,14 @@ $('#TIMELAPSE__USE_NIGHT_CONFIG').on('change', function() {
 });
 
 
-// Dew Heater thresholds
-$('#DEW_HEATER__THOLD_ENABLE').on('change', function() {
-    if ($('#DEW_HEATER__THOLD_ENABLE').prop('checked')) {
-        $('#DEW_HEATER__LEVEL_DEF').val(0);
-        $('#DEW_HEATER__TEMP_USER_VAR_SLOT').removeAttr('readonly disabled');
-        $('#DEW_HEATER__TEMP_USER_VAR_SLOT').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__DEWPOINT_USER_VAR_SLOT').removeAttr('readonly disabled');
-        $('#DEW_HEATER__DEWPOINT_USER_VAR_SLOT').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__MANUAL_TARGET').removeAttr('readonly disabled');
-        $('#DEW_HEATER__MANUAL_TARGET').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__LEVEL_LOW').removeAttr('readonly disabled');
-        $('#DEW_HEATER__LEVEL_LOW').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__LEVEL_MED').removeAttr('readonly disabled');
-        $('#DEW_HEATER__LEVEL_MED').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__LEVEL_HIGH').removeAttr('readonly disabled');
-        $('#DEW_HEATER__LEVEL_HIGH').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__THOLD_DIFF_LOW').removeAttr('readonly disabled');
-        $('#DEW_HEATER__THOLD_DIFF_LOW').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__THOLD_DIFF_MED').removeAttr('readonly disabled');
-        $('#DEW_HEATER__THOLD_DIFF_MED').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__THOLD_DIFF_HIGH').removeAttr('readonly disabled');
-        $('#DEW_HEATER__THOLD_DIFF_HIGH').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-    } else {
-        $('#DEW_HEATER__LEVEL_DEF').val(100);
-        $('#DEW_HEATER__TEMP_USER_VAR_SLOT').attr({'readonly': true, 'disabled': true});
-        $('#DEW_HEATER__TEMP_USER_VAR_SLOT').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__DEWPOINT_USER_VAR_SLOT').attr({'readonly': true, 'disabled': true});
-        $('#DEW_HEATER__DEWPOINT_USER_VAR_SLOT').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__MANUAL_TARGET').attr({'readonly': true, 'disabled': true});
-        $('#DEW_HEATER__MANUAL_TARGET').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__LEVEL_LOW').attr({'readonly': true, 'disabled': true});
-        $('#DEW_HEATER__LEVEL_LOW').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__LEVEL_MED').attr({'readonly': true, 'disabled': true});
-        $('#DEW_HEATER__LEVEL_MED').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__LEVEL_HIGH').attr({'readonly': true, 'disabled': true});
-        $('#DEW_HEATER__LEVEL_HIGH').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__THOLD_DIFF_LOW').attr({'readonly': true, 'disabled': true});
-        $('#DEW_HEATER__THOLD_DIFF_LOW').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__THOLD_DIFF_MED').attr({'readonly': true, 'disabled': true});
-        $('#DEW_HEATER__THOLD_DIFF_MED').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__THOLD_DIFF_HIGH').attr({'readonly': true, 'disabled': true});
-        $('#DEW_HEATER__THOLD_DIFF_HIGH').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-    }
-});
+function updateDewHeaterThresholdVisibility() {
+    var hidden = !$('#DEW_HEATER__THOLD_ENABLE').prop('checked');
+    $('#dew-heater-sensor-settings').toggleClass('tw:hidden', hidden);
+    $('#dew-heater-manual-target-settings').toggleClass('tw:hidden', hidden);
+    $('#dew-heater-threshold-settings').toggleClass('tw:hidden', hidden);
+}
+
+$('#DEW_HEATER__THOLD_ENABLE').on('change', updateDewHeaterThresholdVisibility);
 
 
 // Fan thresholds
@@ -1597,60 +1467,22 @@ $('#IMAGE_ASI676MC_REPAIR__ENABLE').on('change', function() {
 });
 
 
-var group_fields_fits = [
-    'IMAGE_SAVE_FITS_PERIOD',
-    'FITSHEADERS__0__KEY',
-    'FITSHEADERS__0__VAL',
-    'FITSHEADERS__1__KEY',
-    'FITSHEADERS__1__VAL',
-    'FITSHEADERS__2__KEY',
-    'FITSHEADERS__2__VAL',
-    'FITSHEADERS__3__KEY',
-    'FITSHEADERS__3__VAL',
-    'FITSHEADERS__4__KEY',
-    'FITSHEADERS__4__VAL',
-];
+function updateFitsVisibility() {
+    var hidden = !$('#IMAGE_SAVE_FITS').prop('checked');
+    $('#fits-pre-dark-settings').toggleClass('tw:hidden', hidden);
+    $('#fits-period-settings').toggleClass('tw:hidden', hidden);
+    $('#fits-header-settings').toggleClass('tw:hidden', hidden);
+}
 
-var group_checkbox_fields_fits = [
-    'IMAGE_SAVE_FITS_PRE_DARK'
-];
+function updateImageExportVisibility() {
+    $('#image-export-settings').toggleClass(
+        'tw:hidden',
+        !$('#IMAGE_EXPORT_RAW').val()
+    );
+}
 
-
-// FITS
-group_on_change('IMAGE_SAVE_FITS', group_fields_fits, group_checkbox_fields_fits);
-
-
-var group_fields_export = [
-    'IMAGE_EXPORT_FOLDER',
-];
-
-var group_checkbox_fields_export = [
-    'IMAGE_EXPORT_FLIP_V',
-    'IMAGE_EXPORT_FLIP_H',
-];
-
-// Export
-$('#IMAGE_EXPORT_RAW').on('change', function() {
-    if ($('#IMAGE_EXPORT_RAW').val() == '') {
-        group_fields_export.forEach(item => {
-            $('#' + item).attr({'readonly': true, 'disabled': true});
-            $('#' + item).addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        });
-
-        group_checkbox_fields_export.forEach(item => {
-            $('#' + item).attr({'readonly': true, 'disabled': true});
-        });
-    } else {
-        group_fields_export.forEach(item => {
-            $('#' + item).removeAttr('readonly disabled');
-            $('#' + item).removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        });
-
-        group_checkbox_fields_export.forEach(item => {
-            $('#' + item).removeAttr('readonly disabled');
-        });
-    }
-});
+$('#IMAGE_SAVE_FITS').on('change', updateFitsVisibility);
+$('#IMAGE_EXPORT_RAW').on('change', updateImageExportVisibility);
 
 
 var group_fields_image_circle_mask= [
@@ -1666,34 +1498,37 @@ var group_checkbox_fields_image_circle_mask = [
 group_on_change('IMAGE_CIRCLE_MASK__ENABLE', group_fields_image_circle_mask, group_checkbox_fields_image_circle_mask);
 
 
-var group_fields_camera_sqm= [
-    'CAMERA_SQM__EXPOSURE',
-    'CAMERA_SQM__GAIN',
-    'CAMERA_SQM__BINNING',
-    'CAMERA_SQM__EXPOSURE_PERIOD',
-    'CAMERA_SQM__MAGNITUDE_OFFSET',
-];
+function updateCameraSqmVisibility() {
+    var hidden = !$('#CAMERA_SQM__ENABLE').prop('checked');
+    $('#camera-sqm-day-settings').toggleClass('tw:hidden', hidden);
+    $('#camera-sqm-settings').toggleClass('tw:hidden', hidden);
+}
 
-var group_checkbox_fields_camera_sqm= [
-    'CAMERA_SQM__ENABLE_DAY'
-];
+function updateStartrailsTimelapseVisibility() {
+    var hidden = !$('#STARTRAILS_TIMELAPSE').prop('checked');
+    $('#startrails-timelapse-minframes-settings').toggleClass('tw:hidden', hidden);
+    $('#startrails-timelapse-mask-settings').toggleClass('tw:hidden', hidden);
+}
 
-group_on_change('CAMERA_SQM__ENABLE', group_fields_camera_sqm, group_checkbox_fields_camera_sqm);
+$('#CAMERA_SQM__ENABLE').on('change', updateCameraSqmVisibility);
+$('#STARTRAILS_TIMELAPSE').on('change', updateStartrailsTimelapseVisibility);
 
+function updateLongtermKeogramVisibility() {
+    $('#longterm-keogram-settings').toggleClass(
+        'tw:hidden',
+        !$('#LONGTERM_KEOGRAM__ENABLE').prop('checked')
+    );
+}
 
-var group_fields_st_timelapse = [
-    'STARTRAILS_TIMELAPSE_MINFRAMES',
-    'STARTRAILS__IMAGE_CIRCLE_MASK_DIAMETER',
-    'STARTRAILS__IMAGE_CIRCLE_MASK_BLUR',
-    'STARTRAILS__IMAGE_CIRCLE_MASK_OPACITY',
-];
+function updateStartrailsCircleMaskVisibility() {
+    $('#startrails-circle-mask-settings').toggleClass(
+        'tw:hidden',
+        !$('#STARTRAILS__IMAGE_CIRCLE_MASK_ENABLE').prop('checked')
+    );
+}
 
-var group_checkbox_fields_st_timelapse = [
-    'STARTRAILS__IMAGE_CIRCLE_MASK_ENABLE',
-];
-
-
-group_on_change('STARTRAILS_TIMELAPSE', group_fields_st_timelapse, group_checkbox_fields_st_timelapse);
+$('#LONGTERM_KEOGRAM__ENABLE').on('change', updateLongtermKeogramVisibility);
+$('#STARTRAILS__IMAGE_CIRCLE_MASK_ENABLE').on('change', updateStartrailsCircleMaskVisibility);
 
 
 var group_fields_fish2pano = [
@@ -1731,20 +1566,37 @@ var group_checkbox_fields_image_overlay = [];
 group_on_change('IMAGE_OVERLAY__ENABLE', group_fields_image_overlay, group_checkbox_fields_image_overlay);
 
 
-var group_fields_circular_display= [
-    'CIRCULAR_DISPLAY__RESOLUTION',
-    'CIRCULAR_DISPLAY__IMAGE_CIRCLE_DIAMETER',
-];
+function updateCircularDisplayVisibility() {
+    $('#circular-display-settings').toggleClass(
+        'tw:hidden',
+        !$('#CIRCULAR_DISPLAY__ENABLE').prop('checked')
+    );
+}
 
-var group_checkbox_fields_circular_display = [];
+$('#CIRCULAR_DISPLAY__ENABLE').on('change', updateCircularDisplayVisibility);
 
+function updateImageStackAlignVisibility() {
+    $('#image-stack-align-settings').toggleClass(
+        'tw:hidden',
+        !$('#IMAGE_STACK_ALIGN').prop('checked')
+    );
+}
 
-group_on_change('CIRCULAR_DISPLAY__ENABLE', group_fields_circular_display, group_checkbox_fields_circular_display);
+$('#IMAGE_STACK_ALIGN').on('change', updateImageStackAlignVisibility);
 
 
 $( document ).ready(function() {
     // Star detection method - apply initial state
     applyDetectStarsMethod($('#DETECT_STARS_METHOD').val());
+    updateCircularDisplayVisibility();
+    updateImageStackAlignVisibility();
+    updateFocusVisibility();
+    updateFitsVisibility();
+    updateImageExportVisibility();
+    updateCameraSqmVisibility();
+    updateStartrailsTimelapseVisibility();
+    updateLongtermKeogramVisibility();
+    updateStartrailsCircleMaskVisibility();
 
     // Global timelapse
     if (!$('#TIMELAPSE_ENABLE').prop('checked')) {
@@ -1760,9 +1612,6 @@ $( document ).ready(function() {
     if (!$('#DAYTIME_CAPTURE_SAVE').prop('checked')) {
         $('#DAYTIME_TIMELAPSE').attr({'readonly': true, 'disabled': true});
     }
-
-    // FOCUS_MODE
-    group_on_ready('FOCUS_MODE', group_fields_focus, []);
 
     // CCD_COOLING
     group_on_ready('CCD_COOLING', group_fields_cooling, []);
@@ -1801,66 +1650,9 @@ $( document ).ready(function() {
         $('#FISH2PANO__ENABLE_CARDINAL_DIRS').attr({'disabled': true});
     }
 
-    // Night color settings
-    if ($('#USE_NIGHT_COLOR').prop('checked')) {
-        $('#SCNR_ALGORITHM_DAY').attr({'readonly': true, 'disabled': true});
-        $('#SCNR_ALGORITHM_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#SCNR_MTF_MIDTONES_DAY').attr({'readonly': true, 'disabled': true});
-        $('#SCNR_MTF_MIDTONES_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#IMAGE_DENOISE_DAY').attr({'readonly': true, 'disabled': true});
-        $('#IMAGE_DENOISE_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#IMAGE_DENOISE_STRENGTH_DAY').attr({'readonly': true, 'disabled': true});
-        $('#IMAGE_DENOISE_STRENGTH_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#BILATERAL_SIGMA_COLOR_DAY').attr({'readonly': true, 'disabled': true});
-        $('#BILATERAL_SIGMA_COLOR_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#BILATERAL_SIGMA_SPACE_DAY').attr({'readonly': true, 'disabled': true});
-        $('#BILATERAL_SIGMA_SPACE_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#WBR_FACTOR_DAY').attr({'readonly': true, 'disabled': true});
-        $('#WBR_FACTOR_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#WBG_FACTOR_DAY').attr({'readonly': true, 'disabled': true});
-        $('#WBG_FACTOR_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#WBB_FACTOR_DAY').attr({'readonly': true, 'disabled': true});
-        $('#WBB_FACTOR_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#WBR_MTF_MIDTONES_DAY').attr({'readonly': true, 'disabled': true});
-        $('#WBR_MTF_MIDTONES_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#WBG_MTF_MIDTONES_DAY').attr({'readonly': true, 'disabled': true});
-        $('#WBG_MTF_MIDTONES_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#WBB_MTF_MIDTONES_DAY').attr({'readonly': true, 'disabled': true});
-        $('#WBB_MTF_MIDTONES_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#AUTO_WB_DAY').attr({'disabled': true});
-        $('#SATURATION_FACTOR_DAY').attr({'readonly': true, 'disabled': true});
-        $('#SATURATION_FACTOR_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#GAMMA_CORRECTION_DAY').attr({'readonly': true, 'disabled': true});
-        $('#GAMMA_CORRECTION_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#SHARPEN_AMOUNT_DAY').attr({'readonly': true, 'disabled': true});
-        $('#SHARPEN_AMOUNT_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-    }
-
-    // Denoise dependent fields - grey out on page load (night)
-    $('#bilateral-settings').toggleClass('tw:hidden', $('#IMAGE_DENOISE').val() !== 'bilateral');
-    if (!$('#IMAGE_DENOISE').val()) {
-        $('#IMAGE_DENOISE_STRENGTH').attr({'readonly': true, 'disabled': true});
-        $('#IMAGE_DENOISE_STRENGTH').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-    }
-    if ($('#IMAGE_DENOISE').val() !== 'bilateral') {
-        $('#BILATERAL_SIGMA_COLOR').attr({'readonly': true, 'disabled': true});
-        $('#BILATERAL_SIGMA_COLOR').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#BILATERAL_SIGMA_SPACE').attr({'readonly': true, 'disabled': true});
-        $('#BILATERAL_SIGMA_SPACE').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-    }
-
-    // Denoise dependent fields - grey out on page load (day)
-    $('#bilateral-settings-day').toggleClass('tw:hidden', $('#IMAGE_DENOISE_DAY').val() !== 'bilateral');
-    if (!$('#IMAGE_DENOISE_DAY').val() || $('#USE_NIGHT_COLOR').prop('checked')) {
-        $('#IMAGE_DENOISE_STRENGTH_DAY').attr({'readonly': true, 'disabled': true});
-        $('#IMAGE_DENOISE_STRENGTH_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-    }
-    if ($('#IMAGE_DENOISE_DAY').val() !== 'bilateral' || $('#USE_NIGHT_COLOR').prop('checked')) {
-        $('#BILATERAL_SIGMA_COLOR_DAY').attr({'readonly': true, 'disabled': true});
-        $('#BILATERAL_SIGMA_COLOR_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#BILATERAL_SIGMA_SPACE_DAY').attr({'readonly': true, 'disabled': true});
-        $('#BILATERAL_SIGMA_SPACE_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-    }
+    updateNightColorVisibility();
+    updateNightDenoiseVisibility();
+    updateDayDenoiseVisibility();
 
     // Night timelapse settings
     if ($('#TIMELAPSE__USE_NIGHT_CONFIG').prop('checked')) {
@@ -1876,27 +1668,7 @@ $( document ).ready(function() {
         $('#FFMPEG_EXTRA_OPTIONS_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
     }
 
-    // Dew Heater thresholds
-    if (!$('#DEW_HEATER__THOLD_ENABLE').prop('checked')) {
-        $('#DEW_HEATER__TEMP_USER_VAR_SLOT').attr({'readonly': true, 'disabled': true});
-        $('#DEW_HEATER__TEMP_USER_VAR_SLOT').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__DEWPOINT_USER_VAR_SLOT').attr({'readonly': true, 'disabled': true});
-        $('#DEW_HEATER__DEWPOINT_USER_VAR_SLOT').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__MANUAL_TARGET').attr({'readonly': true, 'disabled': true});
-        $('#DEW_HEATER__MANUAL_TARGET').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__LEVEL_LOW').attr({'readonly': true, 'disabled': true});
-        $('#DEW_HEATER__LEVEL_LOW').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__LEVEL_MED').attr({'readonly': true, 'disabled': true});
-        $('#DEW_HEATER__LEVEL_MED').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__LEVEL_HIGH').attr({'readonly': true, 'disabled': true});
-        $('#DEW_HEATER__LEVEL_HIGH').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__THOLD_DIFF_LOW').attr({'readonly': true, 'disabled': true});
-        $('#DEW_HEATER__THOLD_DIFF_LOW').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__THOLD_DIFF_MED').attr({'readonly': true, 'disabled': true});
-        $('#DEW_HEATER__THOLD_DIFF_MED').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#DEW_HEATER__THOLD_DIFF_HIGH').attr({'readonly': true, 'disabled': true});
-        $('#DEW_HEATER__THOLD_DIFF_HIGH').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-    }
+    updateDewHeaterThresholdVisibility();
 
     // Fan thresholds
     if (!$('#FAN__THOLD_ENABLE').prop('checked')) {
@@ -1920,18 +1692,6 @@ $( document ).ready(function() {
     }
 
 
-    if ($('#IMAGE_EXPORT_RAW').val() == '') {
-        group_fields_export.forEach(item => {
-            $('#' + item).attr({'readonly': true, 'disabled': true});
-            $('#' + item).addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        });
-
-        group_checkbox_fields_export.forEach(item => {
-            $('#' + item).attr({'readonly': true, 'disabled': true});
-        });
-    }
-
-
     group_on_ready(
         'IMAGE_ASI676MC_REPAIR__ENABLE',
         group_fields_asi676mc_repair,
@@ -1939,14 +1699,9 @@ $( document ).ready(function() {
     );
     update_asi676mc_gallery_state();
     update_asi676mc_preceding_fits_state();
-    group_on_ready('IMAGE_SAVE_FITS', group_fields_fits, group_checkbox_fields_fits);
     group_on_ready('IMAGE_CIRCLE_MASK__ENABLE', group_fields_image_circle_mask, group_checkbox_fields_image_circle_mask);
-    group_on_ready('CAMERA_SQM__ENABLE', group_fields_camera_sqm, group_checkbox_fields_camera_sqm);
-    group_on_ready('STARTRAILS_TIMELAPSE', group_fields_st_timelapse, group_checkbox_fields_st_timelapse);
     group_on_ready('FISH2PANO__ENABLE', group_fields_fish2pano, group_checkbox_fields_fish2pano);
     group_on_ready('IMAGE_OVERLAY__ENABLE', group_fields_image_overlay, group_checkbox_fields_image_overlay);
-    group_on_ready('CIRCULAR_DISPLAY__ENABLE', group_fields_circular_display, group_checkbox_fields_circular_display);
-
     // Show FC-37 settings when any sensor slot has FC-37 selected
     function updateFc37Visibility() {
         const sensorSlotIds = [

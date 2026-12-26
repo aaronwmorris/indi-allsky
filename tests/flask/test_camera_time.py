@@ -95,7 +95,7 @@ def test_latest_image_camera_time(local, saved_offset, host_offset, wall_time, a
         assert view.camera_time_offset == expected_offset
         assert view.camera_now == camera_now
 
-        # The live view keeps an old capture visible, but a future-dated entry
+        # Live view and Companion keep an old capture visible, but a future entry
         # must not hide newer captures when the camera clock is corrected.
         db.session.add(Image(id=3, camera_id=7, createDate=camera_now + timedelta(days=1)))
         db.session.commit()

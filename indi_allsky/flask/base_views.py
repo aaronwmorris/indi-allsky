@@ -77,14 +77,15 @@ class BaseView(View):
         self.docker = bool(os.environ.get('INDIALLSKY_DOCKER'))
 
 
-    def cameraSetup(self, camera_id=None):
+    def cameraSetup(self, camera_id=None, *, include_sunset=True):
         if not self.camera:
             self.camera = self.getCameraById(camera_id)
 
         self.local_indi_allsky = self.camera.local
         self.sun_set_date = None
         self.camera_is_night = True
-        self.getSunSetDate()
+        if include_sunset:
+            self.getSunSetDate()
 
         self.daytime_capture = self.camera.daytime_capture
         self.daytime_capture_save = self.camera.daytime_capture_save
@@ -147,7 +148,8 @@ class BaseView(View):
     def getCameraPrivacyLatLong(self, camera):
         # reduce precision for privacy
         if self.indi_allsky_config.get('PRIVACY_MODE'):
-            return float(round(camera.latitude)), float(round(camera.longitude))
+            return tuple(float(round(value)) if value is not None else None
+                         for value in (camera.latitude, camera.longitude))
 
         return camera.latitude, camera.longitude
 
@@ -226,18 +228,17 @@ class BaseView(View):
         obs.date = utcnow
 
         obs.horizon = math.radians(self.camera.nightSunAlt)
-        sun.compute(obs)
-        self.camera_is_night = sun.alt <= obs.horizon
-
         try:
             self.sun_set_date = obs.next_setting(sun, use_center=True).datetime()
+            sun.compute(obs)
+            self.camera_is_night = sun.alt <= obs.horizon
             #app.logger.info('Sun set date: %s', self.sun_set_date)
         except ephem.AlwaysUpError:
-            # northern hemisphere
             self.sun_set_date = None
+            self.camera_is_night = False
         except ephem.NeverUpError:
-            # southern hemisphere
             self.sun_set_date = None
+            self.camera_is_night = True
 
 
     @cached_property
