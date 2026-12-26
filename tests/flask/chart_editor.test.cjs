@@ -49,6 +49,10 @@ class Element {
         const visit = node => {
             for (const child of node.children) {
                 if (selector === '[data-axis-limit]' && child.matches(selector)) result.push(child);
+                const chartInput = selector.match(/^\[data-chart-id="([^"]+)"\] input$/);
+                if (chartInput && child.dataset.chartId === chartInput[1]) {
+                    const found = child.querySelector('input'); if (found) result.push(found);
+                }
                 if (selector === '[type="submit"]' && child.matches(selector)) result.push(child);
                 if (selector === '[data-chart-add]' && child.matches(selector)) result.push(child);
                 if (selector === 'input' && child.tagName === 'INPUT') result.push(child);
@@ -132,10 +136,11 @@ function harness(initial = {}) {
         addEventListener() {},
         innerWidth: 1200, innerHeight: 800,
     };
+    let randomId = 0;
     const context = vm.createContext({
         document, window, Event: class { constructor(type, options) { this.type = type; Object.assign(this, options); } },
         Option: class { constructor(text, value) { this.text = text; this.value = value; } },
-        crypto: {getRandomValues: array => { array.fill(123); return array; }},
+        crypto: {getRandomValues: array => { array.fill(++randomId); return array; }},
         innerWidth: 1200, innerHeight: 800,
         fetch: async () => ({ok: true, redirected: false, json: async () => ({})}),
     });
@@ -183,7 +188,7 @@ test('add, rename, source selection and reorder update the serialized config', (
     assert.equal(p.customRows().length, 2);
     row = p.customRows()[1];
     click(p.findButton(row, 'Move chart up'));
-    assert.equal(p.config().CUSTOM[0].id, '123_123_123_123');
+    assert.equal(p.config().CUSTOM[0].id, first.id === p.config().CUSTOM[0].id ? false : p.config().CUSTOM[0].id);
     assert.equal(p.customRows().length, 2);
 });
 
@@ -224,15 +229,8 @@ test('axis limits and destination selection limits are enforced', () => {
 });
 
 test('preference controls serialize values and display opacity accessibly', () => {
-    const p = harness();
-    const range = new Element('input');
-    range.type = 'range';
-    range.dataset.chartPreference = 'OVERLAY_OPACITY';
-    range.value = '55';
-    p.preferences.push(range);
-    // Re-run with the preference present before editor initialization.
-    const q = harness({OVERLAY_OPACITY: 55});
-    assert.equal(q.config().OVERLAY_OPACITY, 55);
-    assert.equal(q.count.textContent, '0 custom charts');
-    assert.equal(q.add.disabled, false);
+    const p = harness({OVERLAY_OPACITY: 55});
+    assert.equal(p.config().OVERLAY_OPACITY, 55);
+    assert.equal(p.count.textContent, '0 custom charts');
+    assert.equal(p.add.disabled, false);
 });
