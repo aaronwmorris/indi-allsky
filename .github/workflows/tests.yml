@@ -54,11 +54,6 @@ jobs:
         run: |
           npm ci
 
-      - name: Install Browser Test Runtime
-        run: |
-          npm install --no-save --package-lock=false playwright@1.56.1
-          npx playwright install --with-deps chromium
-
       - name: Set up Python Test Virtualenv
         run: |
           npm run setup:venv
@@ -67,6 +62,11 @@ jobs:
         run: |
           npm run build
           git diff --exit-code indi_allsky/flask/static/css/dist.css indi_allsky/flask/static/js/cally.js
+
+      - name: Install Browser Test Runtime
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
 
       - name: Run Test Suite
         run: |
