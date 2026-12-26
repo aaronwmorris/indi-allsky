@@ -912,6 +912,28 @@ function revealErroredFields(errors) {
 }
 
 
+function updateSensorI2cAddressState(sensorSlot) {
+    const nonI2cSensors = {{ form_config.non_i2c_sensors|tojson }};
+    const sensorClass = $('#TEMP_SENSOR__' + sensorSlot + '_CLASSNAME').val();
+    const i2cAddress = $('#TEMP_SENSOR__' + sensorSlot + '_I2C_ADDRESS');
+    const isNonI2cSensor = nonI2cSensors.includes(sensorClass);
+
+    i2cAddress.prop('disabled', isNonI2cSensor);
+    i2cAddress.toggleClass('tw:opacity-50', isNonI2cSensor);
+
+    if (isNonI2cSensor) {
+        i2cAddress.removeClass('tw:input-error is-invalid');
+        $('#TEMP_SENSOR__' + sensorSlot + '_I2C_ADDRESS-error').hide();
+    }
+}
+
+['A', 'B', 'C', 'D', 'E', 'F'].forEach(sensorSlot => {
+    $('#TEMP_SENSOR__' + sensorSlot + '_CLASSNAME').on('change', function() {
+        updateSensorI2cAddressState(sensorSlot);
+    });
+    updateSensorI2cAddressState(sensorSlot);
+});
+
 $('#form_config').on('submit', function() {
     const defaultSaveBtnClass = "tw:btn tw:btn-primary tw:btn-md tw:gap-2 tw:font-bold tw:uppercase tw:tracking-wider tw:flex-shrink-0 shadow-sm";
     const defaultSaveBtnHtml = '<i class="tw:icon-[lucide--save] tw:w-4 tw:h-4"></i> Save Configuration';
