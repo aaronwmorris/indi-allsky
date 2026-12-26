@@ -11,6 +11,7 @@ class PreProcessorBase(object):
 
 
         self._seqfolder = None
+        self._image_file_type = self.config.get('IMAGE_FILE_TYPE')
         self._keogram = None
         self._pre_scale = 100
 
@@ -24,6 +25,12 @@ class PreProcessorBase(object):
     @property
     def seqfolder(self):
         return self._seqfolder
+
+
+    @property
+    def image_file_type(self):
+        # file extension of the images in seqfolder
+        return self._image_file_type
 
 
     @property

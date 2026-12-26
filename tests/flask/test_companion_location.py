@@ -2,7 +2,6 @@ import ast
 import ipaddress
 import math
 import socket
-from functools import cached_property
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,7 +24,7 @@ def functions():
     scope = dict(archive_health=None, sensor_health=None, star_alignment=None, Path=Path, NoResultFound=NoResultFound,
                  datetime=datetime, timedelta=timedelta, timezone=timezone, math=math,
                  ephem=ephem, request=request, abort=abort, camera_timezone=camera_timezone,
-                 app=current_app, ipaddress=ipaddress, socket=socket, cached_property=cached_property,
+                 app=current_app, ipaddress=ipaddress, socket=socket,
                  psutil=SimpleNamespace(net_if_addrs=lambda: {}),
                  night_ephemeris=night_ephemeris, sensor_probes=lambda *args: {}, battery_reading=battery_reading,
                  companion_charts=lambda *args, **kwargs: ([], [], [{'id': 'test-series'}]))

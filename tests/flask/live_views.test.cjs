@@ -493,6 +493,39 @@ for (const view of ['image', 'canvas']) {
     });
 }
 
+test('the first-image spinner stops on failure, no capture or a decoded frame', async () => {
+    const b = browser('image');
+    let hidden = false;
+    b.el('latest-image-loader').classList.toggle = (name, value) => {
+        assert.equal(name, 'tw:hidden');
+        hidden = value;
+    };
+    b.requests[0].reply(latest('first')); await b.flush();
+    assert.equal(hidden, false);
+    b.images[0].onerror();
+    assert.equal(hidden, true);
+    await b.advance(5000); b.requests[1].reply(latest(null)); await b.flush();
+    assert.equal(hidden, true);
+    await b.advance(5000); b.requests[2].reply(latest('second')); await b.flush();
+    assert.equal(hidden, false);
+    b.images[1].onload();
+    assert.equal(hidden, true);
+    await b.advance(5000); b.requests[3].reply(latest('third')); await b.flush();
+    assert.equal(hidden, true);
+});
+
+test('the canvas tracks its container when the available space changes', async () => {
+    const b = browser('canvas');
+    const canvas = b.el('canvas');
+    canvas.parentElement = {clientWidth: 420, clientHeight: 320};
+    b.requests[0].reply(latest('first')); await b.flush();
+    b.images[0].onload();
+    assert.deepEqual([canvas.width, canvas.height], [420, 320]);
+    canvas.parentElement.clientWidth = 260;
+    b.emit('resize');
+    assert.deepEqual([canvas.width, canvas.height], [260, 320]);
+});
+
 test('a slow completed frame displays before the newest queued frame; a failed image retains it', async () => {
     const b = browser('image');
     b.requests[0].reply(latest('first')); await b.flush();

@@ -12,7 +12,7 @@ objects and entries without coordinates. The upstream README credits the
 original observatories and catalogues used to compile OpenNGC.
 
 To reproduce the index, check out the source revision above and run
-python3 testing/generate_companion_catalog.py /path/to/OpenNGC indi_allsky/data/companion_ngc.csv
+python3 tools/generate_companion_catalog.py /path/to/OpenNGC indi_allsky/data/companion_ngc.csv
 
 OpenNGC contributors listed in AUTHORS
 

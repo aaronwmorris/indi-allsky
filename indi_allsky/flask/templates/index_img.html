@@ -21,7 +21,7 @@
 {% block head %}
 <meta charset="UTF-8">
 <script defer src="{{ url_for('indi_allsky.static', filename='js/live_frames.js') }}?v=1"></script>
-<script defer src="{{ url_for('indi_allsky.static', filename='js/latest_view.js') }}?v=1"></script>
+<script defer src="{{ url_for('indi_allsky.static', filename='js/latest_view.js') }}?v=2"></script>
 {% endblock %}
 
 {% block content %}
@@ -46,6 +46,10 @@
                     class="tw:btn tw:btn-square tw:btn-sm tw:bg-base-100/50 tw:backdrop-blur-md tw:border-base-300 hover:tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:cursor-pointer tw:transition-all shadow-sm">
                 <i class="tw:icon-[lucide--maximize] tw:w-4 tw:h-4 tw:opacity-70"></i>
             </button>
+        </div>
+
+        <div id="latest-image-loader" class="tw:absolute tw:inset-0 tw:flex tw:items-center tw:justify-center tw:pointer-events-none">
+            <span class="tw:loading tw:loading-spinner tw:loading-md tw:text-primary" aria-label="Loading latest image"></span>
         </div>
 
         <img id="latest-image" 

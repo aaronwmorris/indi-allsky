@@ -172,31 +172,20 @@ class BaseView(View):
                     continue
 
 
+        client_addr = (request.remote_addr or '').strip()
+
+        try:
+            client_ip = ipaddress.ip_address(client_addr)
+        except ValueError:
+            app.logger.error('Invalid IP: %s', client_addr)
+            return False
+
         for net in network_list:
             try:
                 admin_network = ipaddress.ip_network(net, strict=False)
             except ValueError:
                 app.logger.error('Invalid network: %s', net)
                 continue
-
-
-            if request.headers.get('X-Forwarded-For'):
-                remote_addrs = request.headers.get('X-Forwarded-For')
-            else:
-                remote_addrs = request.remote_addr
-
-
-            remote_addrs_list = remote_addrs.split(',')
-
-            # we only want to validate the last IP in the list
-            client_addr = remote_addrs_list[-1].strip()
-
-            try:
-                client_ip = ipaddress.ip_address(client_addr)
-            except ValueError:
-                app.logger.error('Invalid IP: %s', client_addr)
-                continue
-
 
             if client_ip in admin_network:
                 app.logger.info('Matched client IP %s in admin network %s', str(client_ip), str(admin_network))
@@ -236,18 +225,17 @@ class BaseView(View):
         obs.date = utcnow
 
         obs.horizon = math.radians(self.camera.nightSunAlt)
-        sun.compute(obs)
-        self.camera_is_night = sun.alt <= obs.horizon
-
         try:
             self.sun_set_date = obs.next_setting(sun, use_center=True).datetime()
+            sun.compute(obs)
+            self.camera_is_night = sun.alt <= obs.horizon
             #app.logger.info('Sun set date: %s', self.sun_set_date)
         except ephem.AlwaysUpError:
-            # northern hemisphere
             self.sun_set_date = None
+            self.camera_is_night = False
         except ephem.NeverUpError:
-            # southern hemisphere
             self.sun_set_date = None
+            self.camera_is_night = True
 
 
     def get_indi_allsky_status(self):
@@ -765,6 +753,7 @@ class BaseView(View):
 
     def get_image_data(self):
         if self.latest_image_entry:
+            image_metadata = self.latest_image_entry.data or dict()
             data = {
                 'exposure'        : self.latest_image_entry.exposure,
                 'exp_elapsed'     : self.latest_image_entry.exp_elapsed,
@@ -776,10 +765,8 @@ class BaseView(View):
                 'stars'           : self.latest_image_entry.stars,
                 'detections'      : self.latest_image_entry.detections,
                 'process_elapsed' : self.latest_image_entry.process_elapsed,
-                'camera_sqm_raw_mag' : self.latest_image_entry.data.get('camera_sqm_raw_mag', 0.0),
+                'camera_sqm_raw_mag' : image_metadata.get('camera_sqm_raw_mag', 0.0),
             }
-
-            image_metadata = self.latest_image_entry.data
         else:
             data = {
                 'exposure'        : 0.0,
@@ -895,6 +882,9 @@ class BaseView(View):
 
 
         web_extra_text_p = Path(self.indi_allsky_config['WEB_EXTRA_TEXT'])
+        if web_extra_text_p.name in ('flask.json', 'flask.json_old', 'password_key_backup.json'):
+            app.logger.error('Disallowed WEB_EXTRA_TEXT target: %s', web_extra_text_p)
+            return str()
 
         try:
             if not web_extra_text_p.exists():
@@ -926,10 +916,11 @@ class BaseView(View):
             return str()
 
 
+        from markupsafe import escape
         extra_lines = list()
         for line in extra_lines_raw:
             # encapsulate each line in a div
-            extra_lines.append('<div>{0:s}</div>'.format(line))
+            extra_lines.append('<div>{0:s}</div>'.format(escape(line)))
 
         extra_text = ''.join(extra_lines)
         #app.logger.info('Extra Text: %s', extra_text)

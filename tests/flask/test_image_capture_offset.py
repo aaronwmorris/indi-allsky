@@ -1,50 +1,30 @@
-from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
-from importlib import import_module
-from pathlib import Path
-import sys
+from datetime import datetime, timedelta, timezone
 from threading import Barrier
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
-from flask import Flask, current_app
-from flask.views import View
-from flask_sqlalchemy import SQLAlchemy
+from flask import current_app
 import pytest
+
+from indi_allsky import sensors_mapping
+from indi_allsky.events import event_manager
+from indi_allsky.flask import models, syncapi_views
 
 
 @pytest.fixture
-def station(tmp_path, monkeypatch):
-    """Run the actual writer, Sync view and ORM without starting camera services."""
-    app = Flask(__name__)
-    app.config.update(SQLALCHEMY_DATABASE_URI='sqlite:///' + str(tmp_path / 'test.sqlite'),
-                      INDI_ALLSKY_IMAGE_FOLDER=str(tmp_path))
-    pkg = ModuleType('indi_allsky._image_sync_test')
-    pkg.__path__ = [str(Path(__file__).resolve().parents[2] / 'indi_allsky/flask')]
-    pkg.db = SQLAlchemy(app)
-    monkeypatch.setitem(sys.modules, pkg.__name__, pkg)
-    monkeypatch.setitem(sys.modules, pkg.__name__ + '.base_views', SimpleNamespace(BaseView=View))
-    monkeypatch.setitem(sys.modules, 'cv2', ModuleType('cv2'))
-    with app.app_context():
-        try:
-            models = import_module(pkg.__name__ + '.models')
-            writer = import_module(pkg.__name__ + '.miscDb').miscDb({})
-            sync = import_module(pkg.__name__ + '.syncapi_views')
-            from indi_allsky.events import event_manager
-            from indi_allsky import sensors_mapping
-            monkeypatch.setattr(event_manager, 'broadcast', lambda *args: None)
-            monkeypatch.setattr(sensors_mapping, 'get_latest_sensors_payload', lambda config: {})
-            pkg.db.create_all()
-            camera = models.IndiAllSkyDbCameraTable(uuid='station', name='Station', local=False)
-            pkg.db.session.add(camera)
-            pkg.db.session.commit()
-            view = object.__new__(sync.SyncApiImageView)
-            view.image_dir, view._miscDb = tmp_path, writer
-            yield camera, view, models
-        finally:
-            for name in list(sys.modules):
-                if name.startswith(pkg.__name__ + '.'):
-                    del sys.modules[name]
+def station(tmp_path, monkeypatch, db):
+    """Use the same Flask and database fixtures as the HTTP sync tests."""
+    monkeypatch.setattr(event_manager, 'broadcast', lambda *args: None)
+    monkeypatch.setattr(sensors_mapping, 'get_latest_sensors_payload', lambda config: {})
+    camera = models.IndiAllSkyDbCameraTable(uuid='station', name='Station', local=False)
+    db.session.add(camera)
+    db.session.add(models.IndiAllSkyDbConfigTable(
+        data={'IMAGE_FOLDER': str(tmp_path)}, level='1.0', note='sync test',
+    ))
+    db.session.commit()
+    view = syncapi_views.SyncApiImageView()
+    return camera, view, models
 
 
 def metadata(stamp, offset, **extra):
@@ -77,11 +57,12 @@ def test_sync_keeps_both_occurrences_and_retries(station, tmp_path):
     wall = datetime(2026, 10, 25, 2, 15)
     pixels = [[2, 4, 8]] * 5
 
-    def upload(offset, payload):
+    def upload(offset, payload, *, overwrite=False, **extra):
         upload_path = tmp_path / 'request.jpg'
         upload_path.write_bytes(payload)
         stamp = wall.replace(tzinfo=timezone(timedelta(seconds=offset))).timestamp()
-        return view.processPost(camera, metadata(stamp, offset, keogram_pixels=pixels), upload_path)
+        info = metadata(stamp, offset, keogram_pixels=pixels, **extra)
+        return view.processPost(camera, info, upload_path, overwrite=overwrite)
 
     first = upload(7200, b'first capture')
     later = upload(3600, b'later capture')
@@ -89,12 +70,20 @@ def test_sync_keeps_both_occurrences_and_retries(station, tmp_path):
     assert first.data['utc_offset'] == 7200 and later.data['utc_offset'] == 3600
     assert first.getFilesystemPath().name == f'ccd{camera.id}_20261025_021500.jpg'
     assert later.getFilesystemPath().name == f'ccd{camera.id}_20261025_021500_1792890900.jpg'
-    assert upload(7200, b'first capture').id == first.id
-    assert upload(3600, b'later capture').id == later.id
+    with pytest.raises(syncapi_views.EntryExists):
+        upload(7200, b'duplicate POST')
+    assert upload(7200, b'first capture', overwrite=True).id == first.id
+    assert upload(3600, b'later capture', overwrite=True).id == later.id
     assert first.getFilesystemPath().read_bytes() == b'first capture'
     assert later.getFilesystemPath().read_bytes() == b'later capture'
+    pixels = [[3, 5, 9]] * 5
+    corrected = upload(3600, b'corrected', overwrite=True, stars=42)
+    assert corrected.id == later.id and corrected.stars == 42
+    assert corrected.getFilesystemPath().read_bytes() == b'corrected'
+    assert first.getFilesystemPath().read_bytes() == b'first capture'
     assert models.IndiAllSkyDbImageTable.query.count() == 2
-    assert models.IndiAllSkyDbLongTermKeogramTable.query.count() == 2
+    samples = models.IndiAllSkyDbLongTermKeogramTable
+    assert [(s.ts, s.r1) for s in samples.query.order_by(samples.ts)] == [(1792887300, 2), (1792890900, 3)]
 
 
 def test_remote_retry_preserves_legacy_file_and_fills_missing_media(station, tmp_path):
@@ -108,7 +97,9 @@ def test_remote_retry_preserves_legacy_file_and_fills_missing_media(station, tmp
     info = metadata(stamp, 0)
     upload = tmp_path / 'request.jpg'
     upload.write_bytes(b'archived camera frame')
-    assert view.processPost(camera, info, upload).id == legacy.id
+    with pytest.raises(syncapi_views.EntryExists):
+        view.processPost(camera, info, upload)
+    assert not upload.exists() and path.read_bytes() == b'archived camera frame'
     upload.write_bytes(b'')
     new = view.processPost(camera, info, upload)
     assert new.id != legacy.id and not new.getFilesystemPath().exists()
@@ -116,6 +107,25 @@ def test_remote_retry_preserves_legacy_file_and_fills_missing_media(station, tmp
     assert view.processPost(camera, info, upload).id == new.id
     assert new.getFilesystemPath().read_bytes() == b'other exposure'
     assert path.read_bytes() == b'archived camera frame'
+
+
+def test_put_can_change_image_format_without_replacing_the_other_fold(station, tmp_path):
+    camera, view, models = station
+    upload = tmp_path / 'upload.jpg'
+    upload.write_bytes(b'early')
+    early = view.processPost(camera, metadata(1792887300, 7200), upload)
+    upload.write_bytes(b'late')
+    late = view.processPost(camera, metadata(1792890900, 3600), upload)
+    original = late.getFilesystemPath()
+    replacement = tmp_path / 'upload.png'
+    replacement.write_bytes(b'png')
+    updated = view.processPost(camera, metadata(1792890900, 3600), replacement, overwrite=True)
+    assert updated.id == late.id
+    assert updated.getFilesystemPath() == original.with_suffix('.png')
+    assert updated.getFilesystemPath().read_bytes() == b'png'
+    assert not original.exists()
+    assert early.getFilesystemPath().read_bytes() == b'early'
+    assert models.IndiAllSkyDbImageTable.query.count() == 2
 
 
 def test_delayed_upload_uses_capture_time_not_receiver_current_offset(station, tmp_path, monkeypatch):
@@ -133,7 +143,7 @@ def test_delayed_upload_uses_capture_time_not_receiver_current_offset(station, t
                 return datetime.fromtimestamp(stamp, receiver_zone).replace(tzinfo=None)
             return datetime.fromtimestamp(stamp, tz)
 
-    monkeypatch.setattr(sys.modules[type(view).__module__], 'datetime', ReceiverClock)
+    monkeypatch.setattr(syncapi_views, 'datetime', ReceiverClock)
     wall = datetime(2026, 1, 10, 2, 15)
     source_offset = 19800
     stamp = wall.replace(tzinfo=timezone(timedelta(seconds=source_offset))).timestamp()
@@ -156,7 +166,7 @@ def test_concurrent_sync_retries_reserve_one_file_per_instant(station, tmp_path)
             upload.write_bytes(str(offset).encode())
             stamp = wall.replace(tzinfo=timezone(timedelta(seconds=offset))).timestamp()
             barrier.wait(timeout=10)
-            return view.processPost(station_id, metadata(stamp, offset), upload).id
+            return view.processPost(station_id, metadata(stamp, offset), upload, overwrite=True).id
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         sent = [pool.submit(send, i, offset) for i, offset in enumerate((7200, 3600, 7200))]

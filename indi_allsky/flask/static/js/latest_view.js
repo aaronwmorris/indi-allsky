@@ -5,6 +5,7 @@
     const canvas = page.querySelector('canvas');
     const overlay = document.getElementById('status-overlay');
     const message = document.getElementById('message');
+    const loader = document.getElementById('latest-image-loader');
     let frame = null;
     let serverStatus = '';
     let transferStatus = '';
@@ -14,12 +15,14 @@
         const text = connectionStatus || transferStatus || serverStatus;
         message.textContent = text;
         overlay.classList.toggle('tw:hidden', !text);
+        loader?.classList.toggle('tw:hidden', Boolean(frame || !frames.active || connectionStatus));
     }
 
     function draw() {
         if (!canvas || !frame) return;
-        canvas.width = window.innerWidth;
-        canvas.height = window.innerHeight;
+        const container = canvas.parentElement;
+        canvas.width = container?.clientWidth || window.innerWidth;
+        canvas.height = container?.clientHeight || window.innerHeight;
         const scale = Math.min(canvas.width / frame.naturalWidth, canvas.height / frame.naturalHeight);
         const width = frame.naturalWidth * scale;
         const height = frame.naturalHeight * scale;
