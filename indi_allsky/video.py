@@ -1,7 +1,6 @@
 import os
 import time
 import math
-import io
 import json
 import cv2
 #import numpy
@@ -18,11 +17,12 @@ import logging
 
 import ephem
 
-from .aligned_media import SkyRemap, frame_geometry, process_stack_frame, stack_entries
 from . import constants
 from . import asi676mc
 from . import asi676mc_calibration
+from . import media_stack
 
+from .aligned_media import frame_geometry
 from .timelapse import TimelapseGenerator
 from .panorama import buildPanoramaCropFilter
 from .panorama import buildPanoramaPanFilter
@@ -1747,19 +1747,13 @@ class VideoWorker(Process):
         )
 
 
-        # find all files
-        files_entries = IndiAllSkyDbImageTable.query\
-            .join(IndiAllSkyDbImageTable.camera)\
-            .filter(IndiAllSkyDbCameraTable.id == camera.id)\
-            .filter(IndiAllSkyDbImageTable.dayDate == d_dayDate)\
-            .filter(IndiAllSkyDbImageTable.night == night)\
-            .filter(IndiAllSkyDbImageTable.exclude == sa_false())\
-            .order_by(IndiAllSkyDbImageTable.createDate.asc())
-
-
-        files_entries, image_count = stack_entries(files_entries, IndiAllSkyDbImageTable)
-        if image_count <= self.config.get('TIMELAPSE_SKIP_FRAMES', 4):
-            task.setFailed('Insufficient oriented source images for keogram and star trails')
+        timelapse_skip_frames = self.config.get('TIMELAPSE_SKIP_FRAMES', 4)
+        source_rows = IndiAllSkyDbImageTable.query.filter_by(
+            camera_id=camera.id, dayDate=d_dayDate, night=night, exclude=False,
+        ).order_by(IndiAllSkyDbImageTable.createDate, IndiAllSkyDbImageTable.id)
+        files_entries, image_count = media_stack.stack_entries(source_rows)
+        if image_count <= timelapse_skip_frames:
+            task.setFailed('Insufficient source images for keogram and star trails')
             return
         logger.info('Found %d images for keogram/star trails', image_count)
 
@@ -1914,9 +1908,6 @@ class VideoWorker(Process):
         logger.info('Max kpindex: %0.2f, ovation: %d, smoke rating: %s', max_kpindex, max_ovation_max, constants.SMOKE_RATING_MAP_STR[max_smoke_rating])
 
 
-        timelapse_skip_frames = self.config.get('TIMELAPSE_SKIP_FRAMES', 4)
-
-
         processing_start = time.time()
 
         kg = KeogramGenerator(
@@ -2046,58 +2037,10 @@ class VideoWorker(Process):
             logger.warning('Recalculating values for ADU and Star counts')
 
 
-        remap = SkyRemap()
-        # Files are presorted from the DB
-        for i, entry in enumerate(files_entries):
-            if i % 50 == 0:
-                processing_elapsed_s = time.time() - processing_start
-                logger.info('Processed %d of %d images (%0.2f images/s)', i, image_count, (i + 1) / processing_elapsed_s)
-
-            image_file_p = Path(entry.getFilesystemPath())
-
-            if not image_file_p.exists():
-                logger.error('File not found: %s', image_file_p)
-                continue
-
-            if image_file_p.stat().st_size == 0:
-                continue
-
-
-            #logger.info('Reading file: %s', p_entry)
-            if image_file_p.suffix in ('.jpg', '.jpeg'):
-                import simplejpeg
-
-                try:
-                    with io.open(str(image_file_p), 'rb') as f_img:
-                        image_data = simplejpeg.decode_jpeg(f_img.read(), colorspace='BGR')
-                except ValueError as e:
-                    logger.error('Unable to read image - %s: %s', str(e), image_file_p)
-                    continue
-            elif image_file_p.suffix in ('.png',):
-                # opencv is faster than Pillow with PNG
-                image_data = cv2.imread(str(image_file_p), cv2.IMREAD_COLOR)
-
-                if isinstance(image_data, type(None)):
-                    logger.error('Unable to read %s', image_file_p)
-                    continue
-
-            else:
-                # Pillow supports remaining image types
-                import numpy
-                import PIL
-                from PIL import Image
-
-                try:
-                    with Image.open(str(image_file_p)) as img_pil:
-                        image_data = cv2.cvtColor(numpy.array(img_pil), cv2.COLOR_RGB2BGR)
-                except PIL.UnidentifiedImageError:
-                    logger.error('Unable to read image: %s', image_file_p)
-                    continue
-
-
-            process_stack_frame(entry, image_file_p, image_data, remap, kg, stg if night else None,
-                                self.config.get('STARTRAILS_USE_DB_DATA', True))
-
+        media_stack.process_frames(self.config, files_entries, kg, stg if night else None)
+        if kg.keogram_data is None:
+            task.setFailed('No usable source images after skips for keogram and star trails')
+            return
 
         kg.finalize(keogram_file, camera)
 

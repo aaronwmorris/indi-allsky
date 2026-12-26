@@ -111,7 +111,8 @@ class PreProcessorWrapKeogram(PreProcessorBase):
 
 
         process_elapsed_s = max(time.monotonic() - process_start, 1e-9)
-        logger.info('Pre-processing in %0.4f s (%0.2f images/s)', process_elapsed_s, len(file_list) / process_elapsed_s)
+        logger.info('Pre-processing in %0.4f s (%0.2f images/s)', process_elapsed_s, self.file_list_len / process_elapsed_s)
+        return self.image_count
 
 
     def wrap(self, i, f, seqfolder_p, image_circle, x_offset, y_offset):
