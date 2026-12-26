@@ -1411,6 +1411,37 @@ def test_sensor_poll_only_locks_and_tracks_freshness_when_enabled(monkeypatch, e
         assert timestamps is None
 
 
+
+@pytest.mark.parametrize('bad_value', [
+    'not-a-number',
+    object(),
+])
+def test_malformed_sensor_reading_invalidates_slots_and_freshness_without_raising(bad_value, caplog):
+    from multiprocessing import Array
+
+    class Sensor:
+        name = 'Malformed MLX sensor'
+        slot = 10
+        METADATA = {'count': 2, 'alias_slots': (constants.SENSOR_USER_RAIN_RATE,)}
+
+        def update(self):
+            return {'data': (bad_value, -5.0)}
+
+    values = Array('f', [42.0] * 110)
+    read_times = Array('d', [100.0] * 110)
+    worker = SimpleNamespace(
+        sensors=[Sensor()], sensors_user_av=values, sensors_user_read_time_av=read_times,
+    )
+
+    SensorWorker.update_sensors(worker)
+
+    assert math.isnan(values[10])
+    assert math.isnan(values[11])
+    assert math.isnan(values[constants.SENSOR_USER_RAIN_RATE])
+    assert read_times[10] == 0.0
+    assert read_times[11] == 0.0
+    assert 'Invalid sensor reading on Malformed MLX sensor' in caplog.text
+
 def test_sensor_restart_clears_read_validity_and_passes_shared_timestamps(monkeypatch):
     function = _source_member('allsky.py', 'IndiAllSky', '_startSensorWorker')
     namespace = {'__package__': 'indi_allsky', 'logger': logging.getLogger('test')}
