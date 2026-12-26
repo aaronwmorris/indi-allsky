@@ -89,6 +89,7 @@ class VideoWorker(Process):
         'expireData': ('camera_id',),
         'generateAsi676mcCalibration': ('session_id',),
         'generateKeogramStarTrails': ('timespec', 'night', 'camera_id'),
+        'generateNightReport': ('camera_id', 'keogram_id'),
         'generateMiniVideo': ('image_id', 'camera_id', 'pre_seconds', 'post_seconds', 'framerate', 'note'),
         'generatePanoramaMiniVideo': ('image_id', 'camera_id', 'pre_seconds', 'post_seconds', 'framerate', 'note'),
         'generatePanoramaVideo': ('timespec', 'night', 'camera_id'),
@@ -2080,8 +2081,8 @@ class VideoWorker(Process):
 
             try:
                 image_ts = image_file_p.stat().st_mtime
-                kg.processImage(image_data, image_ts)
-                if night and kg.process_count > kg.skip_frames:
+                added_column = kg.processImage(image_data, image_ts)
+                if night and added_column:
                     kg.report_entries.append(entry)
             except KeogramMismatchException as e:
                 logger.error('Error processing keogram image: %s', str(e))
