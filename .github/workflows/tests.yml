@@ -57,6 +57,8 @@ jobs:
       - name: Set up Python Test Virtualenv
         run: |
           npm run setup:venv
+          .venv/bin/python -m pip install 'pyindi-client >= 2.3.0'
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
 
       - name: Verify CSS Build
         run: |
