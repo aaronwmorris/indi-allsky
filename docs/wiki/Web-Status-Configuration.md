@@ -99,6 +99,8 @@ These values are populated from image data only when an image has been captured 
 | fan_status     | str          | Nov 2025   | Fan Status |
 | wind_dir       | str          | Nov 2025   | Wind direction |
 | wind_speed     | float        | Dec 2026   | Wind speed in the configured display unit |
+| rain_rate      | float        |            | Rolling one-hour rain rate in mm/hr |
+| rain_24h       | float        |            | Rolling 24-hour rainfall in mm |
 | sensor_temp_0<br>sensor_temp_1<br>...<br>sensor_temp_59 | float | Nov 2025 | System temperatures as reported by psutil |
 | camera_sqm_raw_mag | float    | Feb 2026   | Camera SQM Raw Magnitude |
 | sensor_user_0  | float        | Nov 2025   | Camera Temperature |

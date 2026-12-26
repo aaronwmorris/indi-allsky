@@ -798,6 +798,8 @@ class BaseView(View):
             data['sensor_user_{0:d}'.format(x)] = image_metadata.get('sensor_user_{0:d}'.format(x), 0.0)
 
         data['wind_speed'] = data['sensor_user_{0:d}'.format(constants.SENSOR_USER_WIND_SPEED)]
+        data['rain_rate'] = data['sensor_user_{0:d}'.format(constants.SENSOR_USER_RAIN_RATE)]
+        data['rain_24h'] = data['sensor_user_{0:d}'.format(constants.SENSOR_USER_RAIN_24H)]
 
 
         # Only populate if there is valid data

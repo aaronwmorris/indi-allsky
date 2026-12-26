@@ -676,6 +676,20 @@ class SensorWorker(Process):
 
 
     def update_sensors(self):
+        # Global aliases are only meaningful when exactly one configured sensor owns them.
+        alias_counts = {}
+        for configured_sensor in self.sensors:
+            for alias_slot in getattr(configured_sensor, 'METADATA', {}).get('alias_slots', ()):
+                alias_counts[alias_slot] = alias_counts.get(alias_slot, 0) + 1
+
+        ambiguous_alias_slots = {
+            slot for slot, count in alias_counts.items() if count > 1
+        }
+        if ambiguous_alias_slots:
+            with self.sensors_user_av.get_lock():
+                for slot in ambiguous_alias_slots:
+                    self.sensors_user_av[slot] = float('nan')
+
         # update sensor readings
         for sensor in self.sensors:
             try:
@@ -702,14 +716,19 @@ class SensorWorker(Process):
                     if not isinstance(sensor_data.get('wind_degrees'), type(None)):
                         self.sensors_user_av[constants.SENSOR_USER_WIND_DIR] = float(sensor_data['wind_degrees'])
 
-                    if not isinstance(sensor_data.get('wind_speed'), type(None)):
-                        self.sensors_user_av[constants.SENSOR_USER_WIND_SPEED] = float(sensor_data['wind_speed'])
-
                     if not isinstance(sensor_data.get('sqm_mag'), type(None)):
                         self.sensors_user_av[constants.SENSOR_USER_SENSOR_SQM_MAG] = float(sensor_data['sqm_mag'])
 
                     if not isinstance(sensor_data.get('rain'), type(None)):
                         self.sensors_user_av[constants.SENSOR_USER_RAIN] = float(sensor_data['rain'])
+
+                    for key, alias_slot in (
+                        ('wind_speed', constants.SENSOR_USER_WIND_SPEED),
+                        ('rain_rate', constants.SENSOR_USER_RAIN_RATE),
+                        ('rain_24h', constants.SENSOR_USER_RAIN_24H),
+                    ):
+                        if sensor_data.get(key) is not None and alias_slot not in ambiguous_alias_slots:
+                            self.sensors_user_av[alias_slot] = float(sensor_data[key])
 
 
                     for i, v in enumerate(sensor_data['data']):
@@ -738,18 +757,20 @@ class SensorWorker(Process):
 
                     # Named readings live outside the sensor's configured slots.
                     for i in sensor.METADATA.get('alias_slots', ()):
-                        self.sensors_user_av[i] = float('nan')
+                        if alias_counts.get(i, 0) == 1:
+                            self.sensors_user_av[i] = float('nan')
             except OSError as e:
-                logger.error('Sensor OSError: {0:s}'.format(str(e)))
                 # IOError is an alias of OSError on supported Python versions.
-                # Invalidate this sensor's readings rather than exposing stale data.
+                logger.error('Sensor OSError: {0:s}'.format(str(e)))
                 with self.sensors_user_av.get_lock():
                     slot_count = sensor.METADATA.get('count', 1)
                     for i in range(slot_count):
                         self.sensors_user_av[sensor.slot + i] = float('nan')
 
-                    for i in sensor.METADATA.get('alias_slots', ()):
-                        self.sensors_user_av[i] = float('nan')
+                    # Named readings live outside the sensor's configured slots.
+                    for alias_slot in sensor.METADATA.get('alias_slots', ()):
+                        if alias_counts.get(alias_slot, 0) == 1:
+                            self.sensors_user_av[alias_slot] = float('nan')
             except IndexError as e:
                 logger.error('Sensor slot error: {0:s}'.format(str(e)))
             except Exception as e:
