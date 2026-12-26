@@ -192,6 +192,32 @@ def test_i2c_sensor_without_pins_survives_save_reload(config_endpoint, monkeypat
                if key.startswith('TEMP_SENSOR__' + letter + '_'))
 
 
+@pytest.mark.parametrize('letter', ['A', 'G', 'Z'])
+@pytest.mark.parametrize('classname', ['blinka_rain_sensor_fc37', 'blinka_rain_sensor_wh_sp_rg'])
+def test_gpio_rain_sensor_save_reload_requires_pin_not_i2c_address(config_endpoint, monkeypatch, letter, classname):
+    client, Config, _, _ = config_endpoint
+    monkeypatch.setitem(sys.modules, 'board', SimpleNamespace(D5=5))
+    payload = client.get('/config').get_json()
+    prefix = 'TEMP_SENSOR__' + letter + '_'
+    payload.update({
+        prefix + 'CLASSNAME': classname,
+        prefix + 'PIN_1': '',
+        prefix + 'PIN_2': '',
+        prefix + 'I2C_ADDRESS': '',
+        prefix + 'USER_VAR_SLOT': 'sensor_user_10',
+    })
+    response = client.post('/config', json=payload)
+    assert response.status_code == 400
+    assert 'PIN must be defined' in response.get_json()[prefix + 'PIN_1']
+    payload[prefix + 'PIN_1'] = 'D5'
+    response = client.post('/config', json=payload)
+    assert response.status_code == 200, response.get_json()
+    settings = Config().config['TEMP_SENSOR']
+    assert settings[letter + '_CLASSNAME'] == classname
+    assert settings[letter + '_I2C_ADDRESS'] == ''
+    assert client.get('/config').get_json()[prefix + 'PIN_1'] == 'D5'
+
+
 def test_legacy_save_payload_preserves_new_sensor_fields(config_endpoint):
     client, Config, _, _ = config_endpoint
     payload = client.get('/config').get_json()

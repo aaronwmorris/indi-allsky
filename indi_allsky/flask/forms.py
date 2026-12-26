@@ -1005,6 +1005,8 @@ def IMAGE_LABEL_TEMPLATE_validator(form, field):
         'fan_status' : '',
         'wind_dir' : '',
         'rain_status' : '',
+        'rain_rate' : 0.0,
+        'rain_24h' : 0.0,
         'custom_1' : '',
         'custom_2' : '',
         'custom_3' : '',
@@ -1112,6 +1114,8 @@ def WEB_STATUS_TEMPLATE_validator(form, field):
         'fan_status'        : '',
         'wind_dir'          : '',
         'rain_status'       : '',
+        'rain_rate'         : 0.0,
+        'rain_24h'          : 0.0,
     }
 
 
@@ -3380,6 +3384,15 @@ def I2C_ADDRESS_validator(form, field):
         raise ValidationError('I2C address must be 0x7f or less')
 
 
+def TEMP_SENSOR__I2C_ADDRESS_validator(form, field):
+    classname_field = getattr(form, field.name.replace('_I2C_ADDRESS', '_CLASSNAME'))
+    if classname_field.data in form.non_i2c_sensors:
+        return
+    if not field.data or not field.data.strip():
+        raise ValidationError('I2C address is required')
+    I2C_ADDRESS_validator(form, field)
+
+
 def TEMP_SENSOR__OPENWEATHERMAP_APIKEY_validator(form, field):
     pass
 
@@ -4290,6 +4303,8 @@ class IndiAllskyConfigForm(FlaskForm):
         ),
         'Rain Sensors' : (
             ('blinka_rain_sensor_fc37', 'FC-37 Rain Sensor - digital (1 slot)'),
+            # A future I2C version should use the suffix (I2C) instead of (DO).
+            ('blinka_rain_sensor_wh_sp_rg', 'MISOL WH-SP-RG (DO) Tipping Bucket - pulse output (2 slots)'),
         ),
         'Remote' : (
             ('mqtt_broker_sensor', 'MQTT Broker Sensor - (10 slots)'),
@@ -5244,7 +5259,7 @@ class IndiAllskyConfigForm(FlaskForm):
         locals()['TEMP_SENSOR__' + letter + '_PIN_1'] = StringField('Pin/Port 1', validators=[DEVICE_PIN_NAME_validator])
         locals()['TEMP_SENSOR__' + letter + '_PIN_2'] = StringField('Pin/Port 2', validators=[DEVICE_PIN_NAME_validator])
         locals()['TEMP_SENSOR__' + letter + '_USER_VAR_SLOT'] = SelectField('Sensor ' + letter + ' Initial Slot', choices=SENSOR_USER_VAR_SLOT_choices, validators=[SENSOR_USER_VAR_SLOT_validator])
-        locals()['TEMP_SENSOR__' + letter + '_I2C_ADDRESS'] = StringField('I2C Address', validators=[DataRequired(), I2C_ADDRESS_validator])
+        locals()['TEMP_SENSOR__' + letter + '_I2C_ADDRESS'] = StringField('I2C Address', validators=[TEMP_SENSOR__I2C_ADDRESS_validator])
         locals()['TEMP_SENSOR__' + letter + '_TITLE_TEMPLATE'] = StringField('Chart Title Template', validators=[DataRequired(), TEMP_SENSOR__TITLE_TEMPLATE_validator])
     del letter
     TEMP_SENSOR__FC37_ACTIVE_LOW     = BooleanField('Rain Sensor FC-37 - Invert logic')
@@ -5452,6 +5467,17 @@ class IndiAllskyConfigForm(FlaskForm):
         self.CHARTS__CUSTOM_SLOT_7.choices = self.CUSTOM_CHART_choices
         self.CHARTS__CUSTOM_SLOT_8.choices = self.CUSTOM_CHART_choices
         self.CHARTS__CUSTOM_SLOT_9.choices = self.CUSTOM_CHART_choices
+
+
+    @property
+    def non_i2c_sensors(self):
+        from ..devices import sensors as indi_allsky_sensors
+        result = []
+        for name in indi_allsky_sensors.__all__:
+            metadata = getattr(getattr(indi_allsky_sensors, name, None), 'METADATA', None)
+            if isinstance(metadata, dict) and not metadata.get('i2c', True):
+                result.append(name)
+        return result
 
 
     def validate(self):
@@ -6223,7 +6249,7 @@ class IndiAllskyConfigForm(FlaskForm):
                     is_pin_required = (
                         sensor_classname.data.endswith('_spi')
                         or sensor_classname.data.startswith('blinka_temp_sensor_dht')
-                        or sensor_classname.data == 'blinka_rain_sensor_fc37'
+                        or sensor_classname.data in ('blinka_rain_sensor_fc37', 'blinka_rain_sensor_wh_sp_rg')
                     )
                     try:
                         if is_pin_required or sensor_pin_1.data or sensor_pin_2.data:

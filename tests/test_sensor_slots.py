@@ -44,8 +44,7 @@ def execute(nodes, namespace):
     return namespace
 
 
-@pytest.fixture
-def sensor_form():
+def make_sensor_form():
     source = tree('indi_allsky/flask/forms.py')
     cls = owner('indi_allsky/flask/forms.py', 'IndiAllskyConfigForm')
     validators = {name for node in cls.body if isinstance(node, ast.For)
@@ -53,7 +52,7 @@ def sensor_form():
                   for name in (part.id for part in ast.walk(node) if isinstance(part, ast.Name))
                   if name.endswith('_validator')}
     definitions = [node for node in source.body if isinstance(node, ast.FunctionDef)
-                   and node.name in validators]
+                   and node.name in validators | {'I2C_ADDRESS_validator'}]
     choices = {'TEMP_SENSOR__CLASSNAME_choices', 'SENSOR_USER_VAR_SLOT_choices', 'SENSOR_SLOT_choices'}
     attrs = [copy.deepcopy(node) for node in cls.body if (
         isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id in choices for target in node.targets)
@@ -67,13 +66,19 @@ def sensor_form():
     validate.name = 'validate_sensors'
     validate.body = ast.parse('result = Form.validate(self)').body + validate.body[start:stop] + ast.parse('return result').body
     cls.bases = [ast.Name(id='Form', ctx=ast.Load())]
-    cls.body = attrs + [validate]
+    non_i2c_sensors = method('indi_allsky/flask/forms.py', 'non_i2c_sensors', 'IndiAllskyConfigForm')
+    cls.body = attrs + [non_i2c_sensors, validate]
     namespace = {'__package__': 'indi_allsky.flask', 'Form': Form, 'SelectField': SelectField,
                  'StringField': StringField, 'DataRequired': DataRequired, 'ValidationError': ValidationError,
                  'constants': constants, 're': re, 'itertools': itertools, 'SENSOR_LETTERS': sensor_slots.SENSOR_LETTERS,
                  '_sensor_reading_count': sensor_slots.sensor_reading_count}
     execute(definitions + [cls], namespace)
     return namespace['IndiAllskyConfigForm']
+
+
+@pytest.fixture
+def sensor_form():
+    return make_sensor_form()
 
 
 def form_data(**settings):
@@ -193,7 +198,7 @@ def test_i2c_pins_are_optional_without_gpio_modules(sensor_form, monkeypatch, le
 @pytest.mark.parametrize('letter', ['A', 'G', 'Z'])
 @pytest.mark.parametrize('driver', [
     'blinka_temp_sensor_bme280_spi', 'blinka_temp_sensor_dht22',
-    'blinka_rain_sensor_fc37',
+    'blinka_rain_sensor_fc37', 'blinka_rain_sensor_wh_sp_rg',
 ])
 def test_pin_driven_sensors_still_require_primary_pin(sensor_form, monkeypatch, letter, driver):
     monkeypatch.setitem(sys.modules, 'board', SimpleNamespace(D5=5))
