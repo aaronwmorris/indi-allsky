@@ -767,20 +767,6 @@ class SensorWorker(Process):
                 logger.error('Sensor IOError: {0:s}'.format(str(e)))
             except IndexError as e:
                 logger.error('Sensor slot error: {0:s}'.format(str(e)))
-            except (TypeError, ValueError, OverflowError) as e:
-                logger.exception(
-                    'Invalid sensor reading on %s: %s', getattr(sensor, 'name', 'unknown'), str(e),
-                )
-                with self.sensors_user_av.get_lock():
-                    slot_count = sensor.METADATA.get('count', 1)
-                    for i in range(slot_count):
-                        self.sensors_user_av[sensor.slot + i] = float('nan')
-                    for alias_slot in sensor.METADATA.get('alias_slots', ()):
-                        if alias_counts.get(alias_slot, 0) == 1:
-                            self.sensors_user_av[alias_slot] = float('nan')
-                    if sensor_read_times is not None:
-                        _record_sensor_read_times(sensor_read_times, sensor, 0)
-                        read_times_recorded = True
             except Exception as e:
                 logger.exception('Sensor update exception on %s: %s', getattr(sensor, 'name', 'unknown'), str(e))
             finally:
