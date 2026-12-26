@@ -144,22 +144,22 @@ def test_video_worker_process_task_action_dispatch(video_worker, app):
             queue=TaskQueueQueue.VIDEO,
             state=TaskQueueState.QUEUED,
             data={
-                'action': 'custom_dummy_action',
-                'kwargs': {'foo': 'bar'},
+                'action': 'generateVideo',
+                'kwargs': {'timespec': '20261225', 'night': True, 'camera_id': 1},
             },
         )
         db.session.add(task)
         db.session.commit()
 
         mock_action = MagicMock()
-        video_worker.custom_dummy_action = mock_action
+        video_worker.generateVideo = mock_action
 
         video_worker.processTask({'task_id': task.id})
 
         mock_action.assert_called_once()
         called_task, kwargs = mock_action.call_args[0][0], mock_action.call_args[1]
         assert called_task.id == task.id
-        assert kwargs == {'foo': 'bar'}
+        assert kwargs == {'timespec': '20261225', 'night': True, 'camera_id': 1}
 
 
 def test_load_asi676mc_calibration_database_oserror(video_worker, app, tmp_path):
