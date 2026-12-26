@@ -86,7 +86,9 @@ test('axis limits serialize and browser chart selection cap is enforced', async 
     assert.equal(config.AXIS_LIMITS[config.CUSTOM[0].id].min, 2.5);
     await row.getByLabel('Browser').check();
     assert.equal((await savedConfig()).OVERLAY_IDS.length, 1);
-    await page.locator('[data-builtin-charts]').getByLabel('Browser').check();
+    const builtinBrowser = page.locator('[data-builtin-charts]').getByLabel('Browser');
+    await builtinBrowser.click();
+    assert.equal(await builtinBrowser.isChecked(), false);
     assert.match(await page.locator('#CHARTS__CONFIG-error').textContent(), /Only 1 charts/);
     assert.equal((await savedConfig()).OVERLAY_IDS.length, 1);
 });
