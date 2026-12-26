@@ -2373,7 +2373,6 @@ class ImageWorker(Process):
 
             archive_size = archive_tmp_path.stat().st_size
             if written != source_size or archive_size != source_size:
-            if archive_size != source_size:
                 raise OSError(
                     'Incomplete archive image copy: expected {0} bytes, wrote {1}'.format(
                         source_size, archive_size,
