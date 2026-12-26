@@ -902,7 +902,7 @@ def test_latest_image_response_exposes_recorded_label_bounds_without_changing_le
     view = SimpleNamespace(camera_now=datetime(2026, 10, 4), web_nonlocal_images=False, s3_prefix=None,
                            model=SimpleNamespace(query=query, camera=object(), createDate=column('createDate')),
                            history_seconds=900, cameraSetup=MagicMock(), indi_allsky_config={}, capture_pause=False)
-    view.getLatestImage = lambda camera_id, history: namespace['getLatestImage'](view, camera_id, history)
+    view.getLatestImage = lambda camera_id, history, **kwargs: namespace['getLatestImage'](view, camera_id, history, **kwargs)
     result = namespace['get_objects'](view)['latest_image']
     expected = {'url': '/image.jpg', 'width': 640, 'height': 480, 'message': ''}
     if bounds:
@@ -2152,10 +2152,10 @@ def test_real_chart_templates_render_and_dedicated_settings_round_trip():
         assert response.status_code == 200, response.data
         assert b'CHARTS__CONFIG' not in response.data if path == '/settings' else b'data-chart-stream' in response.data
         if path == '/latest':
-            assert b"this.style.opacity='1';" in response.data
-            assert b"latest-image-loader')?.classList.add('tw:hidden')" in response.data
-            assert b"addEventListener('load'," in response.data
-            assert b"document.getElementById('latest-image').onload" not in response.data
+            assert b'latest_view.js' in response.data
+            assert b'id="latest-image-loader"' in response.data
+            assert b'data-live-screen' in response.data
+            assert b'document.getElementById(\'latest-image\').onload' not in response.data
     settings = chart_configuration({'CHARTS': {'CUSTOM': [], 'OVERLAY_IDS': ['temp'], 'VISIBLE_IDS': []}})
     assert client.post('/ajax/charts', json={'CHARTS__CONFIG': json.dumps(settings)}).status_code == 200
     assert b'"OVERLAY_IDS": ["temp"]' in client.get('/charts').data.replace(b'&#34;', b'"')
