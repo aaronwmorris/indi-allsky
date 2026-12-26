@@ -1416,7 +1416,7 @@ def test_sensor_poll_only_locks_and_tracks_freshness_when_enabled(monkeypatch, e
     'not-a-number',
     object(),
 ])
-def test_malformed_sensor_reading_invalidates_slots_and_freshness_without_raising(bad_value, caplog):
+def test_malformed_sensor_reading_invalidates_slots_and_freshness_before_reraising(bad_value, caplog):
     from multiprocessing import Array
 
     class Sensor:
@@ -1433,7 +1433,8 @@ def test_malformed_sensor_reading_invalidates_slots_and_freshness_without_raisin
         sensors=[Sensor()], sensors_user_av=values, sensors_user_read_time_av=read_times,
     )
 
-    SensorWorker.update_sensors(worker)
+    with pytest.raises((TypeError, ValueError)):
+        SensorWorker.update_sensors(worker)
 
     assert math.isnan(values[10])
     assert math.isnan(values[11])
