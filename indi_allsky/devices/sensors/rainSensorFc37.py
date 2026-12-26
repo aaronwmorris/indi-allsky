@@ -13,6 +13,7 @@ class RainSensorFc37(SensorBase):
         'name': 'FC-37 Rain Sensor',
         'description': 'FC-37 Rain Detection Sensor (digital output)',
         'count': 1,
+        'i2c': False,
         'labels': (
             'Rain Detection',
         ),

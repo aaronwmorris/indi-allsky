@@ -604,7 +604,7 @@ def test_sensor_worker_logs_read_failure_once_and_logs_recovery(caplog):
     sensor = SimpleNamespace(
         name='Test anemometer',
         slot=10,
-        METADATA={'count': 1, 'types': (constants.SENSOR_WIND_SPEED,)},
+        METADATA={'count': 1, 'types': (constants.SENSOR_WIND_SPEED,), 'alias_slots': (constants.SENSOR_USER_WIND_SPEED,)},
         update=update,
     )
     worker = SensorWorker.__new__(SensorWorker)

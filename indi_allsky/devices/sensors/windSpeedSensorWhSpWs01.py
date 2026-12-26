@@ -17,6 +17,8 @@ class WindSpeedSensorWhSpWs01(SensorBase):
         'name': 'WH-SP-WS01 Cup Anemometer',
         'description': 'WH-SP-WS01 cup anemometer (pulse output)',
         'count': 1,
+        'i2c': False,
+        'alias_slots': (constants.SENSOR_USER_WIND_SPEED,),
         'labels': (
             'Wind Speed',
         ),

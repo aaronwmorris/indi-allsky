@@ -702,14 +702,14 @@ class SensorWorker(Process):
                     if not isinstance(sensor_data.get('wind_degrees'), type(None)):
                         self.sensors_user_av[constants.SENSOR_USER_WIND_DIR] = float(sensor_data['wind_degrees'])
 
+                    if not isinstance(sensor_data.get('wind_speed'), type(None)):
+                        self.sensors_user_av[constants.SENSOR_USER_WIND_SPEED] = float(sensor_data['wind_speed'])
+
                     if not isinstance(sensor_data.get('sqm_mag'), type(None)):
                         self.sensors_user_av[constants.SENSOR_USER_SENSOR_SQM_MAG] = float(sensor_data['sqm_mag'])
 
                     if not isinstance(sensor_data.get('rain'), type(None)):
                         self.sensors_user_av[constants.SENSOR_USER_RAIN] = float(sensor_data['rain'])
-
-                    if not isinstance(sensor_data.get('wind_speed'), type(None)):
-                        self.sensors_user_av[constants.SENSOR_USER_WIND_SPEED] = float(sensor_data['wind_speed'])
 
 
                     for i, v in enumerate(sensor_data['data']):
@@ -736,13 +736,9 @@ class SensorWorker(Process):
                     for i in range(slot_count):
                         self.sensors_user_av[sensor.slot + i] = float('nan')
 
-                    # Rainfall aliases are outside the sensor's configured slots.
-                    sensor_types = sensor.METADATA.get('types', ())
-                    if constants.SENSOR_PRECIPITATION in sensor_types:
-                        self.sensors_user_av[constants.SENSOR_USER_RAIN_RATE] = float('nan')
-                        self.sensors_user_av[constants.SENSOR_USER_RAIN_24H] = float('nan')
-                    if constants.SENSOR_WIND_SPEED in sensor_types:
-                        self.sensors_user_av[constants.SENSOR_USER_WIND_SPEED] = float('nan')
+                    # Named readings live outside the sensor's configured slots.
+                    for i in sensor.METADATA.get('alias_slots', ()):
+                        self.sensors_user_av[i] = float('nan')
             except OSError as e:
                 logger.error('Sensor OSError: {0:s}'.format(str(e)))
             except IOError as e:

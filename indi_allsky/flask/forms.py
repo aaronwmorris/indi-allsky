@@ -3383,18 +3383,11 @@ def I2C_ADDRESS_validator(form, field):
 
 
 def TEMP_SENSOR__I2C_ADDRESS_validator(form, field):
-    sensor_class_field_name = field.name.replace('_I2C_ADDRESS', '_CLASSNAME')
-    sensor_class = getattr(form, sensor_class_field_name).data
-
-    if sensor_class in (
-        'blinka_wind_speed_sensor_wh_sp_ws01',
-        'blinka_rain_sensor_fc37',
-    ):
+    classname_field = getattr(form, field.name.replace('_I2C_ADDRESS', '_CLASSNAME'))
+    if classname_field.data in form.non_i2c_sensors:
         return
-
-    if not field.data:
-        raise ValidationError('This field is required.')
-
+    if not field.data or not field.data.strip():
+        raise ValidationError('I2C address is required')
     I2C_ADDRESS_validator(form, field)
 
 
@@ -5485,6 +5478,13 @@ class IndiAllskyConfigForm(FlaskForm):
         self.CHARTS__CUSTOM_SLOT_7.choices = self.CUSTOM_CHART_choices
         self.CHARTS__CUSTOM_SLOT_8.choices = self.CUSTOM_CHART_choices
         self.CHARTS__CUSTOM_SLOT_9.choices = self.CUSTOM_CHART_choices
+
+
+    @property
+    def non_i2c_sensors(self):
+        from ..devices import sensors as indi_allsky_sensors
+        return [name for name in indi_allsky_sensors.__all__
+                if not getattr(indi_allsky_sensors, name).METADATA.get('i2c', True)]
 
 
     def validate(self):
