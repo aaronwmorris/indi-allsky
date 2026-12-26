@@ -128,6 +128,7 @@ OpenCV only supports ASCII characters and limited internal fonts.  Pillow is muc
 | temp_unit      | str          |            | Temperature unit |
 | sqm            | float        |            | SQM average |
 | camera_sqm_raw_mag | float    | Feb 2026   | Camera SQM Raw Magnitude measurement |
+| wind_speed     | float        | Sept 2026  | Wind speed |
 | stars          | int          |            | Star count |
 | detections     | str          |            | Line detections (True or False) |
 | owner          | str          |            | Camera owner |

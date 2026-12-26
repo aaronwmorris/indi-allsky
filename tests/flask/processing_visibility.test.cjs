@@ -376,6 +376,57 @@ test('validation reveals a field in a hidden group', () => {
     assert.equal(group.visible, true);
 });
 
+test('wind sensor visibility and validation coexist with sensor address handling', () => {
+    const script = source.match(/<script>\s*([\s\S]*?)<\/script>/)[1]
+        .replace(/\{\{[\s\S]*?\}\}/g, 'null');
+    assert.doesNotThrow(() => new vm.Script(script));
+
+    const elements = new Map();
+    const $ = selector => {
+        if (!elements.has(selector)) {
+            elements.set(selector, {
+                value: '', visible: true, handlers: [], disabled: false,
+                data: () => 'blinka_wind_speed_sensor_wh_sp_ws01',
+                val() { return this.value; },
+                on(event, handler) { this.handlers.push(handler); return this; },
+                toggleClass(name, hidden) { if (name === 'tw:hidden') this.visible = !hidden; return this; },
+                prop(name, value) { this[name] = value; return this; },
+                removeClass() { this.visible = true; return this; },
+                hide() { this.visible = false; return this; },
+                parents() { return $('#denoise-strength-settings'); },
+            });
+        }
+        return elements.get(selector);
+    };
+    const settings = $('#windspeed-sensor-settings');
+    const input = $('#TEMP_SENSOR__F_CLASSNAME');
+    const fields = { IMAGE_DENOISE_STRENGTH: { input: $('#IMAGE_DENOISE_STRENGTH') } };
+    const start = source.indexOf('function updateWindSpeedSensorVisibility()');
+    const end = source.indexOf("$('#form_config').on('submit'", start);
+    assert.ok(start >= 0 && end > start);
+    const setup = source.slice(start, end).replace(
+        '{{ form_config.non_i2c_sensors|tojson }}', '["blinka_wind_speed_sensor_wh_sp_ws01"]',
+    );
+    const context = vm.createContext({ $, fields });
+    vm.runInContext(setup, context);
+
+    assert.equal(settings.visible, false);
+    input.value = 'blinka_wind_speed_sensor_wh_sp_ws01';
+    input.handlers.forEach(handler => handler());
+    assert.equal(settings.visible, true);
+    assert.equal($('#TEMP_SENSOR__F_I2C_ADDRESS').disabled, true);
+
+    input.value = '';
+    input.handlers.forEach(handler => handler());
+    assert.equal(settings.visible, false);
+    assert.equal($('#TEMP_SENSOR__F_I2C_ADDRESS').disabled, false);
+    const denoiseSettings = $('#denoise-strength-settings');
+    denoiseSettings.visible = false;
+    context.revealErroredFields({ IMAGE_DENOISE_STRENGTH: ['Invalid value'] });
+    assert.equal(denoiseSettings.visible, true);
+    assert.equal(settings.visible, false);
+});
+
 test('conditional processing settings survive simulated save and reload', () => {
     const first = createPage('sep', true, true);
     first.apply('sep');

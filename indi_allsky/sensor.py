@@ -91,6 +91,7 @@ class SensorWorker(Process):
         self.fan_thold_diff_high = self.config.get('FAN', {}).get('THOLD_DIFF_HIGH', 0)
 
         self._shutdown = False
+        self._sensor_read_errors = {}
         #self._stopper = threading.Event()
 
 
@@ -680,6 +681,14 @@ class SensorWorker(Process):
             try:
                 sensor_data = sensor.update()
 
+                read_errors = getattr(self, '_sensor_read_errors', {})
+                previous_error = read_errors.pop(id(sensor), None)
+                if previous_error is not None:
+                    logger.info(
+                        '[%s] Sensor read recovered after: %s',
+                        getattr(sensor, 'name', 'unknown'), previous_error,
+                    )
+
                 with self.sensors_user_av.get_lock():
                     if not isinstance(sensor_data.get('dew_point'), type(None)):
                         self.sensors_user_av[constants.SENSOR_USER_DEW_POINT] = float(sensor_data['dew_point'])
@@ -692,6 +701,9 @@ class SensorWorker(Process):
 
                     if not isinstance(sensor_data.get('wind_degrees'), type(None)):
                         self.sensors_user_av[constants.SENSOR_USER_WIND_DIR] = float(sensor_data['wind_degrees'])
+
+                    if not isinstance(sensor_data.get('wind_speed'), type(None)):
+                        self.sensors_user_av[constants.SENSOR_USER_WIND_SPEED] = float(sensor_data['wind_speed'])
 
                     if not isinstance(sensor_data.get('sqm_mag'), type(None)):
                         self.sensors_user_av[constants.SENSOR_USER_SENSOR_SQM_MAG] = float(sensor_data['sqm_mag'])
@@ -709,15 +721,35 @@ class SensorWorker(Process):
                             except (TypeError, ValueError):
                                 self.sensors_user_av[sensor.slot + i] = float('nan')
             except SensorReadException as e:
-                logger.error('SensorReadException: {0:s}'.format(str(e)))
+                error_key = (type(e), str(e))
+                read_errors = getattr(self, '_sensor_read_errors', None)
+                if read_errors is None:
+                    read_errors = self._sensor_read_errors = {}
+                if read_errors.get(id(sensor)) != error_key:
+                    read_errors[id(sensor)] = error_key
+                    logger.exception(
+                        '[%s] SensorReadException: %s',
+                        getattr(sensor, 'name', 'unknown'), str(e),
+                    )
                 with self.sensors_user_av.get_lock():
                     slot_count = sensor.METADATA.get('count', 1)
                     for i in range(slot_count):
                         self.sensors_user_av[sensor.slot + i] = float('nan')
+
+                    # Named readings live outside the sensor's configured slots.
+                    for i in sensor.METADATA.get('alias_slots', ()):
+                        self.sensors_user_av[i] = float('nan')
             except OSError as e:
                 logger.error('Sensor OSError: {0:s}'.format(str(e)))
-            except IOError as e:
-                logger.error('Sensor IOError: {0:s}'.format(str(e)))
+                # IOError is an alias of OSError on supported Python versions.
+                # Invalidate this sensor's readings rather than exposing stale data.
+                with self.sensors_user_av.get_lock():
+                    slot_count = sensor.METADATA.get('count', 1)
+                    for i in range(slot_count):
+                        self.sensors_user_av[sensor.slot + i] = float('nan')
+
+                    for i in sensor.METADATA.get('alias_slots', ()):
+                        self.sensors_user_av[i] = float('nan')
             except IndexError as e:
                 logger.error('Sensor slot error: {0:s}'.format(str(e)))
             except Exception as e:
