@@ -9,9 +9,9 @@ import ephem
 import numpy as np
 from PIL import Image
 
-from .companion_targets import projection_values
+from .fisheye import cameraAltAz, project_frame, projection_values
 from .lens_solver.catalog import loadCatalog
-from .lens_solver.projection import cameraAltAz, precessCatalog, predictAltAz, projectToPixels
+from .lens_solver.projection import precessCatalog, predictAltAz
 
 
 FIELD_RADIUS = 12.0  # degrees around the target
@@ -30,8 +30,7 @@ def _unit_vectors(alt, az):
 def _sky_positions(catalog, latitude, longitude, timestamp, precession, params, size):
     dated = precessCatalog(catalog, timestamp) if precession else catalog
     alt, az = predictAltAz(dated, latitude, longitude, timestamp)
-    x, y = projectToPixels(alt, az, params[:7], *size,
-                           lens_altitude=params[7], pointing_azimuth=params[8])
+    x, y = project_frame(alt, az, params, *size)
     lens_alt, _ = cameraAltAz(alt, az, params[7], params[8])
     visible = ((lens_alt > 0) & (x >= 0) & (x < size[0]) & (y >= 0) & (y < size[1]))
     return alt, _unit_vectors(alt, az), x, y, visible

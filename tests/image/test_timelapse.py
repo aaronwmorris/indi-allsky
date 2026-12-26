@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 import pytest
 
-from indi_allsky.timelapse import TimelapseGenerator
+from indi_allsky.timelapse import TimelapseGenerator, TimelapseInput
 
 
 def test_timelapse_generator_properties():
@@ -59,7 +59,7 @@ def test_timelapse_generate(tmp_path):
         stdout=b"ffmpeg version 6.0 output\nframe=2",
     )
 
-    with patch('subprocess.run', return_value=mock_res) as mock_run:
+    with patch.object(TimelapseInput, 'encode', return_value=mock_res.stdout) as mock_run:
         with patch.object(generator.pre_processor, 'main') as mock_pre:
             generator.pre_processor._seqfolder = tmp_path
             generator.generate(str(out_video), [f1, f2], preserve_order=True)
@@ -122,7 +122,7 @@ def test_timelapse_generate_failure_cleans_up(tmp_path):
         output=b"Error: corrupt input",
     )
 
-    with patch('subprocess.run', side_effect=mock_err):
+    with patch.object(TimelapseInput, 'encode', side_effect=mock_err):
         with patch.object(generator.pre_processor, 'main'):
             generator.pre_processor._seqfolder = tmp_path
             with pytest.raises(TimelapseException):
@@ -155,7 +155,7 @@ def test_timelapse_codecs_and_filters(tmp_path, monkeypatch, codec):
     out_video.write_bytes(b"mock video")
     mock_res = subprocess.CompletedProcess(args=['ffmpeg'], returncode=0, stdout=b"ok")
 
-    with patch('subprocess.run', return_value=mock_res) as mock_run:
+    with patch.object(TimelapseInput, 'encode', return_value=mock_res.stdout) as mock_run:
         with patch.object(generator.pre_processor, 'main') as mock_pre:
             generator.pre_processor._seqfolder = tmp_path
             generator.generate(str(out_video), [f0, f_empty, f1], preserve_order=False)
@@ -166,7 +166,7 @@ def test_timelapse_codecs_and_filters(tmp_path, monkeypatch, codec):
             assert len(passed_files) == 1  # 2 non-empty minus skip_frames=1
             mock_run.assert_called_once()
             cmd = mock_run.call_args[0][0]
-            env = mock_run.call_args[1]['env']
+            env = mock_run.call_args[0][1]
             assert 'FFREPORT' in env
             assert '-vf' in cmd
             assert 'hqdn3d' in cmd

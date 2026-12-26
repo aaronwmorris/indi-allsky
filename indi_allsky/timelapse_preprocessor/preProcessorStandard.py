@@ -1,7 +1,10 @@
 from pathlib import Path
 import tempfile
-import cv2
 import logging
+
+import cv2
+import numpy
+from PIL import Image
 
 from .preProcessorBase import PreProcessorBase
 from ..exceptions import TimelapseException
@@ -71,3 +74,23 @@ class PreProcessorStandard(PreProcessorBase):
 
         return outfile_p
 
+
+    def encoded_frames(self, paths, suffix):
+        """Stream reprojected frames without creating another copy of the night."""
+        for path in paths:
+            if path not in self.frame_alignments and path.suffix.lower() == suffix:
+                yield path.read_bytes()
+                continue
+            try:
+                with Image.open(path) as frame:
+                    image = cv2.cvtColor(numpy.asarray(frame.convert('RGB')), cv2.COLOR_RGB2BGR)
+            except (OSError, ValueError, cv2.error) as exc:
+                raise TimelapseException('Could not decode timelapse frame: %s' % path) from exc
+            try:
+                image = self.aligned_image(path, image)
+                ok, encoded = cv2.imencode(suffix, image)
+            except cv2.error as exc:
+                raise TimelapseException('Could not reproject timelapse frame: %s' % path) from exc
+            if not ok:
+                raise TimelapseException('Could not encode oriented timelapse frame: %s' % path)
+            yield memoryview(encoded)

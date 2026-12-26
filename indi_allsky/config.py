@@ -10,6 +10,7 @@ import tempfile
 import random
 from pathlib import Path
 from collections import OrderedDict
+from copy import deepcopy
 from prettytable import PrettyTable
 import logging
 
@@ -450,6 +451,7 @@ class IndiAllSkyConfigBase(object):
         },
         "CARDINAL_DIRS" : {
             "ENABLE"         : True,
+            "AUTO_ALIGN"     : False,
             "FONT_COLOR"     : [255, 0, 0],
             "SWAP_NS"        : False,
             "SWAP_EW"        : False,
@@ -943,7 +945,7 @@ class IndiAllSkyConfigBase(object):
 class IndiAllSkyConfig(IndiAllSkyConfigBase):
 
     def __init__(self):
-        self._config = self.base_config.copy()  # populate initial values
+        self._config = deepcopy(self.base_config)  # isolate nested defaults between requests
 
         # fetch latest config
         config_entry = self._getConfigEntry()
@@ -1532,7 +1534,7 @@ class IndiAllSkyConfigUtil(IndiAllSkyConfig):
         locale.setlocale(locale.LC_ALL, '')
 
         # not calling parent constructor
-        self._config = self.base_config.copy()  # populate initial values
+        self._config = deepcopy(self.base_config)  # isolate nested defaults between requests
 
 
     def bootstrap(self, **kwargs):

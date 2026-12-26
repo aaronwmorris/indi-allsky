@@ -516,6 +516,7 @@ def test_generate_keogram_startrails_image_decode_exceptions(more_worker, app, t
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()
         day_date = datetime(2026, 2, 3).date()
+        worker.config['TIMELAPSE_SKIP_FRAMES'] = 0
 
         worker.config['TIMELAPSE_OVERWRITE'] = True
         worker.config['STARTRAILS_MOONMODE_THOLD'] = False
@@ -680,12 +681,13 @@ def test_task_routing_helpers(more_worker, app):
             task.setSuccess.assert_called_with('Allsky Map Ping successful: Success')
 
 
-def test_generate_keogram_startrails_overwrite_false(more_worker, app, tmp_path):
+def test_generate_keogram_startrails_overwrite_false(more_worker, app, tmp_path, keogram_source):
     worker = more_worker
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()
         task = MagicMock()
         day_date = datetime.strptime('20260205', '%Y%m%d').date()
+        keogram_source(worker, cam, day_date)
 
         # Add existing startrail entry
         from indi_allsky.flask.models import IndiAllSkyDbStarTrailsTable, IndiAllSkyDbStarTrailsVideoTable
@@ -719,12 +721,13 @@ def test_generate_keogram_startrails_overwrite_false(more_worker, app, tmp_path)
         task.setFailed.assert_called_with('Star trail timelapse already exists, overwrite not permitted')
 
 
-def test_generate_keogram_startrails_overwrite_true_and_orphans(more_worker, app, tmp_path):
+def test_generate_keogram_startrails_overwrite_true_and_orphans(more_worker, app, tmp_path, keogram_source):
     worker = more_worker
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()
         task = MagicMock()
         day_date = datetime.strptime('20260206', '%Y%m%d').date()
+        keogram_source(worker, cam, day_date)
         now = datetime(2026, 2, 6, 12, 0, 0)
 
         from indi_allsky.flask.models import (

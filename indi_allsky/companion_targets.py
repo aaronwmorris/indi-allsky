@@ -14,6 +14,8 @@ from xml.etree import ElementTree
 
 from ephem.stars import stars
 
+from .fisheye import cameraAltAz, project_frame, projection_values
+
 
 _DIRECTORY = Path(__file__).resolve().parent
 # J2000 centres for extended targets outside the NGC/IC catalogue.
@@ -227,12 +229,6 @@ def marker_coordinates(values):
     return coordinates
 
 
-def projection_values(solution):
-    v = solution['values']
-    return (v['AZIMUTH_ANGLE'], 0, 0, v['IMAGE_CIRCLE_DIAMETER'], v['OFFSET_X'],
-            v['OFFSET_Y'], v['RADIAL_DISTORTION'], v['LENS_ALTITUDE'], v['POINTING_AZIMUTH'])
-
-
 def rotate_horizontal(alt, az, lat, fitted_lat, delta):
     """Express a direction in a second observer basis (all angles in radians)."""
     import numpy as np
@@ -249,7 +245,6 @@ def rotate_horizontal(alt, az, lat, fitted_lat, delta):
 def project_horizontal_pixels(model, altitude_deg, azimuth_deg):
     """Map geographic horizon coordinates through this frame's fitted camera."""
     import numpy as np
-    from .lens_solver.projection import cameraAltAz, projectToPixels
 
     alt, az = np.broadcast_arrays(np.radians(altitude_deg), np.radians(azimuth_deg))
     values = model['values']
@@ -263,8 +258,7 @@ def project_horizontal_pixels(model, altitude_deg, azimuth_deg):
     params = projection_values(model)
     width, height = model['image_size']
     lens_alt, _ = cameraAltAz(alt, az, params[7], params[8])
-    x, y = projectToPixels(alt, az, params[:7], width, height,
-                           lens_altitude=params[7], pointing_azimuth=params[8])
+    x, y = project_frame(alt, az, params, width, height)
     return x, y, (lens_alt >= 0) & (x >= 0) & (x < width) & (y >= 0) & (y < height)
 
 
@@ -291,7 +285,6 @@ def project_targets(coordinates, model):
         return None
     # Imported only for a frame that carries a verified stellar solution.
     import numpy
-    from .lens_solver.projection import cameraAltAz, projectToPixels
     from .lens_solver.projection import precessCatalog, predictAltAz
 
     timestamp = model['observed_at']
@@ -303,8 +296,7 @@ def project_targets(coordinates, model):
                                      lon + values['LONGITUDE_OFFSET'], timestamp)
     params = projection_values(model)
     lens_alt, _ = cameraAltAz(altitude, azimuth, params[7], params[8])
-    x, y = projectToPixels(altitude, azimuth, params[:7], width, height,
-                           lens_altitude=params[7], pointing_azimuth=params[8])
+    x, y = project_frame(altitude, azimuth, params, width, height)
     return [
         {'x': float(px / width), 'y': float(py / height)}
         if alt > 0 and visible >= 0 and 0 <= px < width and 0 <= py < height else None

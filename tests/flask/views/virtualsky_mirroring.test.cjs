@@ -99,7 +99,8 @@ test('Solve replaces manual flip settings with the detected orientation before d
     for (const h of [false, true]) for (const v of [false, true]) {
         const fields = {'#FLIP_H': !h, '#FLIP_V': !v};
         let redraws = 0;
-        const context = vm.createContext({SOLVE_FIELDS: ['AZIMUTH_ANGLE'], payload: {POINTING_AZIMUTH: 123}, updateCalibrationStatus() {}, $: selector => ({
+        const context = vm.createContext({SOLVE_FIELDS: ['AZIMUTH_ANGLE'], last_image_timestamp: 70,
+            payload: {POINTING_AZIMUTH: 123, timestamp: 70}, previewFrameGeometry() {}, updateCalibrationStatus() {}, $: selector => ({
             val: value => { fields[selector] = value; },
             prop: (key, value) => { fields[selector] = value; }
         }), setSolverMessage() {}, setSaveButtonFailed() {}, forceRedrawPlanetarium() {
@@ -109,6 +110,11 @@ test('Solve replaces manual flip settings with the detected orientation before d
         context.handlers.success({success: true, values: {AZIMUTH_ANGLE: 75, FLIP_H: h, FLIP_V: v}});
         assert.equal(redraws, 1);
         assert.equal(fields['#AZIMUTH_ANGLE'], 75);
+        context.last_image_timestamp++;
+        context.handlers.success({success: true, values: {AZIMUTH_ANGLE: 90, FLIP_H: !h, FLIP_V: !v}});
+        assert.equal(redraws, 1);
+        assert.equal(fields['#FLIP_H'], h);
+        assert.equal(fields['#FLIP_V'], v);
     }
 });
 

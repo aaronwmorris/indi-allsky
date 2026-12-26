@@ -597,6 +597,7 @@ def test_timelapse_keogram_startrail_extra_coverage(video_worker, app, tmp_path)
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()
         day_date = datetime(2026, 1, 15).date()
+        video_worker.config['TIMELAPSE_SKIP_FRAMES'] = 0
 
         # Add images: valid, missing, empty
         f_valid = Path(video_worker.image_dir) / 'keo_valid.jpg'

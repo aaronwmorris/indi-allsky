@@ -676,7 +676,7 @@ def test_generate_panorama_video(test_worker, app, tmp_path):
 # 6. generateKeogramStarTrails
 # --------------------------------------------------------------------------
 
-def test_generate_keogram_startrails_validation_and_overwrite(test_worker, app):
+def test_generate_keogram_startrails_validation_and_overwrite(test_worker, app, keogram_source):
     worker = test_worker
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()
@@ -702,6 +702,7 @@ def test_generate_keogram_startrails_validation_and_overwrite(test_worker, app):
         db.session.commit()
 
         task.reset_mock()
+        keogram_source(worker, cam, day_date)
         worker.config['TIMELAPSE_OVERWRITE'] = False
         worker.generateKeogramStarTrails(task, timespec='20260104', night=True, camera_id=cam.id)
         assert 'already exists, overwrite not permitted' in task.setFailed.call_args[0][0]
@@ -712,6 +713,7 @@ def test_generate_keogram_startrails_day_and_night(test_worker, app, tmp_path):
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()
         day_date = datetime(2026, 1, 5).date()
+        worker.config['TIMELAPSE_SKIP_FRAMES'] = 0
         worker.config['TIMELAPSE_OVERWRITE'] = True
         worker.config['STARTRAILS_MOONMODE_THOLD'] = True
         worker.config['NIGHT_MOONMODE_ALT_DEG'] = 10.0
@@ -729,13 +731,16 @@ def test_generate_keogram_startrails_day_and_night(test_worker, app, tmp_path):
         cv2.imwrite(str(tif_file), img_mat)
 
         now = datetime(2026, 1, 5, 22, 0, 0)
-        for idx, f in enumerate([jpg_file, png_file, tif_file]):
+        # Include a real daytime source as well as the three night exposures.
+        day_file = tmp_path / 'day.png'
+        cv2.imwrite(str(day_file), img_mat)
+        for idx, f in enumerate([jpg_file, png_file, tif_file, day_file]):
             img_entry = IndiAllSkyDbImageTable(
                 camera_id=cam.id,
                 filename=str(f),
                 dayDate=day_date,
                 createDate=now + timedelta(minutes=idx),
-                night=True,
+                night=f != day_file,
                 exclude=False,
                 binmode=1,
                 exposure=1.0,
@@ -769,7 +774,7 @@ def test_generate_keogram_startrails_day_and_night(test_worker, app, tmp_path):
 
             mock_kg = mock_kg_cls.return_value
             mock_kg.shape = (50, 100, 3)
-            mock_kg.processImage.side_effect = [None, KeogramMismatchException("Mismatch"), None]
+            mock_kg.processImage.side_effect = [None, KeogramMismatchException("Mismatch"), None, None]
 
             mock_stg = mock_stg_cls.return_value
             mock_stg.shape = (50, 50, 3)
