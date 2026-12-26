@@ -10,6 +10,7 @@ import cv2
 import ephem
 import numpy as np
 import pytest
+from sqlalchemy.orm import Query
 
 from indi_allsky import constants
 from indi_allsky.exceptions import TimelapseException
@@ -585,12 +586,22 @@ def test_timelapse_panorama_extra_coverage(video_worker, app, tmp_path, encoded_
         video_worker.config['TIMELAPSE'] = {'USE_NIGHT_CONFIG': False}
         video_worker.config['TIMELAPSE_SKIP_FRAMES'] = 0
 
+        # Only stub the weather statistics. A blanket first() mock makes
+        # empty panorama source queries look as if they matched a frame.
+        first = Query.first
+
+        def first_or_stats(query):
+            if any(col['name'] == 'image_max_smoke_rating' for col in query.column_descriptions):
+                return mock_tl_data
+            return first(query)
+
         task = MagicMock()
-        with patch('sqlalchemy.orm.query.Query.first', return_value=mock_tl_data), \
+        with patch.object(Query, 'first', first_or_stats), \
              patch('indi_allsky.video.TimelapseGenerator') as mock_tg:
             mock_tg.return_value.generate.side_effect = encoded_movie
             video_worker.generatePanoramaVideo(task, timespec='20260110', night=True, camera_id=cam.id)
             task.setSuccess.assert_called_once()
+            assert mock_tg.return_value.generate.call_args.args[1] == [p_valid]
 
 
 def test_timelapse_keogram_startrail_extra_coverage(video_worker, app, tmp_path):
