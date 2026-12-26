@@ -56,6 +56,16 @@ class IndiAllskyCardinalDirsLabel(object):
             self.EAST_CHAR, self.WEST_CHAR = self.WEST_CHAR, self.EAST_CHAR
 
 
+        # A mirrored camera is calibrated by flipping the VirtualSky overlay
+        # instead of the image.  The labels share LENS_AZIMUTH with that
+        # overlay, so they must follow the same orientation.
+        if self.config.get('VIRTUALSKY', {}).get('FLIP_V'):
+            self.NORTH_CHAR, self.SOUTH_CHAR = self.SOUTH_CHAR, self.NORTH_CHAR
+
+        if self.config.get('VIRTUALSKY', {}).get('FLIP_H'):
+            self.EAST_CHAR, self.WEST_CHAR = self.WEST_CHAR, self.EAST_CHAR
+
+
         # manual swap
         if self.config.get('CARDINAL_DIRS', {}).get('SWAP_NS'):
             self.NORTH_CHAR, self.SOUTH_CHAR = self.SOUTH_CHAR, self.NORTH_CHAR

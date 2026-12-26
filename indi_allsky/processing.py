@@ -1332,7 +1332,7 @@ class ImageProcessor(object):
             if not bpm_entry:
                 #logger.warning('Temperature matched bad pixel map not found: %0.2fc', self.sensors_temp_av[constants.SENSOR_TEMP_CCD_TEMP])
 
-                # pick a bad pixel map that matches the exposure at the hightest temperature found
+                # pick a bad pixel map that matches the exposure at the highest temperature found
                 bpm_entry = IndiAllSkyDbBadPixelMapTable.query\
                     .filter(IndiAllSkyDbBadPixelMapTable.camera_id == i_ref.camera_id)\
                     .filter(IndiAllSkyDbBadPixelMapTable.active == sa_true())\
@@ -1385,7 +1385,7 @@ class ImageProcessor(object):
         if not dark_frame_entry:
             #logger.warning('Temperature matched dark not found: %0.2fc', self.sensors_temp_av[constants.SENSOR_TEMP_CCD_TEMP])
 
-            # pick a dark frame that matches the exposure at the hightest temperature found
+            # pick a dark frame that matches the exposure at the highest temperature found
             dark_frame_entry = IndiAllSkyDbDarkFrameTable.query\
                 .filter(IndiAllSkyDbDarkFrameTable.camera_id == i_ref.camera_id)\
                 .filter(IndiAllSkyDbDarkFrameTable.active == sa_true())\
@@ -1619,7 +1619,7 @@ class ImageProcessor(object):
 
     def _calculate_8bit_adu(self, i_ref):
         if isinstance(self._adu_mask_dict[i_ref.binning], type(None)):
-            # This only needs to be done once if a mask is not provided
+            # Generate and cache the ADU mask when it is missing for this binning.
             self._generateAduMask(self.image, i_ref.binning)
 
 
@@ -1934,7 +1934,7 @@ class ImageProcessor(object):
         mod_width = rot_width % 2
 
         if mod_height or mod_width:
-            # width and height needs to be divisible by 2 for timelapse
+            # width and height need to be divisible by 2 for timelapse
             crop_height = rot_height - mod_height
             crop_width = rot_width - mod_width
 
@@ -4041,7 +4041,7 @@ class ImageProcessor(object):
         mod_width = pano_width % 2
 
         if mod_height or mod_width:
-            # width and height needs to be divisible by 2 for timelapse
+            # width and height need to be divisible by 2 for timelapse
             crop_width = pano_width - mod_width
 
             img_pano = img_pano[

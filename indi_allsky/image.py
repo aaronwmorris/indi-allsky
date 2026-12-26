@@ -275,6 +275,12 @@ class ImageWorker(Process):
 
 
     def processImage(self, i_dict):
+        """Process one captured frame using its capture-time metadata.
+
+        The capture worker passes a dictionary rather than a database task to
+        avoid task-queue database traffic. Missing and empty files are not
+        processed. SQM-only exposures take a separate, shorter path.
+        """
         import piexif
 
         ### Not using DB task queue for image processing to reduce database I/O
@@ -642,7 +648,7 @@ class ImageWorker(Process):
 
 
         # generate a new mask base once the target ADU is found
-        # this should only only fire once per restart
+        # this should only fire once per restart
         if (
             self.generate_mask_base
             and self.exposure_o.target_adu_found
@@ -672,7 +678,7 @@ class ImageWorker(Process):
         self.image_processor.rotate_angle()
 
 
-        # verticle flip
+        # vertical flip
         self.image_processor.flip_v()
 
         # horizontal flip
@@ -1314,6 +1320,11 @@ class ImageWorker(Process):
 
 
     def getSqmData(self, camera_id):
+        """Return max, min and average SQM for a camera's recent images.
+
+        Covers the last sqm_history_minutes. All three values are None if there
+        are no images in that window.
+        """
         now_minus_minutes = datetime.now() - timedelta(minutes=self.sqm_history_minutes)
 
         sqm_images = IndiAllSkyDbImageTable.query\
@@ -1338,6 +1349,11 @@ class ImageWorker(Process):
 
 
     def getStarsData(self, camera_id):
+        """Return max, min and average star count for a camera's recent images.
+
+        Covers the last stars_history_minutes. All three values are None if there
+        are no images in that window.
+        """
         now_minus_minutes = datetime.now() - timedelta(minutes=self.stars_history_minutes)
 
         stars_images = IndiAllSkyDbImageTable.query\
@@ -2313,6 +2329,9 @@ class ImageWorker(Process):
         folder = self._getImageFolder(i_ref.exp_date, i_ref.day_date, camera, 'exposures')
 
         date_str = i_ref.exp_date.strftime('%Y%m%d_%H%M%S')
+        if i_ref.exp_date.fold:
+            # Local wall time occurs twice when the clocks go back.
+            date_str += '_{0:d}'.format(int(i_ref.exp_date.timestamp()))
         filename = folder.joinpath(self.filename_t.format(i_ref.camera_id, date_str, self.config['IMAGE_FILE_TYPE']))
 
         #logger.info('Image filename: %s', filename)
@@ -2340,6 +2359,7 @@ class ImageWorker(Process):
     def write_status_json(self, i_ref, adu, adu_average):
         status = {
             'name'                : 'indi_json',
+            'camera_uuid'         : i_ref.camera_uuid,
             'class'               : 'ccd',
             'device'              : i_ref.camera_name,
             'night'               : self.night_av[constants.NIGHT_NIGHT],

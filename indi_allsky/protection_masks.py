@@ -209,31 +209,41 @@ logger = logging.getLogger('indi_allsky')
 
 
 def get_last_star_profile() -> dict:
-    """Return profiling info from the last `_generate_star_mask` invocation.
+    """Return profiling data from the most recent star-mask generation.
 
-    Keys: `sigma_time`, `dao_time`, `stamp_time`, `total_time`, `n_stars`.
+    Keys: sigma_time, dao_time, stamp_time, total_time (seconds), n_stars and
+    expand_radius (pixels). Empty until a mask has been generated.
     """
     return dict(_last_profile)
 
 
-# Async helper to compute star mask without blocking caller; returns a Future. FWHM and other parameters can be passed via kwargs. See `star_mask` for details.
 def async_star_mask(img: np.ndarray, percentile: float = DEFAULT_PERCENTILE, threshold_sigma: float = DEFAULT_THRESHOLD_SIGMA, fwhm: float = DEFAULT_FWHM, expand_radius: int = 0):
-    """Return a future computing ``star_mask(img,...)``."""
+    """Submit star_mask to the shared executor and return its future.
+
+    Unlike star_mask, expand_radius defaults to 0 (no expansion), not
+    DEFAULT_EXPAND_RADIUS.
+    """
     return _executor.submit(star_mask, img, percentile=percentile,
                             threshold_sigma=threshold_sigma, fwhm=fwhm, expand_radius=expand_radius)
 
 
 def star_mask(img: np.ndarray, percentile: float = DEFAULT_PERCENTILE, expand_radius: int | None = None, **pu_kwargs) -> np.ndarray:
-    """Return a mask marking bright stars in ``img``.
+    """Return a float32 protection mask for stars detected in a grayscale image.
 
-    Parameters
-    ----------
-    img : ndarray
-        Grayscale image (float or uint) normalized to whatever range it uses.
-    percentile : float
-        Pixels whose Laplacian value is above this percentile are marked as
-        containing stars. The default of 95%% is a reasonable starting point
-        but can be adjusted based on image characteristics.
+    The detection threshold is the greater of a background-noise threshold
+    and the selected image-intensity percentile minus the background median.
+    The resulting mask uses 1.0 for unprotected sky and 0.0 for protected
+    star regions.
+
+    Args:
+        img: Grayscale image, in its existing numeric intensity range.
+        percentile: Image-intensity percentile used to help set the detection
+            threshold.
+        expand_radius: Number of pixels by which to expand protected star
+            regions. Defaults to DEFAULT_EXPAND_RADIUS.
+        **pu_kwargs: Optional detection settings. Supported keys are
+            threshold_sigma (background-noise multiplier) and fwhm (assumed
+            star width in pixels).
     """
 
     # if caller didn't provide a radius, use module default

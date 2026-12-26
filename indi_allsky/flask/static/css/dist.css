@@ -207,9 +207,6 @@
   }
 }
 @layer utilities {
-  .tw\:\@container {
-    container-type: inline-size;
-  }
   @layer daisyui.l1.l2.l3 {
     .tw\:range {
       appearance: none;
@@ -315,6 +312,11 @@
       cursor: not-allowed;
       opacity: 30%;
     }
+  }
+  .tw\:\@container {
+    container-type: inline-size;
+  }
+  @layer daisyui.l1.l2.l3 {
     .tw\:modal {
       pointer-events: none;
       visibility: hidden;
@@ -5936,6 +5938,9 @@
     outline-color: var(--color-primary);
   }
   @media (width >= 40rem) {
+    .tw\:sm\:inline {
+      display: inline;
+    }
     .tw\:sm\:w-auto {
       width: auto;
     }
@@ -5957,22 +5962,20 @@
     .tw\:sm\:p-6 {
       padding: calc(var(--tw-spacing) * 6);
     }
+    .tw\:sm\:px-8 {
+      padding-inline: calc(var(--tw-spacing) * 8);
+    }
+    .tw\:sm\:text-3xl {
+      font-size: var(--tw-text-3xl);
+      line-height: var(--tw-leading, var(--tw-text-3xl--line-height));
+    }
   }
   @media (width >= 48rem) {
-    .tw\:md\:col-span-3 {
-      grid-column: span 3 / span 3;
-    }
     .tw\:md\:grid-cols-2 {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .tw\:md\:grid-cols-3 {
       grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-    .tw\:md\:grid-cols-4 {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-    .tw\:md\:gap-4 {
-      gap: calc(var(--tw-spacing) * 4);
     }
   }
   @media (width >= 64rem) {

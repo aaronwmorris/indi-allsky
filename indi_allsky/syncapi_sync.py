@@ -7,7 +7,7 @@ schedule can request new runs, including after a service restart.
 """
 
 from copy import deepcopy
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 import json
 import hashlib
 import heapq
@@ -21,6 +21,7 @@ from sqlalchemy import and_, or_, func
 from . import constants
 from .flask import db
 from .flask import models
+from .flask.miscDb import image_capture_offset
 from .syncapi import destination_fingerprint, archive_sync_enabled
 
 
@@ -178,8 +179,10 @@ def metadata_for(entry, media_type, parent=None):
     if media_type == constants.THUMBNAIL:
         metadata.update(origin=parent['type'], night=parent['night'], dayDate=parent['dayDate'])
     if media_type == constants.IMAGE:
+        # The stored offset tells the two passes of a repeated DST hour apart.
+        zone = timezone(timedelta(seconds=image_capture_offset(entry.data, metadata['utc_offset'])))
         sample = models.IndiAllSkyDbLongTermKeogramTable.query.filter_by(
-            camera_id=entry.camera_id, ts=int(entry.createDate.timestamp()),
+            camera_id=entry.camera_id, ts=int(entry.createDate.replace(tzinfo=zone).timestamp()),
         ).first()
         metadata['keogram_pixels'] = (
             [[getattr(sample, c + str(i)) for c in ('r', 'g', 'b')] for i in range(1, 6)]

@@ -310,9 +310,14 @@ def test_corrupt_unacknowledged_file_is_replaced(sync_env):
         env.models.IndiAllSkyDbImageTable.query.one().getFilesystemPath().write_bytes(b'corrupt')
     env.calls.clear()
     assert env.run()['state'] == 'complete'
-    assert len(media_puts(env)) == 2
+    # The receiver replaces the image in place and keeps its intact thumbnail.
+    assert len(media_puts(env)) == 1
     with env.nas.app_context():
-        assert env.models.IndiAllSkyDbThumbnailTable.query.one().uuid == thumb.uuid
+        received = env.models.IndiAllSkyDbImageTable.query.one().getFilesystemPath()
+        assert received.read_bytes() == image.getFilesystemPath().read_bytes()
+        thumbnail = env.models.IndiAllSkyDbThumbnailTable.query.one()
+        assert thumbnail.uuid == thumb.uuid
+        assert thumbnail.getFilesystemPath().exists()
 
 
 def test_filter_missing_remote_hidden_unfinished(sync_env):
@@ -501,6 +506,55 @@ def test_mysql_timestamp_precision(sync_env, monkeypatch):
     with monkeypatch.context() as patch:
         patch.setattr(env.db.engine.dialect, 'name', 'mysql')
         assert view.receiverDate(value).microsecond == 0
+
+
+def test_mysql_receiver_recognizes_image_with_fractional_seconds(sync_env, monkeypatch):
+    env = sync_env
+    entry = env.asset(createDate=datetime(2026, 8, 1, 1, 2, 3, 623456))
+    with env.nas.app_context():
+        # The receiver's DATETIME columns cannot hold the fraction.
+        monkeypatch.setattr(env.db.engine.dialect, 'name', 'mysql')
+    assert env.run()['state'] == 'complete'
+    remote_id = entry.sync_id
+    with env.nas.app_context():
+        image = env.models.IndiAllSkyDbImageTable.query.one()
+        assert image.createDate == datetime(2026, 8, 1, 1, 2, 3)
+        path = image.getFilesystemPath()
+
+    # A lost acknowledgement is recovered, and a damaged file is replaced in
+    # place. Neither may add a second image.
+    for damaged in (False, True):
+        if damaged:
+            path.write_bytes(b'corrupt')
+        entry.sync_id = None
+        env.db.session.commit()
+        env.calls.clear()
+        assert env.run()['state'] == 'complete'
+        assert entry.sync_id == remote_id
+        assert len(media_puts(env)) == int(damaged)
+        with env.nas.app_context():
+            assert env.models.IndiAllSkyDbImageTable.query.one().id == remote_id
+        assert path.read_bytes() == entry.getFilesystemPath().read_bytes()
+
+
+def test_keogram_sample_follows_the_stored_capture_offset(sync_env):
+    env = sync_env
+    entry = env.asset()
+    local_offset = int(entry.createDate.astimezone().utcoffset().total_seconds())
+    # The second pass of a repeated DST hour has the same wall clock, but is
+    # one hour later. Only the stored offset can tell which one this is.
+    entry.data = {'utc_offset': local_offset - 3600}
+    colors = {c + str(i): 0 for i in range(1, 6) for c in 'rgb'}
+    first = int(entry.createDate.timestamp())
+    for ts, red in ((first, 1), (first + 3600, 2)):
+        env.db.session.add(env.models.IndiAllSkyDbLongTermKeogramTable(
+            camera_id=entry.camera_id, ts=ts, **dict(colors, r1=red)))
+    env.db.session.commit()
+    assert env.sync.metadata_for(entry, env.sync.constants.IMAGE)['keogram_pixels'][0] == [2, 0, 0]
+    assert env.run()['state'] == 'complete'
+    with env.nas.app_context():
+        sample = env.models.IndiAllSkyDbLongTermKeogramTable.query.one()
+        assert (sample.ts, sample.r1) == (first + 3600, 2)
 
 
 @pytest.mark.parametrize('status_code', [429, 500, 502, 503, 504])

@@ -1,5 +1,9 @@
 """Authenticated archive lookups must pass proxies without invoking uploads."""
 
+from datetime import datetime
+from datetime import timedelta
+from datetime import timezone
+import hashlib
 import importlib
 
 import pytest
@@ -111,3 +115,32 @@ def test_missing_lookup_endpoint_does_not_fall_back_to_get_or_upload(sync_env, m
         ('PUT', '/indi-allsky/sync/v1/camera'),
         ('POST', '/indi-allsky/sync/v1/image/lookup'),
     ]
+
+
+def test_lookup_recovers_image_stored_with_the_wall_clock_of_another_offset(sync_env):
+    env = sync_env
+    entry = env.asset()
+    assert env.run()['state'] == 'complete'
+    metadata = env.sync.metadata_for(entry, env.sync.constants.IMAGE)
+    path = entry.getFilesystemPath()
+    metadata.update(expected_size=path.stat().st_size, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+    remote_id = entry.sync_id
+
+    def lookup():
+        client = env.transport.requests_syncapi_v1(env.config, quiet=True)
+        client.connect(hostname='https://nas/indi-allsky/sync/v1/image', username='tester', apikey='test-api-key')
+        try:
+            return client.put(local_file='camera', metadata=metadata, empty_file=True, lookup=True)
+        finally:
+            client.close()
+
+    assert lookup() == {'lookup_supported': True, 'present': True, 'id': remote_id}
+    # An image from the other side of a DST change: the receiver stores the
+    # source's wall clock, which differs from its own date for that moment.
+    metadata['utc_offset'] += 3600
+    with env.nas.app_context():
+        image = env.models.IndiAllSkyDbImageTable.query.one()
+        zone = timezone(timedelta(seconds=metadata['utc_offset']))
+        image.createDate = datetime.fromtimestamp(metadata['createDate'], zone).replace(tzinfo=None)
+        env.db.session.commit()
+    assert lookup() == {'lookup_supported': True, 'present': True, 'id': remote_id}

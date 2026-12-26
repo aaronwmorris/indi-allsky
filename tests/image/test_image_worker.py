@@ -1,4 +1,5 @@
 import ctypes
+import json
 from datetime import datetime, timezone, timedelta
 from multiprocessing import Array, Queue
 from pathlib import Path
@@ -193,6 +194,7 @@ def test_image_worker_write_status_json(image_worker_setup, app):
         cam = IndiAllSkyDbCameraTable.query.first()
 
         mock_i_ref = MagicMock()
+        mock_i_ref.camera_uuid = cam.uuid
         mock_i_ref.camera_name = cam.name
         mock_i_ref.gain = 100.0
         mock_i_ref.exposure = 1.0
@@ -216,6 +218,7 @@ def test_image_worker_write_status_json(image_worker_setup, app):
         worker.write_status_json(mock_i_ref, adu=128.0, adu_average=127.5)
         status_file = worker.varlib_folder_p.joinpath('indi_allsky_status.json')
         assert status_file.exists()
+        assert json.loads(status_file.read_text())['camera_uuid'] == cam.uuid
 
 
 def test_image_worker_process_running(image_worker_setup):
