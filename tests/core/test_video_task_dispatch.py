@@ -1,42 +1,24 @@
-import ast
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
+from indi_allsky import video
+
 
 @pytest.fixture
-def dispatch():
-    path = Path(__file__).resolve().parents[2] / 'indi_allsky' / 'video.py'
-    tree = ast.parse(path.read_text(encoding='utf-8'))
-    worker_class = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'VideoWorker')
-    actions = next(
-        node for node in worker_class.body
-        if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == 'TASK_ACTIONS' for target in node.targets)
-    )
-    process_task = next(
-        node for node in worker_class.body
-        if isinstance(node, ast.FunctionDef) and node.name == 'processTask'
-    )
+def dispatch(monkeypatch):
     model = MagicMock()
     logger = MagicMock()
-    namespace = {
-        'IndiAllSkyDbTaskQueueTable': model,
-        'TaskQueueState': SimpleNamespace(QUEUED='queued'),
-        'TaskQueueQueue': SimpleNamespace(VIDEO='video'),
-        'NoResultFound': LookupError,
-        'logger': logger,
-    }
-    test_class = ast.ClassDef(
-        name='Worker', bases=[], keywords=[], body=[actions, process_task], decorator_list=[], type_params=[],
-    )
-    module = ast.fix_missing_locations(ast.Module(body=[test_class], type_ignores=[]))
-    exec(compile(module, str(path), 'exec'), namespace)
+    monkeypatch.setattr(video, 'IndiAllSkyDbTaskQueueTable', model)
+    monkeypatch.setattr(video, 'TaskQueueState', SimpleNamespace(QUEUED='queued'))
+    monkeypatch.setattr(video, 'TaskQueueQueue', SimpleNamespace(VIDEO='video'))
+    monkeypatch.setattr(video, 'NoResultFound', LookupError)
+    monkeypatch.setattr(video, 'logger', logger)
 
     task = model.query.filter.return_value.filter.return_value.filter.return_value.one.return_value
     task.id = 42
-    worker = namespace['Worker']()
+    worker = video.VideoWorker.__new__(video.VideoWorker)
     return worker, task, logger
 
 
