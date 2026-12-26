@@ -128,6 +128,7 @@
 
     function follow(view, indicator, endpoint) {
         const canvas = view?.querySelector('canvas');
+        const loader = view && byId('latest-image-loader');
         let image = null;
         let shown = null;
         let report = {};
@@ -157,6 +158,7 @@
         let haveDetails = true; // The template renders the first status report.
 
         function render() {
+            loader?.classList.toggle('tw:hidden', Boolean(image || !frames?.active || requestError || transferError));
             if (!indicator || document.hidden) return;
             const taken = Date.parse(shown?.captured_at);
             const elapsed = clock ? clock.time + performance.now() - clock.syncedAt - taken : NaN;
@@ -243,8 +245,9 @@
 
         function draw() {
             if (!canvas || !image) return;
-            canvas.width = window.innerWidth;
-            canvas.height = window.innerHeight;
+            const container = canvas.parentElement;
+            canvas.width = container?.clientWidth || window.innerWidth;
+            canvas.height = container?.clientHeight || window.innerHeight;
             const scale = Math.min(canvas.width / image.naturalWidth, canvas.height / image.naturalHeight);
             const width = image.naturalWidth * scale, height = image.naturalHeight * scale;
             canvas.getContext('2d').drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);

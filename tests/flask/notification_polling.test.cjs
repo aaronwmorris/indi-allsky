@@ -79,9 +79,42 @@ function page() {
         }
         now = target;
     }
+    // The sidebar and live view now share a fetch poll. Keep notification
+    // checks on the same simulated clock to catch timer interference.
+    function startStatus() {
+        const statuses = [];
+        const sidebar = document.getElementById('sidebar-live-status');
+        sidebar.dataset = {endpoint: '/latest?camera_id=1'};
+        document.baseURI = 'https://camera.test/';
+        document.addEventListener = () => {};
+        const get = document.getElementById;
+        document.getElementById = id => ['live-view', 'station-extra-toggle', 'sidebar-worker-activity'].includes(id) ? null : get(id);
+        get('status_text').querySelectorAll = () => [];
+        get('sidebar-status-fallback').append = () => {};
+        Object.assign(context.window, {addEventListener() {}, setInterval: context.setInterval});
+        Object.assign(context, {
+            URL, AbortController, performance: {now: () => now}, clearTimeout: id => timers.delete(id),
+            fetch: (url, {signal}) => new Promise((resolve, reject) => {
+                signal.addEventListener('abort', () => reject(new Error('timeout')));
+                statuses.push({
+                    url: new URL(url),
+                    fail: () => reject(new Error('network')),
+                    respond: body => resolve({
+                        ok: true, headers: {get: () => 'application/json'},
+                        json: async () => JSON.parse(body),
+                    }),
+                });
+            }),
+        });
+        for (const file of ['live_frames.js', 'latest_view.js']) {
+            const src = fs.readFileSync(path.join(__dirname, '../../indi_allsky/flask/static/js', file), 'utf8');
+            vm.runInContext(src, context, {filename: file});
+        }
+        return statuses;
+    }
     const modal = document.getElementById('notificationModal');
     return {
-        advance, modal, requests,
+        advance, modal, requests, startStatus,
         notices: () => requests.filter(r => r.url === '/ajax_notification_view'),
         text: () => document.getElementById('notification_body').textContent,
         acknowledge() {
@@ -177,10 +210,17 @@ test('a hung notification request times out and polling resumes', () => {
     assert.equal(p.text(), 'Failure 9');
 });
 
-test('status polling failure does not stop notification checks', () => {
+const flush = () => new Promise(resolve => setImmediate(resolve));
+const running = JSON.stringify({
+    latest_image: {url: null, message: ''}, status_text: 'RUNNING',
+    live_status: {station: {label: 'RUNNING', code: 'running'}},
+});
+
+test('status polling failure does not stop notification checks', async () => {
     const p = page();
     p.notices()[0].respond({ id: 0 });
-    p.requests.find(r => r.url === '/ajax_status_update_view').fail('error');
+    p.startStatus()[0].fail();
+    await flush();
     p.advance(60000);
     assert.equal(p.notices().length, 2);
     p.notices()[1].respond(notice(10));
@@ -188,22 +228,31 @@ test('status polling failure does not stop notification checks', () => {
 });
 
 for (const outcome of ['success', 'error', 'parsererror', 'timeout']) {
-    test(`status polling continues after ${outcome} without duplicate timers`, () => {
+    test(`status polling continues after ${outcome} without duplicate timers`, async () => {
         const p = page();
-        const statuses = () => p.requests.filter(r => r.url === '/ajax_status_update_view');
-        p.advance(5000);
-        assert.equal(statuses().length, 1);
-        if (outcome === 'timeout') p.advance(5000);
-        else if (outcome === 'success') statuses()[0].respond({ status_text: 'RUNNING' });
-        else statuses()[0].fail(outcome);
+        const statuses = p.startStatus();
+        assert.equal(statuses.length, 1);
+        assert.equal(statuses[0].url.searchParams.get('status_details'), '1');
+        if (outcome === 'timeout') p.advance(16000);
+        else if (outcome === 'success') statuses[0].respond(running);
+        else if (outcome === 'parsererror') statuses[0].respond('bad JSON');
+        else statuses[0].fail();
+        await flush();
 
-        p.advance(59999);
-        assert.equal(statuses().length, 1, 'wait one minute after the request completes');
+        p.advance(14999);
+        assert.equal(statuses.length, 1, 'wait for the sidebar interval after completion');
         p.advance(1);
-        assert.equal(statuses().length, 2);
-        statuses()[1].respond({ status_text: 'RUNNING' });
-        p.advance(60000);
-        assert.equal(statuses().length, 3, 'resume exactly one polling chain');
+        assert.equal(statuses.length, 2);
+        assert.equal(statuses[1].url.searchParams.has('status_details'), outcome !== 'success');
+        for (let i = 1; i <= 4; i++) {
+            statuses[i].respond(running);
+            await flush();
+            p.advance(15000);
+            assert.equal(statuses.length, i + 2, 'resume exactly one polling chain');
+        }
+        const nextDetails = outcome === 'success' ? 4 : 5;
+        assert.equal(statuses[nextDetails - 1].url.searchParams.has('status_details'), false);
+        assert.equal(statuses[nextDetails].url.searchParams.get('status_details'), '1');
     });
 }
 

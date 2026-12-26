@@ -18,14 +18,14 @@ def test_video_and_upload_tasks_survive_low_space_and_restart(tmp_path):
     boss = SimpleNamespace(archive_monitor=archive, video_q=Queue(), upload_q=Queue())
     with app.app_context():
         Task.__table__.create(db.engine)
-        video = Task(queue=Q.VIDEO, state=S.QUEUED, data={'action':'generateVideo'})
+        video = Task(queue=Q.VIDEO, state=S.QUEUED, data={'action':'generateVideo', 'kwargs': {'timespec': '20261114', 'night': True, 'camera_id': 1}})
         upload = Task(queue=Q.UPLOAD, state=S.QUEUED, data={'action':1})
         db.session.add_all([video, upload])
         db.session.commit()
         archive.publish(LOW, 'reserve', '/')
         worker = VideoWorker.__new__(VideoWorker)
         worker.config = cfg
-        worker.generateVideo = lambda task: task.setSuccess('Generated test video')
+        worker.generateVideo = lambda task, **kwargs: task.setSuccess('Generated test video')
         VideoWorker.processTask(worker, {'task_id':video.id})
         FileUploader.processUpload(worker, {'task_id':upload.id})
         assert all(t.state == S.MANUAL and t.result == DEFERRED for t in (video, upload))

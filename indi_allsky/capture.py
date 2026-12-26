@@ -22,7 +22,7 @@ import queue
 
 from .worker_activity import WorkerActivity
 from . import constants
-from .capture_health import CameraImageQueue, ExposureDeadline
+from .capture_health import CameraImageQueue, CaptureHealth, ExposureDeadline
 from . import camera as camera_module
 
 from .utils import IndiAllSkyDateCalcs
@@ -41,6 +41,7 @@ from .exceptions import CameraException
 from .exceptions import TimeOutException
 from .exceptions import TemperatureException
 
+from .worker_init import configure_worker_logging
 from .flask import create_app
 from .flask import db
 from .flask.miscDb import miscDb
@@ -221,7 +222,7 @@ class CaptureWorker(Process):
         sensors_user_av,
         night_av,
         astro_av,
-        health,
+        health=None,
     ):
 
         super(CaptureWorker, self).__init__()
@@ -233,7 +234,7 @@ class CaptureWorker(Process):
         self.error_q = error_q
         self.capture_q = capture_q
         self.image_q = image_q
-        self.health = health
+        self.health = health if health is not None else CaptureHealth()
         self.video_q = video_q
         self.upload_q = upload_q
 
@@ -247,9 +248,9 @@ class CaptureWorker(Process):
         self.night_av = night_av
         self.astro_av = astro_av
 
-        self._miscDb = miscDb(self.config)
-        self._expUtils = IndiAllSkyExposureUtils(self.config, self.exposure_av, self.gain_av, self.binning_av)
-        self._dateCalcs = IndiAllSkyDateCalcs(self.config, self.position_av)
+        self._miscDb = None
+        self._expUtils = None
+        self._dateCalcs = None
 
         self.next_forced_transition_time = None
 
@@ -330,11 +331,17 @@ class CaptureWorker(Process):
 
 
     def run(self):
+        configure_worker_logging()
+
         # setup signal handling after detaching from the main process
         signal.signal(signal.SIGHUP, self.sighup_handler_worker)
         signal.signal(signal.SIGTERM, self.sigterm_handler_worker)
         signal.signal(signal.SIGINT, self.sigint_handler_worker)
         signal.signal(signal.SIGALRM, self.sigalarm_handler_worker)
+
+        self._miscDb = miscDb(self.config)
+        self._expUtils = IndiAllSkyExposureUtils(self.config, self.exposure_av, self.gain_av, self.binning_av)
+        self._dateCalcs = IndiAllSkyDateCalcs(self.config, self.position_av)
 
 
         ### use this as a method to log uncaught exceptions
@@ -377,12 +384,14 @@ class CaptureWorker(Process):
         frame_start_time = time.monotonic()
         waiting_for_frame = False
         waiting_for_sqm_frame = False
+        waiting_for_frame_busy_seen = False
 
         camera_ready = False
         exposure_state = 'unset'
         self.health.capture_stage('idle')
 
         self.reconfigure_camera = True  # reconfigure on first run
+        current_status = constants.STATUS_RUNNING
 
 
         self.next_forced_transition_time = self._dateCalcs.getNextDayNightTransition().timestamp()
@@ -560,6 +569,7 @@ class CaptureWorker(Process):
                         now_time = time.time()
                         self._miscDb.setState('WATCHDOG', int(now_time))
                         self._miscDb.setState('STATUS', constants.STATUS_PAUSED)
+                        current_status = constants.STATUS_PAUSED
 
                     if self._shutdown:
                         logger.warning('Shutting down')
@@ -585,9 +595,14 @@ class CaptureWorker(Process):
                     logger.info('Daytime capture disabled')
                     self.generate_timelapse_flag = False
 
+                    with self.night_av.get_lock():
+                        self.night_av[constants.NIGHT_NIGHT] = int(self.night)
+                        self.night_av[constants.NIGHT_MOONMODE] = int(self.moonmode)
+
                     now_time = time.time()
                     self._miscDb.setState('WATCHDOG', int(now_time))
                     self._miscDb.setState('STATUS', constants.STATUS_SLEEPING)
+                    current_status = constants.STATUS_SLEEPING
 
                     if self._shutdown:
                         logger.warning('Shutting down')
@@ -602,6 +617,9 @@ class CaptureWorker(Process):
                     time.sleep(31)  # prime number
                     continue
 
+                elif current_status != constants.STATUS_RUNNING:
+                    self._miscDb.setState('STATUS', constants.STATUS_RUNNING)
+                    current_status = constants.STATUS_RUNNING
 
                 # Poll the driver independently of wall-clock/NTP changes.
                 loop_end = time.monotonic() + 11
@@ -611,6 +629,8 @@ class CaptureWorker(Process):
                     monotonic_now = time.monotonic()
                     self.health.pulse.value = int(monotonic_now)
                     camera_ready, exposure_state = self.indiclient.getCcdExposureStatus()
+                    if waiting_for_frame and not camera_ready:
+                        waiting_for_frame_busy_seen = True
                     action = self.deadline.poll(monotonic_now, camera_ready, self.health.frames.value,
                                                 failed=(exposure_state == 'ERROR'), stopping=self._shutdown,
                                                 unfinished=bool(self.health.unfinished.value))
@@ -652,6 +672,15 @@ class CaptureWorker(Process):
                     self.activity.set(self.camera_id, 'Waiting for next exposure')
                     self.health.capture_stage('idle')
 
+                    if waiting_for_frame and not waiting_for_frame_busy_seen and (monotonic_now - frame_start_time) < 1.0:
+                        # camera reports ready, but we never saw it go busy for *this*
+                        # exposure -- likely a stale state read racing the new exposure
+                        # submission, not a real completion.  Keep waiting, up to a 1s
+                        # safety net in case a very fast exposure's busy state is missed
+                        # entirely between polls.
+                        continue
+
+
                     if waiting_for_frame:
                         frame_elapsed = monotonic_now - frame_start_time
                         frame_delta = frame_elapsed - self._expUtils.EXPOSURE_CURRENT
@@ -665,10 +694,10 @@ class CaptureWorker(Process):
                         if frame_delta < -1:
 
                             if self.config['CAMERA_INTERFACE'].startswith('pycurl'):
-                                ### camera does not obey expsoure values
+                                ### camera does not obey exposure values
                                 pass
                             elif self.config['CAMERA_INTERFACE'] == 'indi_passive':
-                                ### camera does not obey expsoure values
+                                ### camera does not obey exposure values
                                 pass
                             else:
                                 logger.error('%0.6fs EXPOSURE RECEIVED IN %0.3fs.  POSSIBLE CAMERA PROBLEM.', self._expUtils.EXPOSURE_CURRENT, frame_elapsed)
@@ -781,6 +810,7 @@ class CaptureWorker(Process):
 
                         camera_ready = False
                         waiting_for_frame = True
+                        waiting_for_frame_busy_seen = False
 
 
                         # if the image queue grows too large, introduce delays to new exposures
@@ -1482,17 +1512,22 @@ class CaptureWorker(Process):
 
 
         # sanity check
+        if self.night_av[constants.NIGHT_NIGHT]:
+            minimum_exposure = self._expUtils.EXPOSURE_MIN_NIGHT
+        else:
+            minimum_exposure = self._expUtils.EXPOSURE_MIN_DAY
+
         if ccd_exposure_default > maximum_exposure:
             ccd_exposure_default = maximum_exposure
-        if ccd_exposure_default < ccd_min_exp:
-            ccd_exposure_default = ccd_min_exp
+        if ccd_exposure_default < minimum_exposure:
+            ccd_exposure_default = minimum_exposure
 
 
         # sanity check
         if ccd_gain_default > gain_night:
             ccd_gain_default = gain_night
         if ccd_gain_default < gain_day:
-            ccd_exposure_default = gain_day
+            ccd_gain_default = gain_day
 
 
         if self._expUtils.EXPOSURE_CURRENT < 0:
@@ -1587,7 +1622,7 @@ class CaptureWorker(Process):
             # Raspberry PI HQ Camera requires an initial throw away exposure of over 6s
             # in order to take exposures longer than 7s
             logger.info('Taking throw away exposure for rpicam')
-            self.shoot(7.0, self._expUtils.GAIN_MIN, sync=True, timeout=20.0)
+            self.shoot(7.0, self._expUtils.GAIN_MIN_DAY, self._expUtils.BINNING_DAY, sync=True, timeout=20.0)
 
 
     def _periodic_tasks(self):
@@ -1646,6 +1681,17 @@ class CaptureWorker(Process):
 
 
     def getExternalTemperature(self, script_path):
+        """Run the temperature script and return its reading as a float.
+
+        The script receives an output filename in the TEMP_JSON environment
+        variable and must write a JSON object with a "temp" value there.
+
+        Raises TemperatureException if the script is not a file, is empty, is not
+        readable and executable, fails to launch, exits non-zero or runs longer
+        than three seconds, or if its output is missing, unreadable, not valid
+        JSON, lacks "temp" or has a non-numeric string value. Other unsupported
+        value types may raise TypeError.
+        """
         temp_script_p = Path(script_path)
 
         logger.info('Running external script for temperature: %s', temp_script_p)
@@ -2056,6 +2102,32 @@ class CaptureWorker(Process):
             self.night_av[constants.NIGHT_NIGHT] = int(self.night)
             self.night_av[constants.NIGHT_MOONMODE] = int(self.moonmode)
 
+        # Ensure next gain and binning respect the active mode limits immediately
+        if self.night:
+            if self.moonmode:
+                gain_min = self._expUtils.GAIN_MIN_MOONMODE
+                gain_max = self._expUtils.GAIN_MAX_MOONMODE
+                binning_next = self._expUtils.BINNING_MOONMODE
+            else:
+                gain_min = self._expUtils.GAIN_MIN_NIGHT
+                gain_max = self._expUtils.GAIN_MAX_NIGHT
+                binning_next = self._expUtils.BINNING_NIGHT
+        else:
+            gain_min = self._expUtils.GAIN_MIN_DAY
+            gain_max = self._expUtils.GAIN_MAX_DAY
+            binning_next = self._expUtils.BINNING_DAY
+
+        if self._expUtils.GAIN_NEXT < gain_min:
+            logger.info('Clamping next gain from %0.3f to %0.3f for new mode', self._expUtils.GAIN_NEXT, gain_min)
+            self._expUtils.GAIN_NEXT = gain_min
+        elif self._expUtils.GAIN_NEXT > gain_max:
+            logger.info('Clamping next gain from %0.3f to %0.3f for new mode', self._expUtils.GAIN_NEXT, gain_max)
+            self._expUtils.GAIN_NEXT = gain_max
+
+        if self._expUtils.BINNING_NEXT != binning_next:
+            logger.info('Updating next binning from %d to %d for new mode', self._expUtils.BINNING_NEXT, binning_next)
+            self._expUtils.BINNING_NEXT = binning_next
+
 
     def detectNight(self):
         obs = ephem.Observer()
@@ -2314,7 +2386,7 @@ class CaptureWorker(Process):
 
         logger.warning('Disabling NTP time sync')
         manager.SetNTP(False, False)  # disable time sync
-        time.sleep(5.0)  # give enough time for time sync to diable
+        time.sleep(5.0)  # give enough time for time sync to disable
 
         r2 = manager.SetTime(epoch_msec, False, False)
 

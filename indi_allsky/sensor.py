@@ -13,6 +13,9 @@ from multiprocessing import Process
 from . import constants
 from .sensor_health import SensorHealth, SensorRetry
 
+
+from .worker_init import configure_worker_logging
+
 from .devices import generic as indi_allsky_gpios
 from .devices import dew_heaters
 from .devices import fans
@@ -128,6 +131,8 @@ class SensorWorker(Process):
 
 
     def run(self):
+        configure_worker_logging()
+
         # setup signal handling after detaching from the main process
         signal.signal(signal.SIGHUP, self.sighup_handler_worker)
         signal.signal(signal.SIGTERM, self.sigterm_handler_worker)
@@ -471,7 +476,12 @@ class SensorWorker(Process):
             with self.sensors_user_av.get_lock():
                 self.sensor_health.invalidate(sensor.slot, sensor.METADATA['count'])
             return
-        values = tuple(float(x) if x is not None else None for x in result['data'])
+        values = []
+        for raw in result['data']:
+            try:
+                values.append(float(raw))
+            except (TypeError, ValueError, OverflowError):
+                values.append(float('nan'))
         if not values:
             # Some drivers deliberately return an empty cache until warmed up.
             return
@@ -495,7 +505,8 @@ class SensorWorker(Process):
         with self.sensors_user_av.get_lock():
             self.sensor_health.invalidate(sensor.slot, sensor.METADATA['count'])
             for j, (value, stamp) in enumerate(zip(values, stamps)):
-                if value is None or not math.isfinite(value) or stamp <= 0:
+                if not math.isfinite(value) or stamp <= 0:
+                    self.sensors_user_av[sensor.slot + j] = float('nan')
                     continue
                 self.sensors_user_av[sensor.slot + j] = value
                 self.sensor_health.expires[sensor.slot + j] = stamp + fresh_for
@@ -541,12 +552,16 @@ class SensorWorker(Process):
                     retry.success()
                 elif completed - retry.last_observed > max(60, 2 * getattr(sensor, 'next_run_offset', 0) + self.next_run_offset):
                     raise SensorReadException('No new measurement within the expected interval')
-            except (SensorException, SensorReadException, DeviceControlException, OSError,
-                    ValueError, RuntimeError, IndexError, TypeError, OverflowError, ImportError) as exc:
+            except Exception as exc:
+                # A driver failure (including malformed remote data) must not
+                # prevent sampling the other devices in this cycle.
                 with self.sensors_user_av.get_lock():
-                    self.sensor_health.invalidate(slot, factory.METADATA['count'])
+                    count = factory.METADATA['count']
+                    self.sensor_health.invalidate(slot, count)
+                    for channel in range(slot, min(slot + count, len(self.sensors_user_av))):
+                        self.sensors_user_av[channel] = float('nan')
                 retry.failures += 1
-                logger.error('Sensor %s (%s) failed: %s', 'ABCDEF'[i], label, exc)
+                logger.exception('Sensor %s (%s) failed: %s', 'ABCDEF'[i], label, exc)
                 if self.sensors[i] is None or retry.failures >= 3:
                     self._close_sensor(i)
                     retry.retry_later(time.monotonic())

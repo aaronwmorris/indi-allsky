@@ -212,7 +212,7 @@ class TimelapseGenerator(object):
             prepared_count = self.pre_processor.main(file_list_ordered, activity=self.activity)
             if prepared_count is not None:
                 frame_count = prepared_count
-            source = ['-f', 'image2', '-i', str(self.pre_processor.seqfolder / ('%05d.' + self.config['IMAGE_FILE_TYPE']))]
+            source = ['-f', 'image2', '-i', str(self.pre_processor.seqfolder / ('%05d.' + self.pre_processor.image_file_type))]
 
 
         start = time.time()

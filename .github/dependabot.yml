@@ -1,8 +1,10 @@
 version: 2
 updates:
-  # Python Dependencies (requirements/*.txt)
+  # Python Dependencies (requirements/*.txt - subdirectories like legacy/ are excluded)
   - package-ecosystem: "pip"
     directory: "/requirements"
+    exclude-paths:
+      - "requirements/legacy/**"
     schedule:
       interval: "monthly"
     open-pull-requests-limit: 10

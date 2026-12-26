@@ -12,7 +12,7 @@ class IndiAllskyStacker(object):
     def __init__(self, config, mask=None):
         self.config = config
 
-        self._sqm_mask_dict = mask  # sqm mask is not used
+        self._sqm_mask_dict = mask  # SQM mask data is not applied during registration
 
         self._stack_mask_dict = dict()
         for binning in self._sqm_mask_dict.keys():
@@ -24,8 +24,8 @@ class IndiAllskyStacker(object):
         self._min_area = 10
 
         self.hist_rotation = list()
-        self._rotation_dev = 3  # rotation may not exceed this deviation
-        self._scale_limit = 0.97  # scale may not exceed this value (+/-)
+        self._rotation_dev = 3  # multiplier applied to rotation standard deviation
+        self._scale_limit = 0.97  # minimum acceptable absolute scale
         self._history_min_vals = 15
 
 
@@ -118,6 +118,12 @@ class IndiAllskyStacker(object):
 
 
     def register(self, stack_i_ref_list, binning, max_bit_depth):
+        """Align each stack image to the first and return the usable results.
+
+        Stars are matched within the SQM region, or a central region if none is
+        configured. Images with failed or implausible transforms are skipped. The
+        result starts with the unchanged first (reference) image.
+        """
         logger.info('Starting image registration')
 
 
@@ -126,7 +132,7 @@ class IndiAllskyStacker(object):
 
 
         if isinstance(self._stack_mask_dict[binning], type(None)):
-            # This only needs to be done once if a mask is not provided
+            # Generate and cache the stacking mask when it is missing for this binning.
             self._generateStackMask(reference_i_ref.opencv_data, binning)
 
 
@@ -160,10 +166,10 @@ class IndiAllskyStacker(object):
 
             # detection_sigma default = 5
             # max_control_points default = 50
-            # min_area default = 5
+            # min_area default = 10
 
             try:
-                ### Find transform using a crop of the image
+                ### Find transform using masked images
                 transform, (source_list, target_list) = astroalign.find_transform(
                     i_masked,
                     reference_masked,
@@ -209,10 +215,10 @@ class IndiAllskyStacker(object):
                 last_rotation = transform.rotation
 
 
-                # if the new scale exceeds the limit, do not apply the transform
-                # scale should almost always be +/- 0.99
+                # if the absolute scale is below the minimum, do not apply the transform
+                # Scale should normally remain close to 1.0
                 if abs(transform.scale) < self._scale_limit:
-                    logger.error('Scale %0.6f exceeded limit of +/- %0.2f', transform.scale, self._scale_limit)
+                    logger.error('Scale %0.6f is below minimum absolute scale of %0.2f', transform.scale, self._scale_limit)
                     continue
 
 

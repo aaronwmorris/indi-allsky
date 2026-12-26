@@ -202,8 +202,8 @@ class IndiAllskyDenoise(object):
         """Return ``True`` when the current local hour should allow star masking.
 
         The rule is hardwired to 17:00–05:00.  Having a separate method makes it
-        easy to override during tests without touching the global
-        ``datetime`` module (which is immutable).
+        easy to override during tests without patching the module-level
+        ``datetime`` dependency.
         """
         now = datetime.datetime.now()
         return (now.hour >= 17) or (now.hour < 5)
