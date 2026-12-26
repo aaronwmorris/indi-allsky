@@ -145,7 +145,7 @@ class TimelapseGenerator(object):
             '-f', 'image2',
             #'-start_number', '0',
             #'-pattern_type', 'glob',
-            '-i', '{0:s}/%05d.{1:s}'.format(str(seqfolder), self.config['IMAGE_FILE_TYPE']),
+            '-i', '{0:s}/%05d.{1:s}'.format(str(seqfolder), self.pre_processor.image_file_type),
             '-c:v', '{0:s}'.format(self.codec),
             '-b:v', '{0:s}'.format(self.bitrate),
             #'-filter:v', 'setpts=50*PTS',
