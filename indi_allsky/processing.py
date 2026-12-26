@@ -53,12 +53,6 @@ from .exceptions import BadImage
 from .exceptions import KeogramMismatchException
 
 
-try:
-    import rawpy  # not available in all cases
-except ImportError:
-    rawpy = None
-
-
 logger = logging.getLogger('indi_allsky')
 
 
@@ -700,8 +694,10 @@ class ImageProcessor(object):
                 hdulist[0].header['ORIGIN'] = camera.owner
 
         elif image_type == 'DNG':
-            if not rawpy:
-                raise Exception('*** rawpy module not available ***')
+            try:
+                import rawpy  # lazy import to avoid OpenMP initialization before fork
+            except ImportError as e:
+                raise Exception('*** rawpy module not available ***') from e
 
             # DNG raw
             try:
@@ -1295,15 +1291,19 @@ class ImageProcessor(object):
                     black_level_scaled = int(libcamera_black_level) >> (16 - self.max_bit_depth)
                     logger.info('Black level (scaled): %d', black_level_scaled)
 
-                    # use opencv to prevent underruns
-                    i_ref.hdulist[0].data = cv2.subtract(i_ref.hdulist[0].data, black_level_scaled)
+                    # use numpy to prevent underflows and handle CHW (3, H, W) arrays
+                    data = i_ref.hdulist[0].data
+                    black_level_val = data.dtype.type(max(0, black_level_scaled))
+                    i_ref.hdulist[0].data = numpy.maximum(data, black_level_val) - black_level_val
 
                     i_ref.calibrated = True
             elif manual_offset:
                 manual_offset_scaled = int(manual_offset) >> (16 - self.max_bit_depth)
                 logger.info('Applying manual offset (scaled): %d', manual_offset_scaled)
 
-                i_ref.hdulist[0].data = cv2.subtract(i_ref.hdulist[0].data, manual_offset_scaled)
+                data = i_ref.hdulist[0].data
+                manual_offset_val = data.dtype.type(max(0, manual_offset_scaled))
+                i_ref.hdulist[0].data = numpy.maximum(data, manual_offset_val) - manual_offset_val
 
 
     def _apply_calibration(self, i_ref):
@@ -1334,7 +1334,7 @@ class ImageProcessor(object):
             if not bpm_entry:
                 #logger.warning('Temperature matched bad pixel map not found: %0.2fc', self.sensors_temp_av[constants.SENSOR_TEMP_CCD_TEMP])
 
-                # pick a bad pixel map that matches the exposure at the hightest temperature found
+                # pick a bad pixel map that matches the exposure at the highest temperature found
                 bpm_entry = IndiAllSkyDbBadPixelMapTable.query\
                     .filter(IndiAllSkyDbBadPixelMapTable.camera_id == i_ref.camera_id)\
                     .filter(IndiAllSkyDbBadPixelMapTable.active == sa_true())\
@@ -1387,7 +1387,7 @@ class ImageProcessor(object):
         if not dark_frame_entry:
             #logger.warning('Temperature matched dark not found: %0.2fc', self.sensors_temp_av[constants.SENSOR_TEMP_CCD_TEMP])
 
-            # pick a dark frame that matches the exposure at the hightest temperature found
+            # pick a dark frame that matches the exposure at the highest temperature found
             dark_frame_entry = IndiAllSkyDbDarkFrameTable.query\
                 .filter(IndiAllSkyDbDarkFrameTable.camera_id == i_ref.camera_id)\
                 .filter(IndiAllSkyDbDarkFrameTable.active == sa_true())\
@@ -1505,7 +1505,7 @@ class ImageProcessor(object):
                     pass
 
 
-            data_calibrated = cv2.subtract(data, master_dark)
+            data_calibrated = numpy.maximum(data, master_dark) - master_dark
         elif data.dtype.type == numpy.uint8:
             if self.config.get('IMAGE_CALIBRATE_FIX_HOLES'):
                 hole_thold = self.config.get('IMAGE_CALIBRATE_HOLE_THOLD', 30)
@@ -1526,7 +1526,7 @@ class ImageProcessor(object):
                     i_ref.hole_mask = numpy.maximum.reduce([master_dark[0], master_dark[1], master_dark[2]]) > int(255 * (hole_thold / 100))
 
 
-            data_calibrated = cv2.subtract(data, master_dark)
+            data_calibrated = numpy.maximum(data, master_dark) - master_dark
         else:
             # this should never happen
             raise CalibrationNotFound('Unknown image data type: {0:s}'.format(str(data.dtype.type)))
@@ -1621,7 +1621,7 @@ class ImageProcessor(object):
 
     def _calculate_8bit_adu(self, i_ref):
         if isinstance(self._adu_mask_dict[i_ref.binning], type(None)):
-            # This only needs to be done once if a mask is not provided
+            # Generate and cache the ADU mask when it is missing for this binning.
             self._generateAduMask(self.image, i_ref.binning)
 
 
@@ -1936,7 +1936,7 @@ class ImageProcessor(object):
         mod_width = rot_width % 2
 
         if mod_height or mod_width:
-            # width and height needs to be divisible by 2 for timelapse
+            # width and height need to be divisible by 2 for timelapse
             crop_height = rot_height - mod_height
             crop_width = rot_width - mod_width
 
@@ -2306,9 +2306,9 @@ class ImageProcessor(object):
         except ZeroDivisionError:
             kr = k / 0.1
 
-        b = cv2.addWeighted(src1=b, alpha=kb, src2=0, beta=0, gamma=0)
-        g = cv2.addWeighted(src1=g, alpha=kg, src2=0, beta=0, gamma=0)
-        r = cv2.addWeighted(src1=r, alpha=kr, src2=0, beta=0, gamma=0)
+        b = cv2.multiply(b, kb)
+        g = cv2.multiply(g, kg)
+        r = cv2.multiply(r, kr)
 
         self.image = cv2.merge([b, g, r])
 
@@ -3308,10 +3308,12 @@ class ImageProcessor(object):
 
         # user sensors
         for i in range(60):
-            label_data['sensor_user_{0:d}'.format(i)] = self.sensors_user_av[i]
+            val = self.sensors_user_av[i]
+            label_data['sensor_user_{0:d}'.format(i)] = '' if math.isnan(val) else val
 
         for i in range(100, 110):
-            label_data['sensor_user_{0:d}'.format(i)] = self.sensors_user_av[i]
+            val = self.sensors_user_av[i]
+            label_data['sensor_user_{0:d}'.format(i)] = '' if math.isnan(val) else val
 
 
         # rain sensor state - scan TEMP_SENSOR A-F slots for FC-37 classname
@@ -4051,7 +4053,7 @@ class ImageProcessor(object):
         mod_width = pano_width % 2
 
         if mod_height or mod_width:
-            # width and height needs to be divisible by 2 for timelapse
+            # width and height need to be divisible by 2 for timelapse
             crop_width = pano_width - mod_width
 
             img_pano = img_pano[
@@ -4112,7 +4114,9 @@ class ImageProcessor(object):
         if not options.get('ENABLE') or (options.get('AUTO_ALIGN') and not geographic):
             return pano_data
 
-        return self._cardinal_dirs_label.panorama_label(pano_data, geographic=geographic)
+        if geographic:
+            return self._cardinal_dirs_label.panorama_label(pano_data, geographic=True)
+        return self._cardinal_dirs_label.panorama_label(pano_data)
 
 
     def circular_display(self, binning, aligned_sky=None):

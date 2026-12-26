@@ -10,6 +10,7 @@ import tempfile
 import random
 from pathlib import Path
 from collections import OrderedDict
+from copy import deepcopy
 from prettytable import PrettyTable
 import logging
 
@@ -598,6 +599,7 @@ class IndiAllSkyConfigBase(object):
             "MAP_LATITUDE"           : "",
             "MAP_LONGITUDE"          : "",
             "UPLOAD_IMAGE"           : True,
+            "ALLOW_RESEARCH"         : True,
             "INTERVAL"               : 10,
         },
         "SYNCAPI" : {
@@ -943,7 +945,7 @@ class IndiAllSkyConfigBase(object):
 class IndiAllSkyConfig(IndiAllSkyConfigBase):
 
     def __init__(self):
-        self._config = self.base_config.copy()  # populate initial values
+        self._config = deepcopy(self.base_config)  # isolate nested defaults between requests
 
         # fetch latest config
         config_entry = self._getConfigEntry()
@@ -1532,7 +1534,7 @@ class IndiAllSkyConfigUtil(IndiAllSkyConfig):
         locale.setlocale(locale.LC_ALL, '')
 
         # not calling parent constructor
-        self._config = self.base_config.copy()  # populate initial values
+        self._config = deepcopy(self.base_config)  # isolate nested defaults between requests
 
 
     def bootstrap(self, **kwargs):
@@ -1665,9 +1667,10 @@ class IndiAllSkyConfigUtil(IndiAllSkyConfig):
         initial_mtime = config_temp_p.stat().st_mtime
 
 
+        import subprocess
         while True:
             # execute until JSON is correctly formatted
-            os.system('editor {0:s}'.format(str(config_temp_p)))
+            subprocess.run(['editor', str(config_temp_p)], check=False)
 
             try:
                 with io.open(str(config_temp_p), 'r', encoding='utf-8') as f_config:

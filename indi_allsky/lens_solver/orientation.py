@@ -200,7 +200,7 @@ def recoverOrientation(detections, catalog, latitude, longitude, timestamp, init
                 rms = numpy.sqrt(numpy.mean(numpy.sum((predicted[pred]-matched)**2, axis=1)))
         altitude, heading, roll = _orientationValues(matrix)
         if altitude < -1e-8:
-            continue  # preserve the camera configuration's 0..90 degree range
+            continue
         altitude = max(0.0, altitude)  # round-off at a horizontal optical axis
         final = numpy.array([roll, 0., 0., *params[3:]])
         result = fitting._buildFitResult(final, min(counts), rms, gate, False)
@@ -321,7 +321,7 @@ def _horizonPoints(params, pose, width, height):
         width, height, lens_altitude=pose[0], pointing_azimuth=pose[1]))
 
 
-def _validateLensModel(fit, detections, width, height, project, pointing, for_sky_alignment):
+def _validateLensModel(fit, detections, width, height, project, pointing, for_sky_alignment=False):
     """A small pixel residual alone does not establish reliable camera pointing.
 
     Prefer a native lens law when curvature is not supported (BIC). Check both

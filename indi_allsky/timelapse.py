@@ -124,7 +124,7 @@ class TimelapseGenerator(object):
             stream = self.pre_processor.encoded_frames(file_list_ordered, suffix)
         else:
             self.pre_processor.main(file_list_ordered)
-            source = ['-f', 'image2', '-i', str(self.pre_processor.seqfolder / ('%05d.' + self.config['IMAGE_FILE_TYPE']))]
+            source = ['-f', 'image2', '-i', str(self.pre_processor.seqfolder / ('%05d.' + self.pre_processor.image_file_type))]
 
 
         start = time.time()

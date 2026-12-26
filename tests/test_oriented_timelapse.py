@@ -16,6 +16,7 @@ pytestmark = pytest.mark.skipif(not (shutil.which('ffmpeg') and shutil.which('ff
 
 
 @pytest.mark.parametrize('processor,extension,preserve_order', [
+    ('standard', 'mixed', False),  # capture format changed during the night
     ('standard', 'png', False),    # nightly movie, chronological input mtimes
     ('standard', 'jpg', True),     # mini movie, supplied capture order
     ('wrap_keogram', 'png', False),
@@ -23,7 +24,7 @@ pytestmark = pytest.mark.skipif(not (shutil.which('ffmpeg') and shutil.which('ff
 def test_each_archived_pose_places_north_up_and_east_left(tmp_path, processor, extension, preserve_order):
     width = 128
     center = width // 2
-    config = {'IMAGE_FOLDER': str(tmp_path), 'IMAGE_FILE_TYPE': extension,
+    config = {'IMAGE_FOLDER': str(tmp_path), 'IMAGE_FILE_TYPE': 'png' if extension == 'mixed' else extension,
               'IMAGE_FILE_COMPRESSION': {'png': 1, 'jpg': 95},
               'TIMELAPSE': {'IMAGE_CIRCLE': width}}
     generator = TimelapseGenerator(config, pre_processor_class=processor)
@@ -36,7 +37,8 @@ def test_each_archived_pose_places_north_up_and_east_left(tmp_path, processor, e
         cv2.circle(image, north, 5, (0, 250, 0), -1)
         cv2.circle(image, east, 5, (0, 0, 250), -1)
         cv2.circle(image, (center, center), 6, (60 + index * 80,) * 3, -1)
-        path = tmp_path / f'{index}.{extension}'
+        suffix = ('jpg', 'png', 'jpeg')[index] if extension == 'mixed' else extension
+        path = tmp_path / f'{index}.{suffix}'
         assert cv2.imwrite(str(path), image)
         os.utime(path, (1700000000 + index, 1700000000 + index))
         paths.append(path)

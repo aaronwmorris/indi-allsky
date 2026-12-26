@@ -37,7 +37,9 @@ from .smoke import IndiAllskySmokeUpdate
 from .satellite_download import IndiAllskyUpdateSatelliteData
 from .maskProcessing import MaskProcessor
 from .backup import IndiAllskyDatabaseBackup
+from .events import broadcast_media_complete
 
+from .worker_init import configure_worker_logging
 from .flask import create_app
 from .flask import db
 from .flask.miscDb import miscDb
@@ -81,6 +83,24 @@ logger = logging.getLogger('indi_allsky')
 
 
 class VideoWorker(Process):
+    # Only actions explicitly queued by IndiAllSky or the Flask views may run.
+    TASK_ACTIONS = {
+        'backupDatabase': (),
+        'expireData': ('camera_id',),
+        'generateAsi676mcCalibration': ('session_id',),
+        'generateKeogramStarTrails': ('timespec', 'night', 'camera_id'),
+        'generateMiniVideo': ('image_id', 'camera_id', 'pre_seconds', 'post_seconds', 'framerate', 'note'),
+        'generatePanoramaMiniVideo': ('image_id', 'camera_id', 'pre_seconds', 'post_seconds', 'framerate', 'note'),
+        'generatePanoramaVideo': ('timespec', 'night', 'camera_id'),
+        'generateVideo': ('timespec', 'night', 'camera_id'),
+        'sendAllskyMapPing': (),
+        'systemHealthCheck': (),
+        'updateAuroraData': ('camera_id',),
+        'updateSatelliteTleData': (),
+        'updateSmokeData': ('camera_id',),
+        'uploadAllskyEndOfNight': ('night', 'camera_id'),
+    }
+
 
     thumbnail_keogram_width = 1000
     thumbnail_keogram_height_opt = 350  # if image is taller than width, it is scaled using height instead
@@ -99,28 +119,24 @@ class VideoWorker(Process):
         upload_q,
         night_av,
         binning_av,
+        misc_q=None,
     ):
         super(VideoWorker, self).__init__()
 
         self.name = 'Video-{0:d}'.format(idx)
 
-        os.nice(19)  # lower priority
-
         self.config = config
 
         self.error_q = error_q
         self.video_q = video_q
+        self.misc_q = misc_q
         self.upload_q = upload_q
 
         self.night_av = night_av
         self.binning_av = binning_av
 
-        self._miscDb = miscDb(self.config)
-        self._miscUpload = miscUpload(
-            self.config,
-            self.upload_q,
-            self.night_av,
-        )
+        self._miscDb = None
+        self._miscUpload = None
 
         self.f_lock = None
 
@@ -165,11 +181,24 @@ class VideoWorker(Process):
 
 
     def run(self):
+        configure_worker_logging()
+        try:
+            os.nice(19)  # lower priority
+        except OSError:
+            pass
+
         # setup signal handling after detaching from the main process
         signal.signal(signal.SIGHUP, self.sighup_handler_worker)
         signal.signal(signal.SIGTERM, self.sigterm_handler_worker)
         signal.signal(signal.SIGINT, self.sigint_handler_worker)
         signal.signal(signal.SIGALRM, self.sigalarm_handler_worker)
+
+        self._miscDb = miscDb(self.config)
+        self._miscUpload = miscUpload(
+            self.config,
+            self.upload_q,
+            self.night_av,
+        )
 
 
         # Calibration has its own serial thread so a long retained-FITS scan
@@ -182,6 +211,14 @@ class VideoWorker(Process):
         )
         calibration_thread.start()
 
+        if self.misc_q is not None:
+            misc_thread = threading.Thread(
+                target=self._miscTaskWorker,
+                name='{0:s}-misc-tasks'.format(self.name),
+                daemon=True,
+            )
+            misc_thread.start()
+
         ### use this as a method to log uncaught exceptions
         try:
             self.saferun()
@@ -191,6 +228,29 @@ class VideoWorker(Process):
             raise e
         finally:
             self._asi676mc_calibration_q.put(None)
+            if self.misc_q is not None:
+                try:
+                    self.misc_q.put_nowait({'stop' : True})
+                except Exception:
+                    pass
+
+
+    def _miscTaskWorker(self):
+        """Process lightweight periodic network/data tasks without blocking on ffmpeg."""
+        while not self._shutdown:
+            try:
+                m_dict = self.misc_q.get(timeout=61)  # prime number
+            except queue.Empty:
+                continue
+
+            if m_dict.get('stop') or self._shutdown:
+                return
+
+            try:
+                with app.app_context():
+                    self.processTask(m_dict)
+            except Exception:
+                logger.exception('Unhandled error in misc task worker')
 
 
     def saferun(self):
@@ -218,6 +278,11 @@ class VideoWorker(Process):
 
 
     def processTask(self, v_dict):
+        """Validate and dispatch one queued video task.
+
+        Invalid task data, missing required arguments, or unknown actions are
+        marked failed before the task enters RUNNING.
+        """
         task_id = v_dict['task_id']
 
         try:
@@ -232,22 +297,49 @@ class VideoWorker(Process):
             return
 
 
-        task.setRunning()
+        if not isinstance(task.data, dict):
+            logger.error('Invalid task data for video task %d', task.id)
+            task.setFailed('Invalid task data: expected an object')
+            return
 
-
-        action = task.data['action']
+        action = task.data.get('action')
         kwargs = task.data.get('kwargs', {})
 
-
-        try:
-            action_method = getattr(self, action)
-        except AttributeError:
-            logger.error('Unknown action: %s', action)
+        if not isinstance(kwargs, dict):
+            logger.error('Invalid arguments for video task %d', task.id)
+            task.setFailed('Invalid task arguments: expected an object')
             return
 
 
-        # perform the action
-        action_method(task, **kwargs)
+        if not isinstance(action, str) or action not in self.TASK_ACTIONS:
+            logger.error('Unknown action: %s', action)
+            task.setFailed('Unknown action: {0}'.format(action))
+            return
+
+
+        action_method = getattr(self, action, None)
+        if not callable(action_method):
+            logger.error('Unknown action: %s', action)
+            task.setFailed('Unknown action: {0}'.format(action))
+            return
+
+
+        missing = [name for name in self.TASK_ACTIONS[action] if name not in kwargs]
+        if missing:
+            message = 'Missing required task arguments: {0}'.format(', '.join(missing))
+            logger.error('Invalid arguments for video task %d: %s', task.id, message)
+            task.setFailed(message)
+            return
+
+
+        task.setRunning()
+
+
+        try:
+            action_method(task, **kwargs)
+        except (KeyError, TypeError, ValueError):
+            logger.exception('Video task %d failed while processing action %s', task.id, action)
+            task.setFailed('Video task failed; check logs')
 
 
     def _loadAsi676mcCalibrationDatabase(self, source_details, progress_callback):
@@ -775,6 +867,13 @@ class VideoWorker(Process):
 
             task.setFailed('Failed to generate timelapse: {0:s}'.format(str(video_file)))
             return
+
+
+        # the video is written and marked successful; announce it before the uploads
+        if video_file.exists():
+            broadcast_media_complete('timelapse_complete', video_entry)
+        else:
+            logger.error('Timelapse reported success but %s does not exist', video_file)
 
 
         task.setSuccess('Generated timelapse: {0:s}'.format(str(video_file)))
@@ -1905,6 +2004,7 @@ class VideoWorker(Process):
             keogram_file.relative_to(self.image_dir),
             camera.id,
             keogram_metadata,
+            broadcast=False,  # keogram_complete is sent once the file is written
         )
 
 
@@ -1913,6 +2013,7 @@ class VideoWorker(Process):
                 startrail_file.relative_to(self.image_dir),
                 camera.id,
                 startrail_metadata,
+                broadcast=False,  # startrail_complete is sent once the file is written
             )
         else:
             startrail_entry = None
@@ -2174,6 +2275,9 @@ class VideoWorker(Process):
 
 
             if keogram_file.exists():
+                # the keogram is written and marked successful; announce it before the uploads
+                broadcast_media_complete('keogram_complete', keogram_entry)
+
                 self._miscUpload.s3_upload_keogram(keogram_entry, keogram_metadata)
                 self._miscUpload.syncapi_keogram(keogram_entry, keogram_metadata)
                 self._miscUpload.upload_keogram(keogram_entry)
@@ -2190,6 +2294,9 @@ class VideoWorker(Process):
 
 
             if startrail_file.exists():
+                # the star trail image is written and marked successful; announce it before the uploads
+                broadcast_media_complete('startrail_complete', startrail_entry)
+
                 self._miscUpload.syncapi_startrail(startrail_entry, startrail_metadata)  # syncapi before S3
                 self._miscUpload.s3_upload_startrail(startrail_entry, startrail_metadata)
                 self._miscUpload.upload_startrail(startrail_entry)
@@ -2263,7 +2370,7 @@ class VideoWorker(Process):
                 sun_civilDawn_date = obs.previous_rising(sun).datetime()
         except ephem.NeverUpError:
             # northern hemisphere
-            sun_civilDawn_date = utcnow + timedelta(years=10)
+            sun_civilDawn_date = utcnow + timedelta(days=3650)
         except ephem.AlwaysUpError:
             # southern hemisphere
             sun_civilDawn_date = utcnow - timedelta(days=1)
@@ -2276,7 +2383,7 @@ class VideoWorker(Process):
             sun_civilTwilight_date = utcnow - timedelta(days=1)
         except ephem.NeverUpError:
             # southern hemisphere
-            sun_civilTwilight_date = utcnow + timedelta(years=10)
+            sun_civilTwilight_date = utcnow + timedelta(days=3650)
 
 
         data = {
@@ -2619,9 +2726,9 @@ class VideoWorker(Process):
 
             try:
                 d.rmdir()
-            except OSError as e:
-                logger.error('Cannot remove folder: %s', str(e))
             except PermissionError as e:
+                logger.error('Cannot remove folder: %s', str(e))
+            except OSError as e:
                 logger.error('Cannot remove folder: %s', str(e))
 
 
@@ -2813,7 +2920,7 @@ class VideoWorker(Process):
             mask_processor.rotate_angle()
 
 
-            # verticle flip
+            # vertical flip
             mask_processor.flip_v()
 
 

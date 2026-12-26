@@ -167,7 +167,7 @@ def test_duplicate_archive_path_is_not_an_independent_observation(station):
 
 def test_real_solver_returns_geographical_directions_from_a_fisheye_exposure(tmp_path):
     import numpy as np
-    from tests.test_lens_solver_solve import render_sky_image
+    from tests.lens_solver.test_solve import render_sky_image
     from indi_allsky.lens_solver import projectToPixels
     from indi_allsky.lens_solver.projection import precessCatalog
     from indi_allsky.lens_solver.catalog import loadCatalog
