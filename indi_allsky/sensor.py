@@ -741,8 +741,15 @@ class SensorWorker(Process):
                         self.sensors_user_av[i] = float('nan')
             except OSError as e:
                 logger.error('Sensor OSError: {0:s}'.format(str(e)))
-            except IOError as e:
-                logger.error('Sensor IOError: {0:s}'.format(str(e)))
+                # IOError is an alias of OSError on supported Python versions.
+                # Invalidate this sensor's readings rather than exposing stale data.
+                with self.sensors_user_av.get_lock():
+                    slot_count = sensor.METADATA.get('count', 1)
+                    for i in range(slot_count):
+                        self.sensors_user_av[sensor.slot + i] = float('nan')
+
+                    for i in sensor.METADATA.get('alias_slots', ()):
+                        self.sensors_user_av[i] = float('nan')
             except IndexError as e:
                 logger.error('Sensor slot error: {0:s}'.format(str(e)))
             except Exception as e:
