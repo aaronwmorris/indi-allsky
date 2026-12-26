@@ -6191,6 +6191,9 @@
     outline-color: var(--color-primary);
   }
   @media (width >= 40rem) {
+    .tw\:sm\:inline {
+      display: inline;
+    }
     .tw\:sm\:w-auto {
       width: auto;
     }
@@ -6217,6 +6220,13 @@
     }
     .tw\:sm\:p-6 {
       padding: calc(var(--tw-spacing) * 6);
+    }
+    .tw\:sm\:px-8 {
+      padding-inline: calc(var(--tw-spacing) * 8);
+    }
+    .tw\:sm\:text-3xl {
+      font-size: var(--tw-text-3xl);
+      line-height: var(--tw-leading, var(--tw-text-3xl--line-height));
     }
   }
   @media (width >= 64rem) {
