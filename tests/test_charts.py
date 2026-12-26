@@ -898,7 +898,11 @@ def test_latest_image_response_exposes_recorded_label_bounds_without_changing_le
     exec(compile(ast.Module(body=methods, type_ignores=[]), 'production-latest-image-bounds', 'exec'), namespace)
     query = MagicMock()
     image = SimpleNamespace(width=640, height=480, data={'chart_label_bounds': bounds}, getUrl=lambda **kwargs: '/image.jpg')
-    query.join.return_value.filter.return_value.order_by.return_value.first.return_value = image
+    # Keep every chained SQLAlchemy filter on the same query mock. The latest-image
+    # lookup now applies camera, time-window, and not-after filters before ordering.
+    query.join.return_value = query
+    query.filter.return_value = query
+    query.order_by.return_value.first.return_value = image
     view = SimpleNamespace(camera_now=datetime(2026, 10, 4), web_nonlocal_images=False, local_images_allowed=True, s3_prefix=None,
                            model=SimpleNamespace(query=query, camera=object(), createDate=column('createDate'), id=column('id')),
                            history_seconds=900, cameraSetup=MagicMock(), indi_allsky_config={}, capture_pause=False)
