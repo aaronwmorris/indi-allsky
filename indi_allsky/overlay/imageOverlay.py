@@ -122,8 +122,8 @@ class IndiAllSkyImageOverlay(object):
 
             client.setopt(pycurl.FOLLOWLOCATION, 1)
 
-            client.setopt(pycurl.SSL_VERIFYPEER, False)  # trust verification
-            client.setopt(pycurl.SSL_VERIFYHOST, False)  # host verfication
+            client.setopt(pycurl.SSL_VERIFYPEER, False)  # disable certificate verification
+            client.setopt(pycurl.SSL_VERIFYHOST, False)  # disable hostname verification
 
 
             # Inherit settings from filetransfer section

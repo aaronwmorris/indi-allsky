@@ -39,6 +39,12 @@ class IndiAllskySqm(object):
 
 
     def averageAdu(self, i_ref):
+        """Return the mean image level inside the configured SQM region.
+
+        Mono frames are measured directly; colour frames use the green
+        channel. The cached mask limits the measurement to the selected region
+        and can also exclude areas covered by an external mask.
+        """
         fits_data = i_ref.hdulist[0].data
 
         #logger.info('Exposure: %0.6f, gain: %0.1f', exposure, gain)
@@ -53,7 +59,7 @@ class IndiAllskySqm(object):
 
 
         if isinstance(self._sqm_mask_dict[i_ref.binning], type(None)):
-            # This only needs to be done once if a mask is not provided
+            # Generate and cache the SQM mask when it is missing for this binning.
             self._generateSqmMask(sqm_img, i_ref.binning)
 
 

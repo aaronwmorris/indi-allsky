@@ -99,7 +99,7 @@ class UploadSync(object):
             })
 
 
-        # not actually used but needed to initilize miscUpload
+        # not actually used but needed to initialize miscUpload
         self.night_av = Array('i', [
             -1,  # night, bogus initial value
             -1,  # moonmode, bogus initial value
@@ -591,6 +591,7 @@ class UploadSync(object):
                     image_metadata = {
                         'type'            : constants.IMAGE,
                         'createDate'      : entry.createDate.timestamp(),
+                        'dayDate'         : entry.dayDate.strftime('%Y%m%d'),
                         'utc_offset'      : entry.createDate.astimezone().utcoffset().total_seconds(),
                         'exposure'        : entry.exposure,
                         'exp_elapsed'     : entry.exp_elapsed,

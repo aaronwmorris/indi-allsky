@@ -156,7 +156,9 @@ class IndiAllSkyDbFileBase(db.Model):
     def getUrl(self, s3_prefix='', local=True):
         if not local:
             if self.remote_url:
-                return self.remote_url
+                if str(self.remote_url).startswith(('http://', 'https://')):
+                    return self.remote_url
+                return ''
             elif self.s3_key:
                 prefix = str(s3_prefix).rstrip('/')
                 key = str(self.s3_key).lstrip('/')
@@ -195,16 +197,36 @@ class IndiAllSkyDbFileBase(db.Model):
             return None
 
         import hashlib
-        import tempfile
-        import os
-        import time
+        import ipaddress
         import logging
+        import os
+        import socket
+        import tempfile
+        import time
+        from urllib.parse import urlsplit
 
         remote_url_str = str(remote_url)
+        parsed = urlsplit(remote_url_str)
+        if parsed.scheme not in ('http', 'https') or not parsed.hostname:
+            return None
+
+        try:
+            addr_infos = socket.getaddrinfo(parsed.hostname, None)
+            for info in addr_infos:
+                ip_obj = ipaddress.ip_address(info[4][0])
+                if not ip_obj.is_global:
+                    return None
+        except (OSError, ValueError):
+            return None
+
         suffix = filename_p.suffix if filename_p.suffix else '.fit'
 
         cache_dir = Path(tempfile.gettempdir()).joinpath('indi_allsky_cache')
-        cache_dir.mkdir(parents=True, exist_ok=True)
+        cache_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        try:
+            cache_dir.chmod(0o700)
+        except OSError:
+            pass
 
         url_hash = hashlib.sha256(remote_url_str.encode('utf-8')).hexdigest()
         cached_path = cache_dir.joinpath(f"{url_hash}{suffix}")
@@ -212,14 +234,19 @@ class IndiAllSkyDbFileBase(db.Model):
         if cached_path.is_file() and cached_path.stat().st_size > 0:
             return cached_path
 
+        max_bytes = 128 * 1024 * 1024
         temp_path = cached_path.with_suffix(f".tmp_{os.getpid()}_{time.time_ns()}")
         try:
             import requests
-            with requests.get(remote_url_str, stream=True, timeout=timeout) as r:
+            with requests.get(remote_url_str, stream=True, timeout=timeout, allow_redirects=False) as r:
                 r.raise_for_status()
+                total_bytes = 0
                 with open(temp_path, 'wb') as f:
                     for chunk in r.iter_content(chunk_size=65536):
                         if chunk:
+                            total_bytes += len(chunk)
+                            if total_bytes > max_bytes:
+                                raise ValueError('Remote asset exceeds maximum size')
                             f.write(chunk)
 
             temp_path.replace(cached_path)
