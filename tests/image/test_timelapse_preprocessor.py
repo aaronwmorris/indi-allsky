@@ -1,10 +1,12 @@
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 import numpy as np
 import cv2
 import pytest
 from PIL import Image
 
+from indi_allsky.exceptions import TimelapseException
 from indi_allsky.timelapse_preprocessor.preProcessorBase import PreProcessorBase
 from indi_allsky.timelapse_preprocessor.preProcessorStandard import PreProcessorStandard
 from indi_allsky.timelapse_preprocessor.preProcessorWrapKeogram import PreProcessorWrapKeogram
@@ -42,6 +44,81 @@ def test_preprocessor_standard(tmp_path):
     # Verify symlinks were created in seqfolder
     assert (proc.seqfolder / "00000.jpg").exists()
     assert (proc.seqfolder / "00001.jpg").exists()
+
+
+def test_preprocessor_standard_other_type(tmp_path):
+    # images saved before IMAGE_FILE_TYPE was changed
+    config = {
+        'IMAGE_FOLDER': str(tmp_path),
+        'IMAGE_FILE_TYPE': 'jpg',
+    }
+    proc = PreProcessorStandard(config)
+
+    img1 = tmp_path / "img1.png"
+    img2 = tmp_path / "img2.png"
+    img1.touch()
+    img2.touch()
+
+    proc.main([img1, img2])
+    assert proc.image_file_type == 'png'
+    assert (proc.seqfolder / "00000.png").resolve() == img1.resolve()
+    assert (proc.seqfolder / "00001.png").resolve() == img2.resolve()
+    assert not (tmp_path / "scratch").exists()
+
+
+@pytest.mark.parametrize('image_file_type', ['jpg', 'png', 'tif'])
+def test_preprocessor_standard_mixed_types(tmp_path, image_file_type):
+    config = {
+        'IMAGE_FOLDER': str(tmp_path),
+        'IMAGE_FILE_TYPE': image_file_type,
+        'IMAGE_FILE_COMPRESSION': {'jpg': 90, 'png': 5},
+    }
+    proc = PreProcessorStandard(config)
+
+    file_list = []
+    for i, suffix in enumerate(['png', 'tif', 'jpg', 'jpeg', 'png']):
+        img = tmp_path / f"img{i}.{suffix}"
+        cv2.imwrite(str(img), np.full((32, 32, 3), 40 * (i + 1), dtype=np.uint8))
+        file_list.append(img)
+
+    bad_png = tmp_path / "bad.png"
+    bad_png.write_bytes(b"not a valid png")
+    file_list.insert(1, bad_png)
+
+    proc.main(file_list)
+    assert proc.image_file_type == 'jpg'
+
+    frames = sorted(proc.seqfolder.iterdir())
+    assert [f.name for f in frames] == [f"{i:05d}.jpg" for i in range(6)]
+
+    # unreadable image keeps its place in the sequence
+    assert frames.pop(1).resolve() == bad_png.resolve()
+
+    for i, frame in enumerate(frames):
+        assert frame.read_bytes()[:2] == b"\xff\xd8"
+        assert cv2.imread(str(frame)).mean() == pytest.approx(40 * (i + 1), abs=2)
+
+    # jpegs are not converted
+    assert frames[2].resolve() == file_list[3].resolve()
+    assert frames[3].resolve() == file_list[4].resolve()
+
+
+def test_preprocessor_standard_convert_write_failure(tmp_path):
+    config = {
+        'IMAGE_FOLDER': str(tmp_path),
+        'IMAGE_FILE_TYPE': 'jpg',
+        'IMAGE_FILE_COMPRESSION': {'jpg': 90, 'png': 5},
+    }
+    proc = PreProcessorStandard(config)
+
+    img1 = tmp_path / "img1.png"
+    img2 = tmp_path / "img2.jpg"
+    cv2.imwrite(str(img1), np.zeros((32, 32, 3), dtype=np.uint8))
+    cv2.imwrite(str(img2), np.zeros((32, 32, 3), dtype=np.uint8))
+
+    with patch('cv2.imwrite', return_value=False):
+        with pytest.raises(TimelapseException, match='Failed to write'):
+            proc.main([img1, img2])
 
 
 def test_preprocessor_wrap_keogram(tmp_path):
