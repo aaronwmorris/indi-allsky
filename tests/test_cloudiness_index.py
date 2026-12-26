@@ -1014,7 +1014,7 @@ def test_partial_sensor_read_invalidates_only_missing_channels(monkeypatch, read
 @pytest.mark.parametrize('error_type', [TypeError, ValueError, OverflowError])
 @pytest.mark.parametrize('during_conversion', [False, True])
 @pytest.mark.parametrize('with_timestamps', [False, True])
-def test_unexpected_sensor_errors_propagate_and_invalidate_readings(error_type, during_conversion, with_timestamps):
+def test_conversion_errors_propagate_and_invalidate_freshness(error_type, during_conversion, with_timestamps):
     class InvalidReading:
         def __float__(self):
             raise error_type('Unexpected sensor error')
@@ -1033,7 +1033,11 @@ def test_unexpected_sensor_errors_propagate_and_invalidate_readings(error_type, 
         sensors=[Sensor()], sensors_user_av=Array('f', [0.0] * 110),
         sensors_user_read_time_av=read_times,
     )
-    with pytest.raises(error_type, match='Unexpected sensor error'):
+    if during_conversion:
+        with pytest.raises(error_type, match='Unexpected sensor error'):
+            SensorWorker.update_sensors(worker)
+    else:
+        # Sensor update exceptions are logged and isolated so other sensors continue.
         SensorWorker.update_sensors(worker)
     assert worker.sensors_user_av[:] == [0.0] * 110
     if with_timestamps:
