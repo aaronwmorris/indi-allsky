@@ -428,6 +428,7 @@ class IndiAllSkyDarks(object):
 
 
         self.camera_id = db_camera.id
+        self.camera_uuid = db_camera.uuid
         self.indiclient.camera_id = db_camera.id
 
 
@@ -794,6 +795,15 @@ class IndiAllSkyDarks(object):
 
 
         filename_p.unlink()  # no longer need the original file
+
+
+        # Identify the physical camera in every dark frame
+        live_serial = (self.ccd_info or {}).get('SERIALNUMBER_INFO', {}).get('text')
+        if live_serial:
+            hdulist[0].header['CAMSN'] = (str(live_serial), 'Camera serial number')
+
+        if getattr(self, 'camera_uuid', None):
+            hdulist[0].header['CAMUUID'] = (str(self.camera_uuid), 'indi-allsky camera UUID')
 
 
         return hdulist
