@@ -93,7 +93,7 @@ test('chart preferences update serialized values and opacity accessibility text'
     await page.locator('[data-chart-preference="OVERLAY_OPACITY"]').fill('55');
     let config = await savedConfig();
     assert.equal(config.OVERLAY_OPACITY, 55);
-    assert.equal(await page.locator('[data-chart-opacity-value]').textContent(), '55%');
+    assert.equal(await page.locator('[data-chart-opacity-value]').evaluate(element => element.value), '55%');
     await page.locator('[data-chart-preference="OVERLAY_HISTORY_SECONDS"]').selectOption('900');
     config = await savedConfig();
     assert.equal(config.OVERLAY_HISTORY_SECONDS, 900);
