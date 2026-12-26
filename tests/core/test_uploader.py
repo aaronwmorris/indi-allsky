@@ -553,6 +553,7 @@ def test_uploader_transfer_sync_v1(app, tmp_path):
         config = {
             'IMAGE_FOLDER': str(tmp_path),
             'SYNCAPI': {
+                'ENABLE': True,
                 'BASEURL': 'https://api.example.com',
                 'USERNAME': 'user',
                 'APIKEY': 'key',

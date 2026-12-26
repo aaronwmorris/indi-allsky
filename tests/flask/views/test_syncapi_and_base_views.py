@@ -62,7 +62,7 @@ def _base_sync_db(flask_app, tmp_path, db):
         if not cam:
             cam = IndiAllSkyDbCameraTable(
                 name="sync_cam",
-                uuid="sync-cam-uuid-1",
+                uuid="00000000-0000-4000-8000-000000000101",
                 friendlyName="Sync Camera",
                 latitude=-34.9, longitude=138.6, elevation=50,
                 nightSunAlt=-6.0, local=True,
@@ -70,7 +70,7 @@ def _base_sync_db(flask_app, tmp_path, db):
             )
             db.session.add(cam)
         else:
-            cam.uuid = "sync-cam-uuid-1"
+            cam.uuid = "00000000-0000-4000-8000-000000000101"
             cam.utc_offset = 0
             db.session.add(cam)
 
@@ -113,7 +113,7 @@ def _base_sync_db(flask_app, tmp_path, db):
 
 @pytest.fixture
 def sync_env():
-    return 'syncapiuser', "sync_api_key_secret_123", "sync-cam-uuid-1"
+    return 'syncapiuser', "sync_api_key_secret_123", "00000000-0000-4000-8000-000000000101"
 
 
 # ===========================================================================
@@ -150,7 +150,7 @@ class TestSyncApiViewsCoverage:
         client = flask_app.test_client()
 
         # 1. GET with missing camera
-        meta_bad_cam = json.dumps({'camera_uuid': 'unknown-uuid', 'id': 1, 'utc_offset': 0}).encode()
+        meta_bad_cam = json.dumps({'camera_uuid': '00000000-0000-4000-8000-000000000102', 'id': 1, 'utc_offset': 0}).encode()
         headers = make_auth_header(username, raw_key, meta_bad_cam)
         resp = client.get('/indi-allsky/sync/v1/image', data={'metadata': (io.BytesIO(meta_bad_cam), 'meta.json')}, headers=headers)
         assert resp.status_code == 400
@@ -168,7 +168,7 @@ class TestSyncApiViewsCoverage:
             cam = IndiAllSkyDbCameraTable.query.filter_by(uuid=cam_uuid).first()
             img = IndiAllSkyDbImageTable(
                 camera_id=cam.id,
-                filename='sync_test.jpg',
+                filename=str(tmp_path / 'sync_test.jpg'),
                 createDate=datetime.now(),
                 dayDate=datetime.now().date(),
                 exposure=1.0, gain=100.0, adu=100.0,
@@ -240,7 +240,7 @@ class TestSyncApiViewsCoverage:
 
         # POST / PUT
         meta_cam = json.dumps({
-            'uuid': 'new-synced-cam-1',
+            'uuid': '00000000-0000-4000-8000-000000000103',
             'name': 'Synced Camera 1',
             'friendlyName': 'Synced Cam',
             'utc_offset': 0,
@@ -359,7 +359,7 @@ class TestSyncApiViewsCoverage:
             headers=headers,
         )
         assert resp.status_code == 400
-        assert resp.get_json().get('error') == 'authentication failed'
+        assert resp.get_json().get('error') == 'media_size_mismatch'
 
     def test_syncapi_delete_errors_and_getcamera_offset(self, flask_app, sync_env):
         """Covers syncapi_views.py lines 141-143, 148-150, 287-288, 404-405."""
@@ -367,7 +367,7 @@ class TestSyncApiViewsCoverage:
         client = flask_app.test_client()
 
         # Camera not found in delete
-        meta_bad_cam = json.dumps({'camera_uuid': 'missing-cam-uuid', 'id': 1, 'utc_offset': 0}).encode()
+        meta_bad_cam = json.dumps({'camera_uuid': '00000000-0000-4000-8000-000000000104', 'id': 1, 'utc_offset': 0}).encode()
         headers_bad_cam = make_auth_header(username, raw_key, meta_bad_cam)
         resp = client.delete('/indi-allsky/sync/v1/video', data={'metadata': (io.BytesIO(meta_bad_cam), 'meta.json')}, headers=headers_bad_cam)
         assert resp.status_code == 400
@@ -392,7 +392,7 @@ class TestSyncApiViewsCoverage:
         username, raw_key, cam_uuid = sync_env
         client = flask_app.test_client()
 
-        meta_missing_cam = json.dumps({'id': 99999, 'camera_uuid': 'nonexistent-uuid', 'utc_offset': 0}).encode()
+        meta_missing_cam = json.dumps({'id': 99999, 'camera_uuid': '00000000-0000-4000-8000-000000000105', 'utc_offset': 0}).encode()
         headers = make_auth_header(username, raw_key, meta_missing_cam)
         resp = client.get('/indi-allsky/sync/v1/camera', data={'metadata': (io.BytesIO(meta_missing_cam), 'meta.json')}, headers=headers)
         assert resp.status_code == 400

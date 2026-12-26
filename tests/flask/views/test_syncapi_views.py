@@ -92,7 +92,7 @@ def test_syncapi_valid_hmac_authentication(flask_app, sync_user):
     username, raw_api_key = sync_user
     client = flask_app.test_client()
     media_data = b'dummy_image_data'
-    metadata_bytes = json.dumps({'file_size': len(media_data), 'camera_uuid': 'dummy_uuid'}).encode()
+    metadata_bytes = json.dumps({'file_size': len(media_data), 'camera_uuid': '00000000-0000-4000-8000-000000000102'}).encode()
     
     # Calculate valid HMAC for current time floor
     time_floor = math.floor(time.time() / 300)
