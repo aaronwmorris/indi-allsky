@@ -676,6 +676,20 @@ class SensorWorker(Process):
 
 
     def update_sensors(self):
+        # Global aliases are only meaningful when exactly one configured sensor owns them.
+        alias_counts = {}
+        for configured_sensor in self.sensors:
+            for alias_slot in getattr(configured_sensor, 'METADATA', {}).get('alias_slots', ()):
+                alias_counts[alias_slot] = alias_counts.get(alias_slot, 0) + 1
+
+        ambiguous_alias_slots = {
+            slot for slot, count in alias_counts.items() if count > 1
+        }
+        if ambiguous_alias_slots:
+            with self.sensors_user_av.get_lock():
+                for slot in ambiguous_alias_slots:
+                    self.sensors_user_av[slot] = float('nan')
+
         # update sensor readings
         for sensor in self.sensors:
             try:
@@ -708,10 +722,10 @@ class SensorWorker(Process):
                     if not isinstance(sensor_data.get('rain'), type(None)):
                         self.sensors_user_av[constants.SENSOR_USER_RAIN] = float(sensor_data['rain'])
 
-                    if sensor_data.get('rain_rate') is not None:
+                    if sensor_data.get('rain_rate') is not None and constants.SENSOR_USER_RAIN_RATE not in ambiguous_alias_slots:
                         self.sensors_user_av[constants.SENSOR_USER_RAIN_RATE] = float(sensor_data['rain_rate'])
 
-                    if sensor_data.get('rain_24h') is not None:
+                    if sensor_data.get('rain_24h') is not None and constants.SENSOR_USER_RAIN_24H not in ambiguous_alias_slots:
                         self.sensors_user_av[constants.SENSOR_USER_RAIN_24H] = float(sensor_data['rain_24h'])
 
 
@@ -741,7 +755,8 @@ class SensorWorker(Process):
 
                     # Named readings live outside the sensor's configured slots.
                     for i in sensor.METADATA.get('alias_slots', ()):
-                        self.sensors_user_av[i] = float('nan')
+                        if alias_counts.get(i, 0) == 1:
+                            self.sensors_user_av[i] = float('nan')
             except OSError as e:
                 logger.error('Sensor OSError: {0:s}'.format(str(e)))
             except IOError as e:
