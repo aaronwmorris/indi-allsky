@@ -198,6 +198,10 @@ def test_six_parameter_fit_defaults_to_equisolid_and_partial_fits_are_rejected(m
     solution_data = align.solve_frame(request)
     assert solution_data['values']['RADIAL_DISTORTION'] == 0.
     assert solution_data['directions']['N'] == pytest.approx([.5, .03125])
+    seed['FLIP_H'], seed['FLIP_V'] = True, True
+    reflected = align.solve_frame(request)
+    assert reflected['directions']['N'] == pytest.approx([.5, .96875])
+    assert reflected['directions']['E'] == pytest.approx([.875, .5])
     fit['partial'] = True
     assert align.solve_frame(request) is None
     fit['partial'] = False

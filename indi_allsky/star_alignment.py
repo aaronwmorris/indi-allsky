@@ -61,7 +61,8 @@ def _agree(first, second):
 def solve_frame(request):
     import numpy
     from .lens_solver import (IndiAllSkyLensSolver, EFFECTIVE_MIN_MATCHED_STARS,
-                              _chooseDownscaleFactor, _rmsGatePx, projectToPixels)
+                              _chooseDownscaleFactor, _rmsGatePx)
+    from .fisheye import project_frame, projection_values
 
     from .lens_solver.calibration import pipelineSignature
 
@@ -97,11 +98,8 @@ def solve_frame(request):
             or quality['stars_matched'] < EFFECTIVE_MIN_MATCHED_STARS
             or not 0 <= quality['rms_px'] <= _rmsGatePx(values['IMAGE_CIRCLE_DIAMETER'])):
         return None
-    params = [values[key] for key in ('AZIMUTH_ANGLE', 'LATITUDE_OFFSET', 'LONGITUDE_OFFSET',
-              'IMAGE_CIRCLE_DIAMETER', 'OFFSET_X', 'OFFSET_Y', 'RADIAL_DISTORTION')]
-    x, y = projectToPixels(numpy.zeros(4), numpy.radians([0., 90., 180., 270.]),
-                           params, width, height, lens_altitude=values['LENS_ALTITUDE'],
-                           pointing_azimuth=values['POINTING_AZIMUTH'])
+    params = projection_values({'values': values})
+    x, y = project_frame(numpy.zeros(4), numpy.radians([0., 90., 180., 270.]), params, width, height)
     if not numpy.isfinite(x).all() or not numpy.isfinite(y).all():
         return None
     return {'image_size': [width, height], 'values': values, 'location': list(request['location']),

@@ -31,8 +31,11 @@ def test_each_archived_pose_places_north_up_and_east_left(tmp_path, processor, e
     generator.ffmpeg_bin = shutil.which('ffmpeg')
     paths = []
     # Coordinates of the same two sky directions for each independent camera roll.
-    poses = [(0, (64, 32), (32, 64)), (90, (96, 64), (64, 32)), (180, (64, 96), (96, 64))]
-    for index, (roll, north, east) in enumerate(poses):
+    poses = [(0, (64, 32), (32, 64), {}), (90, (96, 64), (64, 32), {}), (180, (64, 96), (96, 64), {})]
+    if extension == 'mixed':
+        # The same roll with different mirror settings needs a different remap.
+        poses[1] = (0, (64, 32), (96, 64), {'FLIP_H': True})
+    for index, (roll, north, east, flips) in enumerate(poses):
         image = np.zeros((width, width, 3), np.uint8)
         cv2.circle(image, north, 5, (0, 250, 0), -1)
         cv2.circle(image, east, 5, (0, 0, 250), -1)
@@ -46,7 +49,7 @@ def test_each_archived_pose_places_north_up_and_east_left(tmp_path, processor, e
             'image_size': [width, width],
             'values': {'AZIMUTH_ANGLE': roll, 'IMAGE_CIRCLE_DIAMETER': width,
                        'OFFSET_X': 0, 'OFFSET_Y': 0, 'RADIAL_DISTORTION': 0,
-                       'LENS_ALTITUDE': 90, 'POINTING_AZIMUTH': 0},
+                       'LENS_ALTITUDE': 90, 'POINTING_AZIMUTH': 0, **flips},
         }
 
     if processor == 'wrap_keogram':

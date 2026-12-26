@@ -190,7 +190,7 @@ test('the decoded archive frame supplies its roll, pointing, site and observatio
     const solution = {
         id:'12'.repeat(16), image_size:[2408, 2348], location:[-22, 17],
         observed_at:entry.timestamp - 3600,
-        values:{AZIMUTH_ANGLE:68, POINTING_AZIMUTH:33, LENS_ALTITUDE:82, RADIAL_DISTORTION:0.3,
+        values:{FLIP_H:true, FLIP_V:false, AZIMUTH_ANGLE:68, POINTING_AZIMUTH:33, LENS_ALTITUDE:82, RADIAL_DISTORTION:0.3,
             LATITUDE_OFFSET:0, LONGITUDE_OFFSET:0, IMAGE_CIRCLE_DIAMETER:2100,
             OFFSET_X:18, OFFSET_Y:-19, PRECESSION:true},
     };
@@ -199,6 +199,8 @@ test('the decoded archive frame supplies its roll, pointing, site and observatio
     assert.equal(c.mapReady, true);
     assert.equal($('#frame-alignment-state').message, 'Aligned by stars');
     assert.equal($('#AZIMUTH_ANGLE').val(), 68);
+    assert.equal($('#FLIP_H').prop('checked'), true);
+    assert.equal($('#FLIP_V').prop('checked'), false);
     assert.equal(c.planetarium.fisheye_azimuth, 33);
     assert.equal(c.planetarium.fisheye_radial, 0.3);
     assert.equal(c.planetarium.clock.getTime(), solution.observed_at*1000);
@@ -225,6 +227,7 @@ test('the decoded archive frame supplies its roll, pointing, site and observatio
     assert.equal(c.mapReady, true);
     assert.equal($('#download_overlay, #download_map').disabled, false);
     assert.equal($('#frame-alignment').hidden, true);
+    assert.equal($('#FLIP_H').prop('checked'), false);
     assert.equal($('#AZIMUTH_ANGLE').val(), 359.6);
     assert.equal(c.camera_altitude, 87.42);
 });

@@ -4075,14 +4075,12 @@ class ImageProcessor(object):
 
 
     def geographic_horizon_clipped(self, solution):
-        from .aligned_media import projection_values
-        from .fisheye import projectToPixels
+        from .fisheye import project_frame, projection_values
 
         width, height = solution['image_size']
         left, top, right, bottom = self.image_border()
         params = projection_values(solution)
-        x, y = projectToPixels(0., numpy.radians(numpy.arange(360)), params[:7], width, height,
-                               lens_altitude=params[7], pointing_azimuth=params[8])
+        x, y = project_frame(0., numpy.radians(numpy.arange(360)), params, width, height)
         return bool(x.min() < left - .5 or x.max() > width - right + .5 or
                     y.min() < top - .5 or y.max() > height - bottom + .5)
 

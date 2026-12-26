@@ -7,16 +7,10 @@ import cv2
 import numpy as np
 
 from .exceptions import KeogramMismatchException
-from .fisheye import SIN45, projectToPixels
+from .fisheye import SIN45, project_frame, projection_values
 
 
 logger = logging.getLogger('indi_allsky')
-
-
-def projection_values(solution):
-    v = solution['values']
-    return (v['AZIMUTH_ANGLE'], 0, 0, v['IMAGE_CIRCLE_DIAMETER'], v['OFFSET_X'],
-            v['OFFSET_Y'], v['RADIAL_DISTORTION'], v['LENS_ALTITUDE'], v['POINTING_AZIMUTH'])
 
 
 def frame_geometry(metadata, size):
@@ -28,7 +22,8 @@ def frame_geometry(metadata, size):
         return None
     try:
         params = projection_values(solution)
-        if (not all(type(n) in (float, int) and math.isfinite(n) for n in params)
+        if (not all(type(n) in (float, int) and math.isfinite(n) for n in params[:9])
+                or not all(isinstance(flag, bool) for flag in params[9:])
                 or params[3] <= 0 or not -.5 <= params[6] <= 1 or not 0 <= params[7] <= 90):
             return None
     except (KeyError, TypeError, ValueError, OverflowError):
@@ -84,8 +79,7 @@ def process_stack_frame(entry, path, pixels, remap, keogram, startrails, use_db_
 def horizon_edge(solution, azimuth, width, height):
     """Where a bearing meets the rectangular image border, seen from the zenith."""
     params = projection_values(solution)
-    x, y = projectToPixels(np.array([math.pi / 2, 0.]), azimuth, params[:7], width, height,
-                           lens_altitude=params[7], pointing_azimuth=params[8])
+    x, y = project_frame(np.array([math.pi / 2, 0.]), azimuth, params, width, height)
     dx, dy = x[1] - x[0], y[1] - y[0]
     # Clamp the origin inside the drawable image for very steep camera tilts.
     x0, y0 = np.clip(x[0], 0, width-1), np.clip(y[0], 0, height-1)
@@ -130,8 +124,7 @@ class SkyRemap:
             radius = np.hypot(x, y)
             alt = np.pi / 2 - 2 * np.arcsin(np.minimum(1., radius) * SIN45)
             az = np.arctan2(-x, -y)
-            sx, sy = projectToPixels(alt, az, params[:7], final_w, final_h,
-                                     lens_altitude=params[7], pointing_azimuth=params[8])
+            sx, sy = project_frame(alt, az, params, final_w, final_h)
             # cv2.resize samples at pixel centers. Undo scale and border when
             # working on the intermediate capture image before label rendering.
             sx = ((sx - left + .5) * scale_x - .5).astype(np.float32)

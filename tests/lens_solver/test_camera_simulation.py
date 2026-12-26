@@ -54,7 +54,7 @@ def lens_radius(theta, model):
 def simulate_camera(path, sensor, fov, model, hour, distortion='none', strength=0,
                     crop=(0., 0.), noise=False, obstruction=False, guess_error=False,
                     altitude=ALTITUDE, heading=HEADING, roll=ROLL, observer=(53, 11),
-                    for_sky_alignment=False):
+                    for_sky_alignment=False, mirror=False):
     width, height = sensor
     timestamp, alt, world = observed_sky(hour, observer)
     elevation, heading_rad, roll_rad = np.radians([altitude, heading, roll])
@@ -95,6 +95,8 @@ def simulate_camera(path, sensor, fov, model, hour, distortion='none', strength=
         rng = np.random.default_rng(3127+hour)
         image = np.clip(image.astype(float)+rng.normal(0, 3, image.shape), 0, 255).astype(np.uint8)
         image[rng.integers(height, size=300), rng.integers(width, size=300)] = 255
+    if mirror:
+        image = cv2.flip(image, 1)
     config = {}
     if obstruction:
         mask = np.full(image.shape, 255, np.uint8)
@@ -192,16 +194,18 @@ def test_solved_values_remain_a_valid_starting_point(tmp_path, model):
     assert abs(again['values']['LENS_ALTITUDE']-ALTITUDE) < 0.5, again
 
 
-def test_near_zenith_sky_alignment_validates_horizon_even_when_tilt_heading_varies(tmp_path):
+@pytest.mark.parametrize('mirror', [False, True])
+def test_near_zenith_sky_alignment_validates_horizon_even_when_tilt_heading_varies(tmp_path, mirror):
     # Small off-centre lens distortion makes the azimuth of a 2-degree tilt
     # sensitive to which part of the sky is fitted, while the horizon is stable.
     case = dict(sensor=(1600, 1200), fov=140, model='equisolid', hour=0,
-                distortion='decentered', strength=0.003, altitude=88., heading=149., roll=0.7)
+                distortion='decentered', strength=0.003, altitude=88., heading=149., roll=0.7, mirror=mirror)
     path = tmp_path/'garden.png'
     assert simulate_camera(path, **case)['result']['reason'] == 'lens_model_unconstrained'
     report = simulate_camera(path, **case, for_sky_alignment=True)
     assert_accurate(report)
     values = report['result']['values']
+    assert values['FLIP_H'] is mirror
     assert abs(values['AZIMUTH_ANGLE']-case['roll']) < 0.1
     diameter = min(case['sensor'])/lens_radius(np.radians(case['fov']/2), case['model'])
     assert abs(values['IMAGE_CIRCLE_DIAMETER']/diameter-1) < 0.01
@@ -250,7 +254,7 @@ def test_varied_distorted_camera(tmp_path, case):
 
 
 @pytest.mark.parametrize('kind', ['noise', 'grid', 'mirror'])
-def test_flexible_lens_does_not_turn_false_stars_into_a_solution(tmp_path, kind):
+def test_flexible_lens_distinguishes_mirrors_from_false_stars(tmp_path, kind):
     path = tmp_path/'false-sky.png'
     diameter = 1600/lens_radius(np.radians(70), 'equisolid')
     if kind == 'mirror':
@@ -271,7 +275,11 @@ def test_flexible_lens_does_not_turn_false_stars_into_a_solution(tmp_path, kind)
         IMAGE_CIRCLE_DIAMETER=diameter, OFFSET_X=0, OFFSET_Y=0,
         LENS_ALTITUDE=90, POINTING_AZIMUTH=0, PRECESSION=True, RADIAL_DISTORTION=0)
     result = IndiAllSkyLensSolver({}).solve(path, 53, 11, observed_sky(0)[0], initial)
-    assert not result['success'] and 'values' not in result, result
     if kind == 'mirror':
-        assert result['reason'] == 'chirality_mismatch'
-        assert 'Flip Image' in result['message']
+        assert result['success'] and not result['partial'], result
+        values = result['values']
+        assert values['FLIP_H'] is True and values['FLIP_V'] is False
+        assert abs(values['LENS_ALTITUDE']-ALTITUDE) < 0.5
+        assert abs((values['POINTING_AZIMUTH']-HEADING+180) % 360-180) < 2
+    else:
+        assert not result['success'] and 'values' not in result, result
