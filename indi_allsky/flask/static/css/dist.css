@@ -5907,6 +5907,9 @@
     outline-color: var(--color-primary);
   }
   @media (width >= 40rem) {
+    .tw\:sm\:inline {
+      display: inline;
+    }
     .tw\:sm\:grid-cols-2 {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -5918,6 +5921,13 @@
     }
     .tw\:sm\:items-center {
       align-items: center;
+    }
+    .tw\:sm\:px-8 {
+      padding-inline: calc(var(--tw-spacing) * 8);
+    }
+    .tw\:sm\:text-3xl {
+      font-size: var(--tw-text-3xl);
+      line-height: var(--tw-leading, var(--tw-text-3xl--line-height));
     }
   }
   @media (width >= 64rem) {
