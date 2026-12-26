@@ -204,12 +204,8 @@ class IndiAllskyAuroraUpdate(object):
         long_list = [long_int + x for x in range(-9, 10)]  # expand a bit
 
 
-        # fix longitudes that cross 0/360
-        for i in long_list:
-            if i < 0:
-                i = 360 + i  # i is negative
-            elif i > 360:
-                i = i - 360
+        # Wrap longitudes that cross the 0/360 boundary.
+        long_list = [lon % 360 for lon in long_list]
 
 
         data_list = list()
@@ -486,10 +482,10 @@ class IndiAllskyAuroraUpdate(object):
         temperature; temperature is converted to an integer.
         """
         # Only entries from the correct source
-        solar_wing_mag_source_filtered = filter(lambda x: x['source'] == self.solar_wind_mag_source, json_data)
+        solar_wind_plasma_source_filtered = filter(lambda x: x['source'] == self.solar_wind_plasma_source, json_data)
 
         plasma_data_list = list()
-        for entry in solar_wing_mag_source_filtered:
+        for entry in solar_wind_plasma_source_filtered:
             time_tag = entry['time_tag']
             proton_density = entry['proton_density']
             proton_speed = entry['proton_speed']
