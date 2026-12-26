@@ -44,6 +44,71 @@ def test_preprocessor_standard(tmp_path):
     assert (proc.seqfolder / "00001.jpg").exists()
 
 
+@pytest.mark.parametrize('file_type,pil_format', [
+    ('jpg', 'JPEG'),
+    ('png', 'PNG'),
+    ('webp', 'WEBP'),
+    ('tif', 'TIFF'),
+])
+def test_preprocessor_standard_mixed_file_types(tmp_path, file_type, pil_format):
+    config = {
+        'IMAGE_FOLDER': str(tmp_path),
+        'IMAGE_FILE_TYPE': file_type,
+        'IMAGE_FILE_COMPRESSION': {'jpg': 90, 'png': 5, 'tif': 5},
+    }
+    proc = PreProcessorStandard(config)
+
+    # IMAGE_FILE_TYPE was changed during the night
+    file_list = []
+    for i, ext in enumerate(('jpg', 'png', 'webp', 'tif')):
+        img_p = tmp_path / 'img{0:d}.{1:s}'.format(i, ext)
+        Image.new('RGB', (32, 24), (i * 60, 0, 0)).save(str(img_p))
+        file_list.append(img_p)
+
+    proc.main(file_list)
+
+    frames = sorted(proc.seqfolder.iterdir())
+    assert [p.name for p in frames] == ['{0:05d}.{1:s}'.format(i, file_type) for i in range(4)]
+
+    for i, frame in enumerate(frames):
+        with Image.open(str(frame)) as img:
+            assert img.format == pil_format
+            assert img.size == (32, 24)
+            assert abs(img.convert('RGB').getpixel((16, 12))[0] - i * 60) < 10
+
+        # only mismatched images are converted
+        assert (frame.resolve() == file_list[i].resolve()) == (file_list[i].suffix == '.' + file_type)
+
+
+def test_preprocessor_standard_same_format_extensions(tmp_path):
+    proc = PreProcessorStandard({'IMAGE_FOLDER': str(tmp_path), 'IMAGE_FILE_TYPE': 'jpg'})
+
+    img = tmp_path / 'img.jpeg'
+    img.touch()
+
+    proc.main([img])
+    assert (proc.seqfolder / '00000.jpg').resolve() == img.resolve()
+    assert not (tmp_path / 'scratch').exists()
+
+
+def test_preprocessor_standard_unreadable_mismatch(tmp_path):
+    proc = PreProcessorStandard({
+        'IMAGE_FOLDER': str(tmp_path),
+        'IMAGE_FILE_TYPE': 'jpg',
+        'IMAGE_FILE_COMPRESSION': {'jpg': 90, 'png': 5, 'tif': 5},
+    })
+
+    broken = tmp_path / 'broken.png'
+    broken.write_bytes(b'not an image')
+    img = tmp_path / 'img.jpg'
+    img.touch()
+
+    # no gap in the sequence, ffmpeg would stop there
+    proc.main([broken, img])
+    assert [p.name for p in proc.seqfolder.iterdir()] == ['00000.jpg']
+    assert (proc.seqfolder / '00000.jpg').resolve() == img.resolve()
+
+
 def test_preprocessor_wrap_keogram(tmp_path):
     scratch_dir = tmp_path / "scratch"
     scratch_dir.mkdir()
