@@ -243,8 +243,10 @@ They are available through the normal sensor slots, charts, image metadata and
 MQTT. Zero rainfall is included in the named sensor payload.
 
 Use `{rain_rate:0.1f} mm/hr` and `{rain_24h:0.1f} mm` in image labels.
-These aliases reflect the last configured WH-SP-RG if more than one is present;
-use each gauge's user slots to distinguish multiple gauges.
+When exactly one WH-SP-RG is configured, these aliases expose its readings. If
+multiple gauges are configured, the global aliases are unavailable because they
+cannot identify a particular gauge; use each gauge's user slots to distinguish
+their readings.
 The FC-37's `{rain_status:s}` wet/dry reading is unchanged.
 
 Tip timestamps are saved at each sensor update (normally every 15 seconds)
