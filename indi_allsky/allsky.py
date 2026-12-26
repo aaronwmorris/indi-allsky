@@ -582,12 +582,10 @@ class IndiAllSky(object):
 
 
         if self.video_worker_idx > 0:
-            # Clear stale misc_q items and orphaned VIDEO tasks when respawning VideoWorker
-            while True:
-                try:
-                    self.misc_q.get(False)
-                except queue.Empty:
-                    break
+            # Drop stale misc_q items and orphaned VIDEO tasks when respawning VideoWorker.
+            # The old queue cannot be emptied: a worker that ended while it was reading
+            # leaves half a message in it.
+            self.misc_q = Queue()
 
             with app.app_context():
                 orphaned_video = IndiAllSkyDbTaskQueueTable.query\
