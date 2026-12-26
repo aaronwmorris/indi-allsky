@@ -320,6 +320,84 @@ def test_camera_that_only_returns_bad_images_stops_the_run(capture):
     assert len(attempts) == 5
 
 
+def _cooled_set(capture, clock, readings, count=3):
+    """Cool to -10°C and take a set, each image lasts 20 seconds."""
+    _cooler(capture, clock, readings)
+    capture.camera_id = 1
+    capture._prepare_cooling(-10.0)
+    images = []
+    masters = []
+
+    class Finished(Exception):
+        pass
+
+    class Stacker:
+        def __init__(self, *args):
+            pass
+
+        def stack(self, folder, *args, master_temperature=None):
+            masters.append((len(list(Path(folder).glob('*.fit'))), master_temperature))
+            raise Finished
+
+    def shoot(*args, **kwargs):
+        clock.sleep(20)
+        images.append(readings(clock.now))
+
+    try:
+        _start_exposures(
+            capture,
+            lambda exposure: fits.HDUList([fits.PrimaryHDU(numpy.ones((4, 4), dtype=numpy.uint16))]),
+            stacking_class=Stacker, count=count, shoot=shoot, temperatures=lambda: readings(clock.now),
+        )
+    except Finished:
+        pass
+    return images, masters
+
+
+def test_images_taken_without_cooler_power_are_replaced(capture, clock):
+    # The power fails for 80 seconds after the first image.
+    images, masters = _cooled_set(capture, clock, lambda seconds: 5.0 if 30 < seconds < 110 else -10.0)
+    assert images == [-10.0, 5.0, -10.0, -10.0]
+    assert masters == [(3, -10.0)]
+    assert clock.now > 110
+
+
+def test_temperature_script_does_not_look_like_a_lost_cooler(capture, clock):
+    _cooler(capture, clock, lambda seconds: -10.0)
+    capture.camera_id = 1
+    capture._prepare_cooling(-10.0)
+    capture.getCcdTemperature = lambda: 25.0
+    assert capture._lost_cooling_temperature() is None
+
+
+def test_cooler_that_stays_without_power_stops_the_run(capture, clock):
+    with pytest.raises(temperature.CoolingError, match='did not reach -10°C within 20 minutes'):
+        _cooled_set(capture, clock, lambda seconds: 20.0 if seconds > 30 else -10.0)
+
+
+def test_cooler_that_fails_during_every_image_stops_the_run(capture, clock):
+    exposing = []
+
+    def reading(seconds):
+        return 5.0 if exposing else -10.0
+
+    _cooler(capture, clock, reading)
+    capture._prepare_cooling(-10.0)
+    capture._sleep_interruptibly = lambda seconds: (clock.sleep(seconds), exposing.clear())
+    with pytest.raises(temperature.CoolingError, match='lost its temperature 5 times in a row'):
+        _start_exposures(
+            capture,
+            lambda exposure: fits.HDUList([fits.PrimaryHDU(numpy.ones((4, 4), dtype=numpy.uint16))]),
+            shoot=lambda *args, **kwargs: exposing.append(1), temperatures=lambda: 5.0,
+        )
+
+
+def test_small_changes_of_a_cooled_sensor_are_accepted(capture, clock):
+    images, masters = _cooled_set(capture, clock, lambda seconds: -10.0 if seconds < 30 else -8.5)
+    assert len(images) == 3
+    assert masters == [(3, -9.0)]
+
+
 @pytest.mark.parametrize('readings,stored', (
     ([15.1, 15.0, 17.9, 21.8], 17.45),  # a sensor that warms up during the set
     ([-9.9, -10.1, -10.0, -10.0], -10.0),

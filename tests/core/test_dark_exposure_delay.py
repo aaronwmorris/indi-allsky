@@ -89,6 +89,7 @@ def acquisition(tmp_path, monkeypatch):
             output.write_bytes(b'map')
             return 1, 0
 
+    capture._lost_cooling_temperature = lambda: None
     capture.take = lambda exposure: capture._take_exposures(exposure, 0, 1, 'dark_test_{2:d}.fit', 'bpm_test_{2:d}.fit', Stacker)
     namespace = {
         '__name__': 'indi_allsky.darks', 'datetime': datetime,

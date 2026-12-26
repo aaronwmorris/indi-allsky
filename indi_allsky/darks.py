@@ -111,9 +111,12 @@ def _falling_temperature_thresholds(
 
 
 MAX_REJECTED_IMAGES = 5
+MAX_COOLING_DRIFT = 2.0  # °C between the images of one cooled set
 
 
 class IndiAllSkyDarks(object):
+    _wait_for_cooler = None  # set while a cooler holds its target
+    _cooled_temperature = None
 
     def __init__(self):
         # should be inherited by all of the sub-processes
@@ -1668,6 +1671,7 @@ class IndiAllSkyDarks(object):
 
     def _prepare_cooling(self, target):
         """Cool the sensor and confirm the result with its measured temperature."""
+        self._wait_for_cooler = None
         automation = bool(self.automation_manifest.get('automation'))
         accept_within = float(
             self.automation_manifest.get('temperature_range', DEFAULT_TEMPERATURE_RANGE)
@@ -1725,16 +1729,34 @@ class IndiAllSkyDarks(object):
             def reassert():
                 self.indiclient.setCcdTemperature(target, sync=False)
 
-        logger.warning('****** WAITING UP TO 20 MINUTES FOR TARGET TEMPERATURE ******')
-        temperature = wait_for_cooling(
-            read,
-            target,
-            self._sleep_interruptibly,
-            progress,
-            accept_within,
-            reassert=reassert,
-        )
-        logger.info('Sensor temperature after cooling: %0.1f', temperature)
+        def wait(reassert=None):
+            logger.warning('****** WAITING UP TO 20 MINUTES FOR TARGET TEMPERATURE ******')
+            self._cooled_temperature = wait_for_cooling(
+                read,
+                target,
+                self._sleep_interruptibly,
+                progress,
+                accept_within,
+                reassert=reassert,
+            )
+            logger.info('Sensor temperature after cooling: %0.1f', self._cooled_temperature)
+
+        wait(reassert)
+        self._wait_for_cooler = wait
+
+
+    def _lost_cooling_temperature(self):
+        """Return the sensor temperature if it has left the cooled temperature.
+
+        A cooler without power does not report an error, the sensor only warms up.
+        """
+        if self._wait_for_cooler is None:
+            return None
+        # not the temperature script, which can measure something else
+        temperature = usable_temperature(self.indiclient.getCcdTemperature())
+        if temperature is None or abs(temperature - self._cooled_temperature) <= MAX_COOLING_DRIFT:
+            return None
+        return temperature
 
 
     def _configure_target_profile(self):
@@ -1778,6 +1800,7 @@ class IndiAllSkyDarks(object):
             self._prepare_cooling(cooling_temperature)
         else:
             self.indiclient.disableCcdCooler()
+            self._wait_for_cooler = None
             logger.warning('****** IF THE CCD COOLER WAS ENABLED, WAITING FOR THE SENSOR TO SETTLE ******')
             time.sleep(8.0)
 
@@ -1942,6 +1965,7 @@ class IndiAllSkyDarks(object):
                 self._prepare_cooling(ccd_temp)
             else:
                 self.indiclient.disableCcdCooler()
+                self._wait_for_cooler = None
                 logger.warning('****** IF THE CCD COOLER WAS ENABLED, YOU MAY CONSIDER STOPPING THIS UNTIL THE SENSOR HAS WARMED ******')
                 time.sleep(8.0)
 
@@ -2037,6 +2061,7 @@ class IndiAllSkyDarks(object):
             self._prepare_cooling(ccd_temp)
         else:
             self.indiclient.disableCcdCooler()
+            self._wait_for_cooler = None
             logger.warning('****** IF THE CCD COOLER WAS ENABLED, YOU MAY CONSIDER STOPPING THIS UNTIL THE SENSOR HAS WARMED ******')
             time.sleep(8.0)
 
@@ -2090,6 +2115,7 @@ class IndiAllSkyDarks(object):
 
         i = 1
         rejected_images = 0
+        warm_images = 0
         exposure_attempted = False
         while i <= self.count:
             self._check_shutdown()
@@ -2183,6 +2209,25 @@ class IndiAllSkyDarks(object):
                 )
 
             image_bitpix = hdulist[0].header['BITPIX']
+
+
+            lost_temperature = self._lost_cooling_temperature()
+            if lost_temperature is not None:
+                logger.error(
+                    'The sensor left its cooled temperature of %0.1f (now %0.1f), the image is taken again',
+                    self._cooled_temperature,
+                    lost_temperature,
+                )
+                warm_images += 1
+                if warm_images >= MAX_REJECTED_IMAGES:
+                    raise CoolingError(
+                        'The camera cooler lost its temperature {0:d} times in a row (sensor: {1:0.1f}°C). '
+                        'Check the power supply of the cooler.'.format(warm_images, lost_temperature)
+                    )
+                self._wait_for_cooler()
+                continue
+
+            warm_images = 0
 
 
             with tempfile.NamedTemporaryFile(mode='w+b', dir=tmp_fit_dir_p, suffix='.fit', delete=False) as f_tmp_fit:
