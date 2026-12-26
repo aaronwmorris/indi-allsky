@@ -1420,7 +1420,7 @@ def test_sensor_poll_only_locks_and_tracks_freshness_when_enabled(monkeypatch, e
     'not-a-number',
     object(),
 ])
-def test_malformed_sensor_reading_invalidates_slots_and_freshness_before_reraising(bad_value, caplog):
+def test_malformed_sensor_reading_preserves_values_and_invalidates_freshness(bad_value, caplog):
     from multiprocessing import Array
 
     class Sensor:
@@ -1440,9 +1440,11 @@ def test_malformed_sensor_reading_invalidates_slots_and_freshness_before_reraisi
     with pytest.raises((TypeError, ValueError)):
         SensorWorker.update_sensors(worker)
 
-    assert math.isnan(values[10])
-    assert math.isnan(values[11])
-    assert math.isnan(values[105])
+    # Conversion is atomic: no partial value or alias update is published.
+    assert values[10] == 42.0
+    assert values[11] == 42.0
+    assert values[105] == 42.0
+    # The old values remain stored but cannot be treated as fresh.
     assert read_times[10] == 0.0
     assert read_times[11] == 0.0
     assert 'Invalid sensor reading on Malformed MLX sensor' in caplog.text
