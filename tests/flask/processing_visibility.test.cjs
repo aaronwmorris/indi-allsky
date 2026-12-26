@@ -446,18 +446,20 @@ test('night and day denoise visibility covers every method independently', () =>
             assert.equal(page.$('#denoise-strength-day-settings').visible, Boolean(dayMethod));
             assert.equal(page.$('#bilateral-settings-day').visible, dayMethod === 'bilateral');
 
+            let currentDayMethod = dayMethod;
             for (const nextMethod of methods) {
                 page.$('#IMAGE_DENOISE').value = nextMethod;
                 page.nightDenoise();
                 assert.equal(page.$('#denoise-strength-settings').visible, Boolean(nextMethod));
                 assert.equal(page.$('#bilateral-settings').visible, nextMethod === 'bilateral');
-                assert.equal(page.$('#bilateral-settings-day').visible, dayMethod === 'bilateral');
+                assert.equal(page.$('#bilateral-settings-day').visible, currentDayMethod === 'bilateral');
 
                 page.$('#IMAGE_DENOISE_DAY').value = nextMethod;
                 page.dayDenoise();
                 assert.equal(page.$('#denoise-strength-day-settings').visible, Boolean(nextMethod));
                 assert.equal(page.$('#bilateral-settings-day').visible, nextMethod === 'bilateral');
                 assert.equal(page.$('#bilateral-settings').visible, nextMethod === 'bilateral');
+                currentDayMethod = nextMethod;
             }
 
             assert.deepEqual(savedValues(page), values);
