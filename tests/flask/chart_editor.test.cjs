@@ -90,7 +90,10 @@ test('axis limits serialize and browser chart selection cap is enforced', async 
 });
 
 test('chart preferences update serialized values and opacity accessibility text', async () => {
-    await page.locator('[data-chart-preference="OVERLAY_OPACITY"]').evaluate(element => {\n        element.value = '55';\n        element.dispatchEvent(new Event('input', {bubbles: true}));\n    });
+    await page.locator('[data-chart-preference="OVERLAY_OPACITY"]').evaluate(element => {
+        element.value = '55';
+        element.dispatchEvent(new Event('input', {bubbles: true}));
+    });
     let config = await savedConfig();
     assert.equal(config.OVERLAY_OPACITY, 55);
     assert.equal(await page.locator('[data-chart-opacity-value]').evaluate(element => element.value), '55%');
