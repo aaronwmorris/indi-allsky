@@ -231,16 +231,23 @@ def test_init_sensors_empty_a_classname():
     # A_CLASSNAME empty -> falls into else (line 463)
     worker = create_worker({'TEMP_SENSOR': {'A_CLASSNAME': ''}})
     worker.init_sensors()
-    assert worker.sensors[0] is not None
+    assert worker.sensor_specs[0][0] is indi_allsky_sensors.sensor_simulator
+    worker.update_sensors()
+    assert worker.sensors[0] is None
+    assert worker.retries[0].failures == 0
 
 
 def test_update_sensors_ioerror():
     # IOError during sensor update (line 707)
     worker = create_worker()
     worker.init_sensors()
-    worker.sensors[0].update = MagicMock(side_effect=CustomIOError("Bus error"))
-    with patch('indi_allsky.sensor.IOError', CustomIOError):
-        worker.update_sensors()
+    device = MagicMock(slot=10, METADATA={'count': 1})
+    device.update.side_effect = IOError("Bus error")
+    worker.sensor_specs[0] = (device, 'A', 10, {})
+    worker.sensors[0] = device
+    worker.update_sensors()
+    device.update.assert_called_once()
+    assert worker.retries[0].failures == 1
 
 
 def test_check_thresholds_temp_display_celsius():

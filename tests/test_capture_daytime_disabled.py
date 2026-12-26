@@ -33,6 +33,9 @@ def _make_worker(monkeypatch, config, states):
 
     worker = object.__new__(capture.CaptureWorker)
     worker.config = config
+    worker.health = capture.CaptureHealth()
+    worker.deadline = capture.ExposureDeadline(300)
+    worker.activity = capture.WorkerActivity(config, 'capture')
     worker.capture_q = queue.Queue()
     worker.night_av = Array('i', [0, 0])
     worker.night = states[0][0]
@@ -163,6 +166,7 @@ def test_daytime_disabled_updates_night_av_and_resets_status(monkeypatch):
         return now[0]
 
     monkeypatch.setattr(capture.time, 'time', fake_time)
+    monkeypatch.setattr(capture.time, 'monotonic', fake_time)
 
     # After dusk reconfiguration runs, stop on the next detectNight()
     try:
@@ -260,6 +264,7 @@ def test_capture_pause_resumes_running_status(monkeypatch):
         return now[0]
 
     monkeypatch.setattr(capture.time, 'time', fake_time)
+    monkeypatch.setattr(capture.time, 'monotonic', fake_time)
 
     try:
         worker.saferun()

@@ -895,7 +895,9 @@ def test_capture_worker_saferun_inner_loop_exposures(capture_worker_setup, app):
             elif iterations >= 50:
                 worker._shutdown = True
 
-        with patch('time.time', side_effect=fake_time), patch('time.sleep', side_effect=fake_sleep):
+        with patch('indi_allsky.capture.time') as clock:
+            clock.time.side_effect = clock.monotonic.side_effect = fake_time
+            clock.sleep.side_effect = fake_sleep
             worker.saferun()
 
         assert worker.shoot.called

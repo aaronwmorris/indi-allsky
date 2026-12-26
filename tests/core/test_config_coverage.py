@@ -477,3 +477,17 @@ def test_config_util_create_system_account_existing(flask_app, db):
         # Line 1851: system user already exists -> returns it
         sys_user = iacu._createSystemAccount()
         assert sys_user.username == "system"
+
+
+def test_partial_config_keeps_nested_image_defaults_isolated(flask_app):
+    # Older saved configurations can omit entire groups of settings.
+    entry = MagicMock(data={'ENCRYPT_PASSWORDS': False})
+    with flask_app.app_context(), patch.object(IndiAllSkyConfig, '_getConfigEntry', return_value=entry):
+        first = IndiAllSkyConfig()
+        diameter = first.config['FISH2PANO']['DIAMETER']
+        stretch = first.config['IMAGE_STRETCH']['CLASSNAME']
+        first.config['FISH2PANO']['DIAMETER'] += 1
+        first.config['IMAGE_STRETCH']['CLASSNAME'] = 'example'
+        second = IndiAllSkyConfig()
+        assert second.config['FISH2PANO']['DIAMETER'] == diameter
+        assert second.config['IMAGE_STRETCH']['CLASSNAME'] == stretch

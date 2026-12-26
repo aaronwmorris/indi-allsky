@@ -36,6 +36,8 @@ class PreProcessorStandard(PreProcessorBase):
             self._image_file_type = 'jpg'
 
 
+        if self.activity is not None:
+            file_list = self.activity.track('Preparing frames', file_list, len(file_list))
         for i, f in enumerate(file_list):
             if self.image_file_type == 'jpg' and f.suffix not in ('.jpg', '.jpeg'):
                 f = self.convert(i, f)

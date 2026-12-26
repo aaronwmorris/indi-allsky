@@ -165,12 +165,20 @@ def create_app():
         return IndiAllSkyDbUserTable.query.get(int(user_id))
 
 
+    @app.route('/indi-allsky/healthz', methods=['GET'])
+    def web_health():
+        # Only test that a Flask worker can dispatch HTTP. The camera, data
+        # store and login providers have independent failure modes.
+        return 'indi-allsky-web-ok\n', 200, {'Content-Type': 'text/plain; charset=utf-8'}
+
+
     @app.before_request
     def check_oidc_session():
         from flask_login import current_user, logout_user
         from flask import redirect, url_for, request, session
 
-        if not current_user.is_authenticated:
+        # Resolving current_user can itself require a database lookup.
+        if request.endpoint == 'web_health' or not current_user.is_authenticated:
             return
 
         # Skip for static files and common public assets to save processing

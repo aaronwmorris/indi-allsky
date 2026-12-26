@@ -91,13 +91,15 @@ class PreProcessorWrapKeogram(PreProcessorBase):
         self.file_list_len = len(file_list)
 
 
-        process_start = time.time()
+        process_start = time.monotonic()
 
+        if self.activity is not None:
+            file_list = self.activity.track('Preparing frames', file_list, len(file_list))
         for i, f in enumerate(file_list):
             # the symlink files must start at index 0 or ffmpeg will fail
 
-            if i % 25 == 0:
-                process_elapsed_s = time.time() - process_start
+            if i and i % 25 == 0:
+                process_elapsed_s = max(time.monotonic() - process_start, 1e-9)
                 logger.info('Pre-processed %d of %d images (%0.2f images/s)', i, self.file_list_len, (i + 1) / process_elapsed_s)
 
             self.wrap(
@@ -110,8 +112,9 @@ class PreProcessorWrapKeogram(PreProcessorBase):
             )
 
 
-        process_elapsed_s = time.time() - process_start
-        logger.info('Pre-processing in %0.4f s (%0.2f images/s)', process_elapsed_s, len(file_list) / process_elapsed_s)
+        process_elapsed_s = max(time.monotonic() - process_start, 1e-9)
+        logger.info('Pre-processing in %0.4f s (%0.2f images/s)', process_elapsed_s, self.file_list_len / process_elapsed_s)
+        return self.image_count
 
 
     def wrap(self, i, f, seqfolder_p, image_circle, x_offset, y_offset):

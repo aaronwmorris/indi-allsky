@@ -164,13 +164,18 @@ def test_timelapse_complete_follows_generation_and_success():
     line = _broadcast_line(method, 'timelapse_complete')
 
     generate = [c.lineno for c in _calls(method, 'generate')]
-    success = _success_true_lines(method, 'video_entry')
-    assert generate and success
-    assert line > max(generate) and line > max(success)
+    # Replacement is now atomic. Only publish after successful validation,
+    # writing the success metadata and committing the replacement row.
+    success = [c.lineno for c in _calls(method, 'update')
+               if getattr(c.func.value, 'id', None) == 'video_metadata'
+               and any(k.arg == 'success' and getattr(k.value, 'value', None) is True for k in c.keywords)]
+    publish = [c.lineno for c in _calls(method, 'addVideo')]
+    assert generate and success and publish
+    assert max(generate) < max(success) < max(publish) < line
 
     # and it is not reachable from the failure branch, which returns first
     handler = next(n for n in ast.walk(method) if isinstance(n, ast.ExceptHandler)
-                   and getattr(n.type, 'id', None) == 'TimelapseException')
+                   and any(getattr(e, 'id', None) == 'TimelapseException' for e in ast.walk(n.type)))
     assert isinstance(handler.body[-1], ast.Return) and line > handler.end_lineno
 
     # only sent when the video is on disk, like the keogram and star trail events

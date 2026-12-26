@@ -252,6 +252,9 @@ def test_indi_allsky_capture_worker_start_stop(create_allsky_instance):
         mock_worker.is_alive.return_value = False
         with patch.object(allsky.capture_error_q, 'get_nowait', return_value=('Capture failed', 'Traceback line 1\nTraceback line 2')):
             allsky._startCaptureWorker()
+            assert allsky.capture_worker_idx == 1
+            allsky.restart_delay['capture'].after = 0  # backoff elapsed
+            allsky._startCaptureWorker()
             assert allsky.capture_worker_idx == 2
 
     # Stop worker tests
@@ -262,14 +265,17 @@ def test_indi_allsky_capture_worker_start_stop(create_allsky_instance):
     mock_worker.is_alive.return_value = False
     allsky._stopCaptureWorker()  # not alive check
 
-    mock_worker.is_alive.return_value = True
+    mock_worker.is_alive.side_effect = [True, False]
     allsky._terminate = False
     allsky._stopCaptureWorker()
+    assert allsky.capture_worker is None
     mock_worker.terminate.assert_not_called()
     mock_worker.join.assert_called_once()
     assert allsky.capture_q.get() == {'stop': True}
 
     mock_worker.join.reset_mock()
+    allsky.capture_worker = mock_worker
+    mock_worker.is_alive.side_effect = [True, False]
     allsky._terminate = True
     allsky._stopCaptureWorker()
     mock_worker.terminate.assert_called_once()
@@ -300,8 +306,10 @@ def test_indi_allsky_image_worker_start_stop(create_allsky_instance, app):
         # Test index % 10 notification
         allsky.image_worker_idx = 9
         mock_worker.is_alive.return_value = False
+        allsky.restart_delay['image'].after = 0
         with app.app_context():
             allsky._startImageWorker()
+        assert allsky.image_worker_idx == 10
 
     # Stop worker tests
     allsky.image_worker = None
@@ -311,9 +319,10 @@ def test_indi_allsky_image_worker_start_stop(create_allsky_instance, app):
     mock_worker.is_alive.return_value = False
     allsky._stopImageWorker()
 
-    mock_worker.is_alive.return_value = True
+    mock_worker.is_alive.side_effect = [True, False]
     allsky._terminate = True
     allsky._stopImageWorker()
+    assert allsky.image_worker is None
     mock_worker.terminate.assert_called_once()
     mock_worker.join.assert_called_once()
     assert allsky.image_q.get() == {'stop': True}
@@ -507,7 +516,9 @@ def test_indi_allsky_task_management(create_allsky_instance, app):
 
 
 def test_indi_allsky_queue_manual_tasks(create_allsky_instance, app):
+    from indi_allsky.archive_health import OK
     allsky = create_allsky_instance()
+    allsky.archive_monitor.level = OK
 
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()
@@ -566,7 +577,9 @@ def test_indi_allsky_queue_manual_tasks(create_allsky_instance, app):
         db.session.commit()
         with patch.object(allsky, '_queueManualTasks', wraps=allsky._queueManualTasks):
             with patch('indi_allsky.allsky.IndiAllSkyDbTaskQueueTable.query') as mock_q:
-                mock_q.filter.return_value.filter.return_value.order_by.return_value = [t_unmanaged]
+                candidates = mock_q.filter.return_value.filter.return_value.order_by.return_value
+                candidates.with_entities.return_value.filter.return_value.limit.return_value = []
+                candidates.filter.return_value = [t_unmanaged]
                 allsky._queueManualTasks()
                 assert t_unmanaged.state == TaskQueueState.FAILED
 
@@ -912,6 +925,9 @@ def test_start_capture_worker_dead_with_empty_error_queue(create_allsky_instance
     with patch('indi_allsky.capture.CaptureWorker') as mock_cw_cls:
         new_worker = MagicMock()
         mock_cw_cls.return_value = new_worker
+        allsky._startCaptureWorker()
+        assert allsky.capture_worker is mock_worker
+        allsky.restart_delay['capture'].after = 0
         allsky._startCaptureWorker()
         assert allsky.capture_worker is new_worker
 

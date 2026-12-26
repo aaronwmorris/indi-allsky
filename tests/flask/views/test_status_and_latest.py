@@ -243,9 +243,11 @@ def test_json_latest_image_view_branches(flask_app, view_db, tmp_path):
     with flask_app.test_request_context('/js/latest_image_view?camera_id=1&limit_s=900'):
         view = JsonLatestImageView()
         view.indi_allsky_config = {'FOCUS_MODE': True, 'IMAGE_FILE_TYPE': 'jpg', 'IMAGE_FOLDER': str(tmp_path)}
-        (tmp_path / 'latest.jpg').touch()
-        data = view.get_objects()
-        assert data['latest_image']['url'] is not None
+        temp_img = tmp_path / 'latest.jpg'
+        temp_img.touch()
+        assert view.get_objects()['latest_image']['url'] is None  # incomplete file
+        temp_img.write_bytes(b'frame')
+        assert view.get_objects()['latest_image']['url'] is not None
 
     # 3. Capture pause branch
     with flask_app.test_request_context('/js/latest?camera_id=1'):
@@ -337,6 +339,8 @@ def test_json_latest_image_view_more_branches(flask_app, view_db):
     # 2. Focus mode image missing / outdated
     with flask_app.test_request_context('/js/latest?camera_id=1'):
         view = JsonLatestImageView()
+        view.local_indi_allsky = True
+        view.camera = IndiAllSkyDbCameraTable.query.first()
         view.indi_allsky_config = {'FOCUS_MODE': True, 'IMAGE_FILE_TYPE': 'jpg', 'IMAGE_FOLDER': '/tmp/nonexistent_folder_xyz'}
         with patch.object(view, 'getLatestImage', return_value={'url': None}):
             data = view.get_objects()
@@ -362,7 +366,7 @@ def test_json_latest_image_view_more_branches(flask_app, view_db):
     temp_dir = tempfile.TemporaryDirectory()
     try:
         image_p = Path(temp_dir.name).joinpath('latest.jpg')
-        image_p.touch()
+        image_p.write_bytes(b'frame')
 
         with flask_app.test_request_context('/js/latest?camera_id=1&night=0'):
             view = JsonLatestImageView()

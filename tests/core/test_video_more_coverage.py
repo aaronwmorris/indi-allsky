@@ -193,10 +193,11 @@ def test_asi676mc_calibration_worker_exceptions(more_worker, app):
 # 2. generateVideo edge cases
 # --------------------------------------------------------------------------
 
-def test_generate_video_more_branches(more_worker, app, tmp_path):
+def test_generate_video_more_branches(more_worker, app, tmp_path, encoded_movie):
     worker = more_worker
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()
+        worker.config['TIMELAPSE_SKIP_FRAMES'] = 0
         day_date = datetime(2026, 2, 1).date()
 
         # 1. Codec libvpx -> webm format
@@ -248,10 +249,10 @@ def test_generate_video_more_branches(more_worker, app, tmp_path):
              patch.object(worker._miscUpload, 'youtube_upload_video'):
             mock_datetime.now.return_value = now
             mock_datetime.strptime = datetime.strptime
-            mock_tg.return_value.generate.return_value = True
+            mock_tg.return_value.generate.side_effect = encoded_movie
             worker.generateVideo(task, timespec='20260201', night=True, camera_id=cam.id)
             task.setSuccess.assert_called_once()
-            assert not orphan.exists()
+            assert orphan.read_bytes() == b'old'  # unique publication preserves the existing path
 
 
 # --------------------------------------------------------------------------
@@ -445,10 +446,11 @@ def test_generate_mini_video_panorama_exceptions(more_worker, app, tmp_path):
 # 4. generatePanoramaVideo edge cases
 # --------------------------------------------------------------------------
 
-def test_generate_panorama_video_day_and_libvpx(more_worker, app, tmp_path):
+def test_generate_panorama_video_day_and_libvpx(more_worker, app, tmp_path, encoded_movie):
     worker = more_worker
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()
+        worker.config['TIMELAPSE_SKIP_FRAMES'] = 0
         day_date = datetime(2026, 2, 2).date()
 
         worker.config['FFMPEG_CODEC'] = 'libvpx'
@@ -493,7 +495,7 @@ def test_generate_panorama_video_day_and_libvpx(more_worker, app, tmp_path):
         with patch('indi_allsky.video.TimelapseGenerator') as mock_tg:
             mock_tg.return_value.generate.side_effect = TimelapseException("Fail")
             worker.generatePanoramaVideo(task, timespec='20260202', night=False, camera_id=cam.id)
-            assert 'Failed to generate timelapse' in task.setFailed.call_args[0][0]
+            assert 'Fail' in task.setFailed.call_args[0][0]
 
         # Success in generatePanoramaVideo with overwrite of existing
         task.reset_mock()
@@ -502,7 +504,7 @@ def test_generate_panorama_video_day_and_libvpx(more_worker, app, tmp_path):
              patch.object(worker._miscUpload, 's3_upload_panorama_video'), \
              patch.object(worker._miscUpload, 'upload_panorama_video'), \
              patch.object(worker._miscUpload, 'youtube_upload_panorama_video'):
-            mock_tg.return_value.generate.return_value = True
+            mock_tg.return_value.generate.side_effect = encoded_movie
             worker.generatePanoramaVideo(task, timespec='20260202', night=False, camera_id=cam.id)
             task.setSuccess.assert_called_once()
 
@@ -516,6 +518,7 @@ def test_generate_keogram_startrails_image_decode_exceptions(more_worker, app, t
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()
         day_date = datetime(2026, 2, 3).date()
+        worker.config['TIMELAPSE_SKIP_FRAMES'] = 0
 
         worker.config['TIMELAPSE_OVERWRITE'] = True
         worker.config['STARTRAILS_MOONMODE_THOLD'] = False
@@ -548,8 +551,8 @@ def test_generate_keogram_startrails_image_decode_exceptions(more_worker, app, t
         mock_thumb = MagicMock()
         mock_thumb.fileSize = 100
 
-        with patch('indi_allsky.video.KeogramGenerator') as mock_kg_cls, \
-             patch('indi_allsky.video.StarTrailGenerator') as mock_stg_cls, \
+        with patch('indi_allsky.keogram.KeogramGenerator') as mock_kg_cls, \
+             patch('indi_allsky.starTrails.StarTrailGenerator') as mock_stg_cls, \
              patch.object(worker._miscDb, 'addThumbnail', return_value=mock_thumb), \
              patch.object(worker._miscUpload, 'syncapi_thumbnail'), \
              patch.object(worker._miscUpload, 's3_upload_thumbnail'), \
@@ -680,12 +683,13 @@ def test_task_routing_helpers(more_worker, app):
             task.setSuccess.assert_called_with('Allsky Map Ping successful: Success')
 
 
-def test_generate_keogram_startrails_overwrite_false(more_worker, app, tmp_path):
+def test_generate_keogram_startrails_overwrite_false(more_worker, app, tmp_path, keogram_source):
     worker = more_worker
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()
         task = MagicMock()
         day_date = datetime.strptime('20260205', '%Y%m%d').date()
+        keogram_source(worker, cam, day_date)
 
         # Add existing startrail entry
         from indi_allsky.flask.models import IndiAllSkyDbStarTrailsTable, IndiAllSkyDbStarTrailsVideoTable
@@ -719,12 +723,13 @@ def test_generate_keogram_startrails_overwrite_false(more_worker, app, tmp_path)
         task.setFailed.assert_called_with('Star trail timelapse already exists, overwrite not permitted')
 
 
-def test_generate_keogram_startrails_overwrite_true_and_orphans(more_worker, app, tmp_path):
+def test_generate_keogram_startrails_overwrite_true_and_orphans(more_worker, app, tmp_path, keogram_source):
     worker = more_worker
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()
         task = MagicMock()
         day_date = datetime.strptime('20260206', '%Y%m%d').date()
+        keogram_source(worker, cam, day_date)
         now = datetime(2026, 2, 6, 12, 0, 0)
 
         from indi_allsky.flask.models import (
@@ -754,8 +759,8 @@ def test_generate_keogram_startrails_overwrite_true_and_orphans(more_worker, app
         mock_thumb.fileSize = 123
 
         with patch('indi_allsky.video.datetime') as mock_datetime, \
-             patch('indi_allsky.video.KeogramGenerator') as mock_kg_cls, \
-             patch('indi_allsky.video.StarTrailGenerator') as mock_stg_cls, \
+             patch('indi_allsky.keogram.KeogramGenerator') as mock_kg_cls, \
+             patch('indi_allsky.starTrails.StarTrailGenerator') as mock_stg_cls, \
              patch.object(kg, 'deleteAsset'), \
              patch.object(st, 'deleteAsset'), \
              patch.object(st_vid, 'deleteAsset'), \

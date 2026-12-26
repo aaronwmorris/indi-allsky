@@ -156,7 +156,7 @@ def test_tsl2561_i2c():
             "TSL_Dis", Array('i', [0]*10), astro_av,
             i2c_address='0x39',
         )
-        assert sensor_disabled.update() == {'data': (0.0, 0.0, 0.0, 0.0, 0.0)}
+        assert sensor_disabled.update() == {'data': (0.0, 0.0, 0.0, 0.0, 0.0), 'sample_disabled': True}
 
         # Normal sensor
         sensor = LightSensorTsl2561_I2C(

@@ -855,7 +855,9 @@ class TestBaseViewsCoverage:
                 assert cinfo['az'] == 180.0
 
                 # AlwaysUpError and NeverUpError in getSunSetDate (lines 234-239)
-                with patch('indi_allsky.flask.base_views.ephem.Observer') as mock_obs_cls:
+                with patch('indi_allsky.flask.base_views.ephem.Observer') as mock_obs_cls, \
+                     patch('indi_allsky.flask.base_views.ephem.Sun') as mock_sun:
+                    mock_sun.return_value.alt = -0.5
                     mock_obs = mock_obs_cls.return_value
                     mock_obs.next_setting.side_effect = ephem.AlwaysUpError()
                     bv.getSunSetDate()
@@ -915,45 +917,23 @@ class TestBaseViewsCoverage:
             bv = BaseView()
             bv.cameraSetup()
 
-            # Remote indi-allsky
+            # The sidebar reads one snapshot per request.
+            bv.camera = MagicMock(id=1)
             bv.local_indi_allsky = False
-            assert 'REMOTE' in bv.get_indi_allsky_status()['status']
+            assert bv.get_indi_allsky_status()['label'] == 'REMOTE'
             bv.local_indi_allsky = True
+            bv.live_states = {'WATCHDOG': MagicMock(value='bad')}
+            assert bv.get_indi_allsky_status()['label'] == 'UNKNOWN'
+            bv.live_states['WATCHDOG'].value = str(int(time.time() - 1000))
+            assert bv.get_indi_allsky_status()['label'] == 'DOWN'
 
-            # Watchdog ValueError
-            with patch.object(bv._miscDb, 'getState', side_effect=ValueError('bad')):
-                assert 'UNKNOWN' in bv.get_indi_allsky_status()['status']
-
-            # Watchdog expired (> 600s)
-            with patch.object(bv._miscDb, 'getState', return_value=str(int(time.time() - 1000))):
-                assert 'DOWN' in bv.get_indi_allsky_status()['status']
-
-            # FOCUS_MODE on
+            bv.live_states['WATCHDOG'].value = str(int(time.time()))
             bv.indi_allsky_config['FOCUS_MODE'] = True
-            with patch.object(bv._miscDb, 'getState', return_value=str(int(time.time()))):
-                assert 'FOCUS MODE' in bv.get_indi_allsky_status()['status']
+            assert bv.get_indi_allsky_status()['label'] == 'FOCUS MODE'
             bv.indi_allsky_config['FOCUS_MODE'] = False
-
-            # STATUS NoResultFound and ValueError
-            def mock_get_state(k):
-                if k == 'WATCHDOG':
-                    return str(int(time.time()))
-                if k == 'STATUS':
-                    raise NoResultFound()
-                return '0'
-
-            with patch.object(bv._miscDb, 'getState', side_effect=mock_get_state):
-                assert 'RUNNING' in bv.get_indi_allsky_status()['status']
-
-            def mock_get_state_ve(k):
-                if k == 'WATCHDOG':
-                    return str(int(time.time()))
-                if k == 'STATUS':
-                    raise ValueError()
-                return '0'
-
-            with patch.object(bv._miscDb, 'getState', side_effect=mock_get_state_ve):
-                assert 'UNKNOWN' in bv.get_indi_allsky_status()['status']
+            assert bv.get_indi_allsky_status()['label'] == 'RUNNING'  # legacy watchdog
+            bv.live_states['STATUS'] = MagicMock(value='invalid')
+            assert bv.get_indi_allsky_status()['label'] == 'UNKNOWN'
 
             # All status constants
             status_map = {
@@ -970,11 +950,8 @@ class TestBaseViewsCoverage:
                 999: 'UNKNOWN',
             }
             for code, label in status_map.items():
-                def make_st(c=code):
-                    return lambda k: str(int(time.time())) if k == 'WATCHDOG' else str(c)
-                with patch.object(bv._miscDb, 'getState', side_effect=make_st()):
-                    res = bv.get_indi_allsky_status()
-                    assert label in res['status']
+                bv.live_states['STATUS'].value = str(code)
+                assert bv.get_indi_allsky_status()['label'] == label
 
     def test_base_view_astrometric_and_sun_branches(self, flask_app):
         """Covers all branches in get_astrometric_info."""

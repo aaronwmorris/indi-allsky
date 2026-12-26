@@ -206,15 +206,13 @@ def test_sensor_worker_init_sensors_all_slots(sensor_worker_setup):
     # 1. Successful initialization of all 6 sensors
     worker.init_sensors()
     assert len(worker.sensors) == 6
-    assert worker.sensors[0].slot == 10
-    assert worker.sensors[1].slot == 20
-    assert worker.sensors[2].slot == 30
-    assert worker.sensors[3].slot == 40
-    assert worker.sensors[4].slot == 50
-    assert worker.sensors[5].slot == 55
+    assert [spec[2] for spec in worker.sensor_specs] == [10, 20, 30, 40, 50, 55]
+    worker.update_sensors()
+    assert all(sensor is None for sensor in worker.sensors)  # disabled simulators
 
-    # 2. Exception handling fallback in each sensor slot
+    # All six failed drivers must remain configured for independent retries.
     class FailingSensor:
+        METADATA = {'count': 1}
         def __init__(self, *args, **kwargs):
             raise SensorException("Mock Sensor Fail")
 
@@ -229,7 +227,10 @@ def test_sensor_worker_init_sensors_all_slots(sensor_worker_setup):
             'F_CLASSNAME': 'failing_sensor_cls',
         }
         worker.init_sensors()
+        worker.update_sensors()
         assert len(worker.sensors) == 6
+        assert all(spec[0] is FailingSensor for spec in worker.sensor_specs)
+        assert all(retry.next_open > 0 for retry in worker.retries)
     finally:
         delattr(indi_allsky_sensors, 'failing_sensor_cls')
 
@@ -250,6 +251,9 @@ def test_sensor_worker_update_sensors(sensor_worker_setup):
         'rain': 1.0,
         'data': [1.1, 2.2],
     }
+    mock_sensor.METADATA = {'count': 2}
+    mock_sensor.next_run_offset = 0
+    worker.sensor_specs = [(mock_sensor, 'A', 10, {})]
     worker.sensors = [mock_sensor]
 
     # 1. Update success
@@ -265,8 +269,10 @@ def test_sensor_worker_update_sensors(sensor_worker_setup):
 
     # 2. Exceptions handled
     for exc in [SensorReadException("err"), OSError("err"), IOError("err"), IndexError("err")]:
+        worker.retries[0].success()
         mock_sensor.update.side_effect = exc
-        worker.update_sensors()  # should not raise
+        worker.update_sensors()
+        assert worker.retries[0].failures == 1
 
 
 def test_sensor_worker_dew_heater_thresholds_branches(sensor_worker_setup):

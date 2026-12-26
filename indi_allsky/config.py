@@ -10,6 +10,7 @@ import tempfile
 import random
 from pathlib import Path
 from collections import OrderedDict
+from copy import deepcopy
 from prettytable import PrettyTable
 import logging
 
@@ -422,8 +423,8 @@ class IndiAllSkyConfigBase(object):
         "FFMPEG_VFSCALE"            : "",
         "FFMPEG_VFSCALE_DAY"        : "",
         "FFMPEG_VFSCALE_STARTRAIL"  : "",
-        "FFMPEG_EXTRA_OPTIONS"      : "-level 3.1",
-        "FFMPEG_EXTRA_OPTIONS_DAY"  : "-level 3.1",
+        "FFMPEG_EXTRA_OPTIONS"      : "",
+        "FFMPEG_EXTRA_OPTIONS_DAY"  : "",
         "FFMPEG_CODEC"              : "libx264",
         "FITSHEADERS" : [
             [ "INSTRUME", "indi-allsky" ],
@@ -943,7 +944,7 @@ class IndiAllSkyConfigBase(object):
 class IndiAllSkyConfig(IndiAllSkyConfigBase):
 
     def __init__(self):
-        self._config = self.base_config.copy()  # populate initial values
+        self._config = deepcopy(self.base_config)  # isolate nested defaults between requests
 
         # fetch latest config
         config_entry = self._getConfigEntry()
@@ -1532,7 +1533,7 @@ class IndiAllSkyConfigUtil(IndiAllSkyConfig):
         locale.setlocale(locale.LC_ALL, '')
 
         # not calling parent constructor
-        self._config = self.base_config.copy()  # populate initial values
+        self._config = deepcopy(self.base_config)  # isolate nested defaults between requests
 
 
     def bootstrap(self, **kwargs):

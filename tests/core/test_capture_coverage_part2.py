@@ -148,39 +148,28 @@ def test_saferun_exposure_hung_abort_and_reset(capture_worker, app):
         worker.night = True
         worker.moonmode = False
         worker.night_av[constants.NIGHT_NIGHT] = 1
-        worker.exposure_timeout = 5
-        base_time = 100000.0
+        # The driver reports READY but never sends the requested frame.
+        worker.deadline.timeout = 5
+        worker.deadline.start(0, 1, worker.health.frames.value)
+        clock = [30.0]
 
-        time_seq = [
-            base_time,        # next_check_exposure_state
-            base_time,        # next_forced_transition_time calc
-            base_time,        # logger
-            base_time + 50.0, # loop_start_time
-            base_time + 50.0, # camera_ready_time diff
-            base_time + 50.0, # next_check_exposure_state update
-            base_time + 50.0, # loop_end calc
-            base_time + 50.0, # inner now_time check 1
-            base_time + 50.0, # camera_ready_time = now_time
-            base_time + 50.0, # periodic_tasks_time check
-            base_time + 50.0, # next_frame_time check
-            base_time + 50.0, # now_time in queue check
-            base_time + 100.0,# inner now_time check 2 (exceeds loop_end)
-            base_time + 100.0,# loop_elapsed
-        ]
+        def advance(_seconds):
+            clock[0] += 1
+            if clock[0] > 35:
+                raise AssertionError('The worker did not recover from the timeout')
 
-        def get_time():
-            if time_seq:
-                return time_seq.pop(0)
+        def finish():
             worker._shutdown = True
-            return base_time + 200.0
 
-        def sleep_mock(s):
-            pass
-
-        with patch('time.time', side_effect=get_time), patch('time.sleep', side_effect=sleep_mock):
+        worker.indiclient.abortCcdExposure.side_effect = finish
+        with patch('indi_allsky.capture.time') as timer:
+            timer.time.return_value = datetime.now().timestamp()
+            timer.monotonic.side_effect = lambda: clock[0]
+            timer.sleep.side_effect = advance
             worker.saferun()
 
-        worker.indiclient.abortCcdExposure.assert_called()
+        worker.indiclient.abortCcdExposure.assert_called_once()
+        worker.indiclient.disconnectServer.assert_called_once()
 
 
 def test_saferun_camera_not_ready_continue(capture_worker, app):
