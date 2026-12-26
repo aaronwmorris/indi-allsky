@@ -737,6 +737,7 @@ class SensorWorker(Process):
         # update sensor readings
         for sensor in self.sensors:
             read_times_recorded = False
+            conversion_error = False
             try:
                 sensor_data = sensor.update()
 
@@ -746,8 +747,8 @@ class SensorWorker(Process):
                         read_count = _write_sensor_data(self.sensors_user_av, sensor, sensor_data)
                     except (TypeError, ValueError, OverflowError) as e:
                         # _write_sensor_data converts every field before writing any of
-                        # them. Preserve the previous values on conversion failure;
-                        # the finally block below marks this reading as stale.
+                        # them. Preserve previous values; the finally block marks them stale.
+                        conversion_error = True
                         logger.exception(
                             'Invalid sensor reading on %s: %s', getattr(sensor, 'name', 'unknown'), str(e),
                         )
@@ -776,8 +777,11 @@ class SensorWorker(Process):
             except IndexError as e:
                 logger.error('Sensor slot error: {0:s}'.format(str(e)))
             except Exception as e:
-                # Keep the worker resilient to a single misbehaving sensor.
+                # Keep the worker resilient to sensor.update() failures, but surface
+                # malformed values returned by a sensor after atomic conversion fails.
                 logger.exception('Sensor update exception on %s: %s', getattr(sensor, 'name', 'unknown'), str(e))
+                if conversion_error:
+                    raise
             finally:
                 if not read_times_recorded and sensor_read_times is not None:
                     # sensor.update() failed before any value was written; only invalidate.
