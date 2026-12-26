@@ -33,7 +33,7 @@ async function openEditor(config = configuration(), {saveWorkflow = false} = {})
         '</script></form>';
     await page.setContent(markup);
     await page.addScriptTag({path: editorScript});
-    await page.locator('[data-chart-add]').waitFor();
+    await page.locator('[data-chart-add]').waitFor({state: 'attached'});
 }
 async function savedConfig() {
     return JSON.parse(await page.locator('#CHARTS__CONFIG').inputValue());
