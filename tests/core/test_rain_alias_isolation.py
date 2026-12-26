@@ -17,9 +17,10 @@ from indi_allsky.sensor import SensorWorker
     'temp_api_ambientweather',
     'blinka_rain_sensor_wh_sp_rg',
 ])
-def test_read_failure_only_clears_the_sensors_own_values(classname):
+@pytest.mark.parametrize('error_type', [SensorReadException, OSError])
+def test_read_failure_only_clears_the_sensors_own_values(classname, error_type):
     def fail():
-        raise SensorReadException('read failed')
+        raise error_type('read failed')
 
     metadata = getattr(sensors, classname).METADATA
     sensor = SimpleNamespace(update=fail, slot=10, name=classname, METADATA=metadata)
