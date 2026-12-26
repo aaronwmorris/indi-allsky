@@ -94,6 +94,7 @@ class VideoWorker(Process):
         'generatePanoramaVideo': ('timespec', 'night', 'camera_id'),
         'generateVideo': ('timespec', 'night', 'camera_id'),
         'sendAllskyMapPing': (),
+        'systemHealthCheck': (),
         'updateAuroraData': ('camera_id',),
         'updateSatelliteTleData': (),
         'updateSmokeData': ('camera_id',),
