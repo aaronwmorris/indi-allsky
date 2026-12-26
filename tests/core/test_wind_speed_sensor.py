@@ -629,3 +629,48 @@ def test_sensor_worker_logs_read_failure_once_and_logs_recovery(caplog):
     assert 'Sensor read recovered after' in caplog.text
     assert worker.sensors_user_av[10] == pytest.approx(1.0)
     assert worker.sensors_user_av[constants.SENSOR_USER_WIND_SPEED] == pytest.approx(1.0)
+
+def test_sensor_worker_invalidates_wind_readings_after_oserror_and_recovers():
+    from multiprocessing import Array
+
+    from indi_allsky import constants
+    from indi_allsky.sensor import SensorWorker
+
+    outcomes = [
+        {'data': (3.5,), 'wind_speed': 3.5},
+        OSError('temporary GPIO read failure'),
+        {'data': (1.5,), 'wind_speed': 1.5},
+    ]
+
+    def update():
+        result = outcomes.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    sensor = SimpleNamespace(
+        name='Test anemometer',
+        slot=10,
+        METADATA={
+            'count': 1,
+            'types': (constants.SENSOR_WIND_SPEED,),
+            'alias_slots': (constants.SENSOR_USER_WIND_SPEED,),
+        },
+        update=update,
+    )
+    worker = SensorWorker.__new__(SensorWorker)
+    worker.sensors = [sensor]
+    worker.sensors_user_av = Array('f', [0.0] * 110)
+
+    worker.update_sensors()
+    assert worker.sensors_user_av[10] == pytest.approx(3.5)
+    assert worker.sensors_user_av[constants.SENSOR_USER_WIND_SPEED] == pytest.approx(3.5)
+
+    # IOError is an alias of OSError, so this also exercises the legacy IOError path.
+    worker.update_sensors()
+    assert math.isnan(worker.sensors_user_av[10])
+    assert math.isnan(worker.sensors_user_av[constants.SENSOR_USER_WIND_SPEED])
+
+    worker.update_sensors()
+    assert worker.sensors_user_av[10] == pytest.approx(1.5)
+    assert worker.sensors_user_av[constants.SENSOR_USER_WIND_SPEED] == pytest.approx(1.5)
