@@ -6,6 +6,7 @@
 
 {% block head %}
 <meta charset="UTF-8">
+{% include 'chart_overlay_head.html' %}
 <style>
 canvas {
     width: 100%;
@@ -19,7 +20,7 @@ canvas {
 {% block content %}
 <div id="live-view" class="tw:flex tw:flex-col tw:h-full tw:gap-4" data-interval="{{ refreshInterval | int }}"
      data-endpoint="{{ url_for(latest_image_view, camera_id=camera_id, limit_s=900, night='auto') }}">
-    <div data-live-screen class="tw:flex-1 tw:bg-base-300 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300 tw:shadow-inner tw:flex tw:items-center tw:justify-center tw:overflow-hidden tw:min-h-[50vh] tw:relative">
+    <div id="latest-image-stage" data-live-screen class="tw:flex-1 tw:bg-base-300 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300 tw:shadow-inner tw:flex tw:items-center tw:justify-center tw:overflow-hidden tw:min-h-[50vh] tw:relative">
         <div class="tw:absolute tw:inset-0 tw:bg-base-content/2 tw:pointer-events-none"></div>
         
         <!-- Status Overlay -->
@@ -39,6 +40,7 @@ canvas {
             </button>
         </div>
 
+        {% include 'chart_overlay.html' %}
         <canvas id="canvas" class="tw:mx-auto tw:max-h-full tw:max-w-full tw:object-contain tw:rounded-[var(--radius-box)] tw:shadow-2xl tw:cursor-zoom-in"></canvas>
     </div>
 </div>

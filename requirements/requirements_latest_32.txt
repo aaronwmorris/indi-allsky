@@ -30,6 +30,7 @@ paramiko >= 5.1.0
 pycurl >= 7.49.1
 # https://www.wheelodex.org/projects/pillow/ or https://www.piwheels.org/project/Pillow/
 Pillow >= 13.0.0
+matplotlib >= 3.5.3
 piexif
 imageio
 imageio-ffmpeg

@@ -10,7 +10,7 @@ const staticDir = path.resolve(__dirname, '../../indi_allsky/flask/static/js');
 
 function browser(view, {saved = new Map()} = {}) {
     let now = 0, nextId = 0;
-    const timers = new Map(), elements = new Map(), requests = [], images = [], displays = [], draws = [];
+    const timers = new Map(), elements = new Map(), requests = [], images = [], displays = [], draws = [], events = [];
     const handlers = new Map();
     const listen = (type, callback) => {
         if (!handlers.has(type)) handlers.set(type, []);
@@ -29,10 +29,13 @@ function browser(view, {saved = new Map()} = {}) {
             this.classList = {toggle() {}};
         }
         addEventListener(type, callback) { this[type] = callback; }
+        dispatchEvent(event) { events.push({target: this.id, ...event}); }
+        requestFullscreen() { this.fullscreenRequested = true; }
         focus() {}
         getContext() { return {drawImage: image => draws.push(image.src)}; }
         querySelector(key) {
-            if (key === 'canvas' && this.id === 'live-view') return view === 'canvas' ? el('canvas') : null;
+            if (key === 'canvas' && this.id === 'live-view') return view === 'canvas' ? el('canvas') : el('chart-overlay-canvas');
+            if (key === '[data-live-screen]' && this.id === 'live-view') return el('latest-image-stage');
             return el(this.id + key);
         }
         replaceWith(other) {
@@ -51,7 +54,8 @@ function browser(view, {saved = new Map()} = {}) {
     el('companion').dataset = {cameraId: '3', refreshMs: '30000', staleMs: '90000', endpoint: '/indi-allsky/js/companion?camera_id=3'};
     el('live-view').dataset = {interval: '31000', endpoint: '/indi-allsky/js/latest?camera_id=3&night=auto'};
     const document = {baseURI: 'https://camera.test/indi-allsky/', hidden: false, addEventListener: listen,
-        getElementById: el, createElement: () => new Element(), createTextNode: text => text, querySelector: el};
+        getElementById: id => id === 'canvas' && view !== 'canvas' ? null : el(id),
+        createElement: () => new Element(), createTextNode: text => text, querySelector: el};
     function schedule(callback, delay, repeat = false) {
         const id = ++nextId;
         timers.set(id, {callback, delay, at: now + delay, repeat});
@@ -62,6 +66,7 @@ function browser(view, {saved = new Map()} = {}) {
     const clearTimeout = id => timers.delete(id);
     const window = {setInterval, innerWidth: 640, innerHeight: 480, addEventListener: listen};
     const context = vm.createContext({URL, Date, Intl, AbortController, document, window, setTimeout, clearTimeout,
+        CustomEvent: class {constructor(type, options) {this.type = type; this.detail = options.detail;}},
         performance: {now: () => now}, localStorage: {getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value)},
         Option: class {constructor(label, value) {this.label = label; this.value = value;}},
         Image: class extends Element {
@@ -94,7 +99,7 @@ function browser(view, {saved = new Map()} = {}) {
         now = finish;
     }
     const emit = (type, data = {}) => { for (const cb of handlers.get(type) || []) cb(data); };
-    return {el, advance, requests, images, displays, draws, flush, emit, document, timers};
+    return {el, advance, requests, images, displays, draws, events, flush, emit, document, timers};
 }
 
 const latest = filename => ({latest_image: {url: filename, message: ''}});
@@ -490,6 +495,23 @@ for (const view of ['image', 'canvas']) {
         assert.deepEqual(view === 'canvas' ? b.draws : b.displays, ['images/ok.jpg']);
         assert.equal(b.el('message').textContent, '');
         assert.equal(b.requests[1].options.cache, 'no-store');
+    });
+
+    test(view + ': chart metadata follows the displayed frame and fullscreen includes overlays', async () => {
+        const b = browser(view);
+        const entry = {url: 'first', message: '', label_bounds: [[10, 20, 30, 40]]};
+        b.requests[0].reply({latest_image: entry}); await b.flush();
+        assert.equal(b.events.length, 0);
+        b.images[0].onload();
+        assert.equal(b.events.length, 1);
+        assert.equal(b.events[0].target, 'latest-image-stage');
+        assert.equal(b.events[0].type, 'chart-image-loaded');
+        assert.equal(b.events[0].detail.url, 'first');
+        assert.deepEqual(b.events[0].detail.label_bounds, entry.label_bounds);
+        assert.equal(b.events[0].detail.width, 640);
+        assert.equal(b.events[0].detail.height, 480);
+        b.el('live-view').click({target: {closest: () => true}});
+        assert.equal(b.el('latest-image-stage').fullscreenRequested, true);
     });
 }
 

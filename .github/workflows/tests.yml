@@ -11,7 +11,7 @@ on:
 jobs:
   pytest:
     name: Pytest (Python ${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -62,6 +62,11 @@ jobs:
         run: |
           npm run build
           git diff --exit-code indi_allsky/flask/static/css/dist.css indi_allsky/flask/static/js/cally.js
+
+      - name: Install Browser Test Runtime
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
 
       - name: Run Test Suite
         run: |

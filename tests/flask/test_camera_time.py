@@ -58,6 +58,7 @@ def test_latest_image_camera_time(local, saved_offset, host_offset, wall_time, a
         data = db.Column(db.JSON)
         width = db.Column(db.Integer, default=1920)
         height = db.Column(db.Integer, default=1080)
+        data = db.Column(db.JSON)
 
         def getUrl(self, **kwargs):
             return 'images/{0}.jpg'.format(self.id)

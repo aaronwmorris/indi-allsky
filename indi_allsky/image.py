@@ -32,6 +32,7 @@ from fractions import Fraction
 
 from . import constants
 from . import asi676mc
+from .charts import render_capture_charts
 
 from .worker_init import configure_worker_logging
 from .flask import create_app
@@ -796,6 +797,11 @@ class ImageWorker(Process):
 
         self.image_processor.label_image(adsb_aircraft_list=self.adsb_aircraft_list, custom_hook_data=custom_hook_data)
 
+        self.image_processor.image = render_capture_charts(
+            self.image_processor, self.config, i_ref, camera.data, self.sensors_temp_av,
+            self.sensors_user_av, IndiAllSkyDbImageTable, self.image_processor.chart_label_bounds,
+        )
+
 
         processing_elapsed_s = time.time() - processing_start
         logger.info('Image processed in %0.4f s', processing_elapsed_s)
@@ -920,6 +926,10 @@ class ImageWorker(Process):
             image_add_data['temp_display'] = self.config.get('TEMP_DISPLAY', 'c')
             image_add_data['pressure_display'] = self.config.get('PRESSURE_DISPLAY', 'hPa')
             image_add_data['windspeed_display'] = self.config.get('WINDSPEED_DISPLAY', 'ms')
+
+
+            if self.image_processor.chart_label_bounds:
+                image_add_data['chart_label_bounds'] = [list(bound) for bound in self.image_processor.chart_label_bounds]
 
 
             if self.adsb_aircraft_list:
@@ -2247,7 +2257,7 @@ class ImageWorker(Process):
 
 
     def write_img(self, data, i_ref, camera, jpeg_exif=None):
-        f_tmpfile = tempfile.NamedTemporaryFile(mode='w+b', delete=False, suffix='.{0}'.format(self.config['IMAGE_FILE_TYPE']))
+        f_tmpfile = tempfile.NamedTemporaryFile(mode='w+b', delete=False, dir=str(self.image_dir), suffix='.{0}'.format(self.config['IMAGE_FILE_TYPE']))
         f_tmpfile.close()
 
         tmpfile_name = Path(f_tmpfile.name)
@@ -2292,11 +2302,6 @@ class ImageWorker(Process):
         ### Always write the latest file for web access
         latest_file = self.image_dir.joinpath('latest.{0:s}'.format(self.config['IMAGE_FILE_TYPE']))
 
-        try:
-            latest_file.unlink()
-        except FileNotFoundError:
-            pass
-
         # Remove stale latest files with other extensions
         for old_ext in ('jpg', 'jpeg', 'png', 'webp', 'tif', 'tiff'):
             if old_ext != self.config['IMAGE_FILE_TYPE']:
@@ -2305,7 +2310,10 @@ class ImageWorker(Process):
                 except FileNotFoundError:
                     pass
 
-        shutil.copy2(str(tmpfile_name), str(latest_file))
+        # Publish the completed image atomically. The temporary file lives in
+        # image_dir so the rename stays on the same filesystem and readers never
+        # see a partially copied latest image.
+        os.replace(str(tmpfile_name), str(latest_file))
         latest_file.chmod(0o644)
 
 
@@ -2314,14 +2322,12 @@ class ImageWorker(Process):
             logger.warning('Focus mode enabled, not saving timelapse image')
             #self.write_focus_fit(data)
             #self.write_focus_png(data)
-            tmpfile_name.unlink()
             return None, None
 
 
         ### Do not write daytime image files if daytime capture is disabled
         if not self.night_av[constants.NIGHT_NIGHT] and self.config['DAYTIME_CAPTURE'] and not self.config.get('DAYTIME_CAPTURE_SAVE', True):
             logger.info('Daytime image save is disabled')
-            tmpfile_name.unlink()
             return latest_file, None
 
 
@@ -2338,14 +2344,49 @@ class ImageWorker(Process):
 
         if filename.exists():
             logger.error('File exists: %s (skipping)', filename)
-            tmpfile_name.unlink()
             return latest_file, None
 
 
-        shutil.copy2(str(tmpfile_name), str(filename))
-        filename.chmod(0o644)
+        # Stage the archive beside its destination, then publish it atomically.
+        # This prevents readers from seeing a partially copied exposure file.
+        archive_tmp = tempfile.NamedTemporaryFile(
+            mode='w+b', delete=False, dir=str(folder),
+            suffix='.{0}'.format(self.config['IMAGE_FILE_TYPE']),
+        )
+        archive_tmp.close()
+        archive_tmp_path = Path(archive_tmp.name)
+        try:
+            # Read the completed latest image and write the archive payload
+            # explicitly. This avoids publishing an empty archive if a buffered
+            # stream copy is interrupted or fails to transfer any bytes.
+            with latest_file.open('rb') as source_file:
+                image_data = source_file.read()
 
-        tmpfile_name.unlink()
+            source_size = len(image_data)
+            if source_size == 0:
+                raise OSError('Cannot archive an empty latest image')
+
+            with archive_tmp_path.open('wb') as archive_file:
+                written = archive_file.write(image_data)
+                archive_file.flush()
+                os.fsync(archive_file.fileno())
+
+            archive_size = archive_tmp_path.stat().st_size
+            if written != source_size or archive_size != source_size:
+                raise OSError(
+                    'Incomplete archive image copy: expected {0} bytes, wrote {1}'.format(
+                        source_size, archive_size,
+                    ),
+                )
+
+            archive_tmp_path.chmod(0o644)
+            os.replace(str(archive_tmp_path), str(filename))
+        except Exception:
+            try:
+                archive_tmp_path.unlink()
+            except FileNotFoundError:
+                pass
+            raise
 
 
         # set mtime to original exposure time
@@ -3179,4 +3220,3 @@ class ImageWorker(Process):
         with self.sensors_user_av.get_lock():
             self.sensors_user_av[constants.SENSOR_USER_CAMERA_SQM_MAG] = float(mag_sqm)
             self.sensors_user_av[constants.SENSOR_USER_CAMERA_SQM_ADU] = float(raw_adu)
-
