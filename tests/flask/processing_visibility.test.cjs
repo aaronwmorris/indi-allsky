@@ -426,3 +426,67 @@ test('conditional processing settings survive simulated save and reload', () => 
         assert.equal(reloaded.$(selector).readonly, false);
     }
 });
+
+
+test('night and day denoise visibility covers every method independently', () => {
+    const methods = ['', 'gaussian_blur', 'median_blur', 'bilateral', 'wavelet'];
+
+    for (const nightMethod of methods) {
+        for (const dayMethod of methods) {
+            const page = createPage(
+                'template', false, false, false, false, '', false, false, false, false,
+                false, false, nightMethod, dayMethod,
+            );
+            const values = savedValues(page);
+
+            page.nightDenoise();
+            page.dayDenoise();
+            assert.equal(page.$('#denoise-strength-settings').visible, Boolean(nightMethod));
+            assert.equal(page.$('#bilateral-settings').visible, nightMethod === 'bilateral');
+            assert.equal(page.$('#denoise-strength-day-settings').visible, Boolean(dayMethod));
+            assert.equal(page.$('#bilateral-settings-day').visible, dayMethod === 'bilateral');
+
+            for (const nextMethod of methods) {
+                page.$('#IMAGE_DENOISE').value = nextMethod;
+                page.nightDenoise();
+                assert.equal(page.$('#denoise-strength-settings').visible, Boolean(nextMethod));
+                assert.equal(page.$('#bilateral-settings').visible, nextMethod === 'bilateral');
+                assert.equal(page.$('#bilateral-settings-day').visible, dayMethod === 'bilateral');
+
+                page.$('#IMAGE_DENOISE_DAY').value = nextMethod;
+                page.dayDenoise();
+                assert.equal(page.$('#denoise-strength-day-settings').visible, Boolean(nextMethod));
+                assert.equal(page.$('#bilateral-settings-day').visible, nextMethod === 'bilateral');
+                assert.equal(page.$('#bilateral-settings').visible, nextMethod === 'bilateral'
+                    ? nightMethod === 'bilateral'
+                    : nightMethod === 'bilateral');
+            }
+
+            assert.deepEqual(savedValues(page), values);
+        }
+    }
+});
+
+test('night color hides the day parent without changing its bilateral selection', () => {
+    for (const dayMethod of ['', 'gaussian_blur', 'median_blur', 'bilateral', 'wavelet']) {
+        const page = createPage(
+            'template', false, false, false, false, '', false, false, false, false,
+            false, false, 'wavelet', dayMethod,
+        );
+
+        page.nightColor();
+        page.dayDenoise();
+        assert.equal(page.$('#day-processing-settings').visible, true);
+        assert.equal(page.$('#bilateral-settings-day').visible, dayMethod === 'bilateral');
+
+        page.$('#USE_NIGHT_COLOR').checked = true;
+        page.nightColor();
+        assert.equal(page.$('#day-processing-settings').visible, false);
+        assert.equal(page.$('#bilateral-settings-day').visible, dayMethod === 'bilateral');
+
+        page.$('#USE_NIGHT_COLOR').checked = false;
+        page.nightColor();
+        assert.equal(page.$('#day-processing-settings').visible, true);
+        assert.equal(page.$('#bilateral-settings-day').visible, dayMethod === 'bilateral');
+    }
+});
