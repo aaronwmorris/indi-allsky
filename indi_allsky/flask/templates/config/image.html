@@ -307,7 +307,7 @@
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Noise-reduction method applied before stretching. Wavelet gives the best quality but is slowest; denoising increases processing time.</span>
                         <div id="IMAGE_DENOISE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
-                    <div class="tw:flex tw:flex-col tw:gap-1">
+                    <div id="denoise-strength-settings" class="tw:flex tw:flex-col tw:gap-1{% if not form_config.IMAGE_DENOISE.data %} tw:hidden{% endif %}">
                         <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.IMAGE_DENOISE_STRENGTH.label.text }}</span>
                         {{ form_config.IMAGE_DENOISE_STRENGTH(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Range: 1-5. Higher = stronger noise reduction but may come at a cost of fine detail.</span>
@@ -315,7 +315,7 @@
                     </div>
                 </div>
 
-                <div id="bilateral-settings" class="tw:hidden tw:grid tw:grid-cols-1 sm:tw:grid-cols-2 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
+                <div id="bilateral-settings" class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-2 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60{% if form_config.IMAGE_DENOISE.data != 'bilateral' %} tw:hidden{% endif %}">
                     <div class="tw:flex tw:flex-col tw:gap-1">
                         <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.BILATERAL_SIGMA_COLOR.label.text }}</span>
                         {{ form_config.BILATERAL_SIGMA_COLOR(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
@@ -331,6 +331,7 @@
                 </div>
 
                 <!-- Day SCNR & Denoise Grid -->
+                <div id="day-processing-settings" class="{% if form_config.USE_NIGHT_COLOR.data %}tw:hidden{% endif %}">
                 <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/60 tw:mt-2">Daytime SCNR & Denoise Options</span>
                 <div class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-2 md:tw:grid-cols-4 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
                     <div class="tw:flex tw:flex-col tw:gap-1">
@@ -351,7 +352,7 @@
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Daytime noise-reduction method applied before stretching. Wavelet gives the best quality but is slowest.</span>
                         <div id="IMAGE_DENOISE_DAY-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
-                    <div class="tw:flex tw:flex-col tw:gap-1">
+                    <div id="denoise-strength-day-settings" class="tw:flex tw:flex-col tw:gap-1{% if not form_config.IMAGE_DENOISE_DAY.data %} tw:hidden{% endif %}">
                         <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.IMAGE_DENOISE_STRENGTH_DAY.label.text }}</span>
                         {{ form_config.IMAGE_DENOISE_STRENGTH_DAY(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Range: 1-5. Higher = stronger noise reduction but may come at a cost of fine detail.</span>
@@ -359,7 +360,7 @@
                     </div>
                 </div>
 
-                <div id="bilateral-settings-day" class="tw:hidden tw:grid tw:grid-cols-1 sm:tw:grid-cols-2 tw:gap-4 tw:pt-2">
+                <div id="bilateral-settings-day" class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-2 tw:gap-4 tw:pt-2{% if form_config.IMAGE_DENOISE_DAY.data != 'bilateral' %} tw:hidden{% endif %}">
                     <div class="tw:flex tw:flex-col tw:gap-1">
                         <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.BILATERAL_SIGMA_COLOR_DAY.label.text }}</span>
                         {{ form_config.BILATERAL_SIGMA_COLOR_DAY(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
@@ -372,6 +373,7 @@
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Distance pixels can influence each other (1-50). Low (15-35) for fine detail. High (40+) for broad smooth gradients. Default: 15.</span>
                         <div id="BILATERAL_SIGMA_SPACE_DAY-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
+                </div>
                 </div>
 
             </div>
@@ -445,6 +447,7 @@
                 </div>
 
                 <!-- Day WB Factors & MTF -->
+                <div id="day-white-balance-settings" class="{% if form_config.USE_NIGHT_COLOR.data %}tw:hidden{% endif %}">
                 <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/60 tw:mt-2">Daytime White Balance Controls</span>
                 <div class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-3 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
                     <div class="tw:flex tw:flex-col tw:gap-1">
@@ -504,6 +507,7 @@
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">0.0 is disabled. Unsharp mask highpass filter. 0.5 is a good starting point, max 2.0.</span>
                         <div id="SHARPEN_AMOUNT_DAY-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
+                </div>
                 </div>
 
             </div>
@@ -679,20 +683,22 @@
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Save an unprocessed image without labels. This is not sensor-raw data; use FITS for true raw data.</span>
                         <div id="IMAGE_EXPORT_RAW-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
-                    <div class="tw:flex tw:flex-col tw:gap-1">
+                    <div id="image-export-settings" class="md:tw:col-span-3 tw:grid tw:grid-cols-1 md:tw:grid-cols-3 tw:gap-4{% if not form_config.IMAGE_EXPORT_RAW.data %} tw:hidden{% endif %}">
+                        <div class="tw:flex tw:flex-col tw:gap-1">
                         <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.IMAGE_EXPORT_FOLDER.label.text }}</span>
                         {{ form_config.IMAGE_EXPORT_FOLDER(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <div id="IMAGE_EXPORT_FOLDER-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
-                    </div>
-                    <div class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.IMAGE_EXPORT_FLIP_V.label.text }}</span>
-                        {{ form_config.IMAGE_EXPORT_FLIP_V(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
-                        <div id="IMAGE_EXPORT_FLIP_V-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
-                    </div>
-                    <div class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.IMAGE_EXPORT_FLIP_H.label.text }}</span>
-                        {{ form_config.IMAGE_EXPORT_FLIP_H(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
-                        <div id="IMAGE_EXPORT_FLIP_H-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                        </div>
+                        <div class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
+                            <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.IMAGE_EXPORT_FLIP_V.label.text }}</span>
+                            {{ form_config.IMAGE_EXPORT_FLIP_V(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
+                            <div id="IMAGE_EXPORT_FLIP_V-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                        </div>
+                        <div class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
+                            <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.IMAGE_EXPORT_FLIP_H.label.text }}</span>
+                            {{ form_config.IMAGE_EXPORT_FLIP_H(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
+                            <div id="IMAGE_EXPORT_FLIP_H-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                        </div>
                     </div>
                 </div>
 
@@ -714,7 +720,7 @@
                         {{ form_config.IMAGE_SAVE_FITS_COMPRESSED(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
                         <div id="IMAGE_SAVE_FITS_COMPRESSED-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
-                    <div class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
+                    <div id="fits-pre-dark-settings" class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300{% if not form_config.IMAGE_SAVE_FITS.data %} tw:hidden{% endif %}">
                         <div class="tw:flex tw:flex-col">
                             <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.IMAGE_SAVE_FITS_PRE_DARK.label.text }}</span>
                             <span class="tw:text-[0.625rem] tw:text-base-content/40">Save FITS files before subtracting dark calibration.</span>
@@ -722,7 +728,7 @@
                         {{ form_config.IMAGE_SAVE_FITS_PRE_DARK(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
                         <div id="IMAGE_SAVE_FITS_PRE_DARK-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
-                    <div class="tw:flex tw:flex-col tw:gap-1">
+                    <div id="fits-period-settings" class="tw:flex tw:flex-col tw:gap-1{% if not form_config.IMAGE_SAVE_FITS.data %} tw:hidden{% endif %}">
                         <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.IMAGE_SAVE_FITS_PERIOD.label.text }}</span>
                         {{ form_config.IMAGE_SAVE_FITS_PERIOD(class='tw:select tw:select-bordered tw:select-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Save a FITS frame at the selected interval while FITS saving is enabled.</span>
@@ -731,14 +737,15 @@
                 </div>
 
                 <!-- Custom FITS Headers (0 to 4) -->
-                <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/60 tw:mt-2">Custom FITS Headers (Keys & Values 0 to 4)</span>
-                <div class="tw:grid tw:grid-cols-1 md:tw:grid-cols-5 tw:gap-3 tw:pt-2">
+                <div id="fits-header-settings" class="tw:flex tw:flex-col{% if not form_config.IMAGE_SAVE_FITS.data %} tw:hidden{% endif %}">
+                    <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/60 tw:mt-2">Custom FITS Headers (Keys & Values 0 to 4)</span>
+                    <div class="tw:grid tw:grid-cols-1 md:tw:grid-cols-5 tw:gap-3 tw:pt-2">
                     <div class="tw:flex tw:flex-col tw:gap-1">
                         {{ form_config.FITSHEADERS__0__KEY(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content', placeholder='Key 0') }}
                         <div id="FITSHEADERS__0__KEY-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                         {{ form_config.FITSHEADERS__0__VAL(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content', placeholder='Val 0') }}
                         <div id="FITSHEADERS__0__VAL-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
-                    </div>
+                        </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
                         {{ form_config.FITSHEADERS__1__KEY(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content', placeholder='Key 1') }}
                         <div id="FITSHEADERS__1__KEY-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
@@ -763,6 +770,7 @@
                         {{ form_config.FITSHEADERS__4__VAL(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content', placeholder='Val 4') }}
                         <div id="FITSHEADERS__4__VAL-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
+                </div>
                 </div>
 
             </div>
