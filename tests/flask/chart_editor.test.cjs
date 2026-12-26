@@ -12,9 +12,12 @@ const configuration = (overrides = {}) => ({
     OVERLAY_TOP: 10, OVERLAY_WIDTH: 240, OVERLAY_OPACITY: 30, ...overrides,
 });
 
-async function openEditor(config = configuration()) {
+async function openEditor(config = configuration(), {saveWorkflow = false} = {}) {
     page = await browser.newPage();
-    const markup = '<form><section data-chart-editor>' +
+    const markup = (saveWorkflow ? '<button type="button" data-chart-manage aria-expanded="true">Manage charts</button>' : '') +
+        '<form' + (saveWorkflow ? ' data-chart-save-url="http://127.0.0.1:4173/config/charts"' : '') + '>' +
+        (saveWorkflow ? '<input type="hidden" name="csrf_token" value="test-csrf"><input type="checkbox" name="RELOAD_ON_SAVE" checked><button type="submit">Save chart settings</button>' : '') +
+        '<section data-chart-editor>' +
         '<span data-chart-count></span><button type="button" data-chart-add>Add chart</button>' +
         '<input id="CHARTS__CONFIG" value="' + JSON.stringify(config).replace(/"/g, '&quot;') + '">' +
         '<div id="CHARTS__CONFIG-error" role="alert" style="display:none"></div>' +
@@ -104,4 +107,47 @@ test('chart preferences update serialized values and opacity accessibility text'
     await page.locator('[data-chart-preference="OVERLAY_HISTORY_SECONDS"]').selectOption('900');
     config = await savedConfig();
     assert.equal(config.OVERLAY_HISTORY_SECONDS, 900);
+});
+
+test('complete chart configuration workflow posts edited settings and reports save errors', async () => {
+    await page.close();
+    await openEditor(configuration(), {saveWorkflow: true});
+
+    await page.getByRole('button', {name: 'Manage charts'}).click();
+    await page.getByRole('button', {name: 'Add chart'}).click();
+    const row = page.locator('[data-chart-list] [data-chart-id]').first();
+    await row.locator('input[type="text"]').fill('Outside temperature');
+    await row.locator('select').selectOption('sensor_user_11');
+    await row.getByLabel('Browser').check();
+
+    let submittedRequest;
+    await page.route('http://127.0.0.1:4173/config/charts', async route => {
+        submittedRequest = route.request();
+        await route.fulfill({
+            status: 400,
+            contentType: 'application/json',
+            body: JSON.stringify({CHARTS__CONFIG: ['Chart configuration rejected by test server']}),
+        });
+    });
+
+    await page.getByRole('button', {name: 'Save chart settings'}).click();
+    await page.waitForFunction(() => {
+        const error = document.querySelector('#CHARTS__CONFIG-error');
+        return error && error.textContent.includes('Chart configuration rejected by test server');
+    });
+
+    assert.equal(submittedRequest.method(), 'POST');
+    assert.equal(submittedRequest.headers()['content-type'], 'application/json');
+    assert.equal(submittedRequest.headers()['x-csrftoken'], 'test-csrf');
+    const payload = submittedRequest.postDataJSON();
+    assert.equal(payload.csrf_token, 'test-csrf');
+    assert.equal(payload.RELOAD_ON_SAVE, true);
+    const saved = JSON.parse(payload.CHARTS__CONFIG);
+    assert.equal(saved.CUSTOM.length, 1);
+    assert.equal(saved.CUSTOM[0].label, 'Outside temperature');
+    assert.equal(saved.CUSTOM[0].source, 'sensor_user_11');
+    assert.equal(saved.OVERLAY_IDS.includes(saved.CUSTOM[0].id), true);
+    assert.match(await page.locator('#CHARTS__CONFIG-error').textContent(),
+        /Chart configuration rejected by test server/);
+    assert.equal(await page.getByRole('button', {name: 'Save chart settings'}).isEnabled(), true);
 });
