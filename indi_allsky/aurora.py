@@ -205,7 +205,7 @@ class IndiAllskyAuroraUpdate(object):
 
 
         # Wrap longitudes that cross the 0/360 boundary.
-        long_list = [longitude % 360 for longitude in long_list]
+        long_list = [lon % 360 for lon in long_list]
 
 
         data_list = list()
