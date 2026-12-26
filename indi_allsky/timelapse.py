@@ -125,7 +125,7 @@ class TimelapseGenerator(object):
 
 
         pp_class = getattr(timelapse_preprocessor, pre_processor_class)
-        self._pre_processor = pp_class(self.config)
+        self._pre_processor = pp_class(self.config, activity=activity)
 
 
     @property
@@ -182,6 +182,19 @@ class TimelapseGenerator(object):
         return self._pre_processor
 
 
+    def _read_progress(self, stream, total):
+        self.activity.progress('Encoding frames', 0, total)
+        try:
+            for line in stream:
+                key, _, value = line.partition(b'=')
+                if key == b'frame' and value.strip().isdigit():
+                    done = int(value)
+                    if 0 < done <= total:
+                        self.activity.progress('Encoding frames', done, total)
+        finally:
+            self.activity.finish_progress()
+
+
     def generate(self, video_file, file_list, preserve_order=False):
         video_file_p = Path(video_file)
 
@@ -200,19 +213,7 @@ class TimelapseGenerator(object):
             file_list_ordered = file_list_ordered[self.skip_frames:]
 
 
-        # process images
-        stream = None
-        frame_count = len(file_list_ordered)
-        if getattr(self.pre_processor, 'frame_alignments', None) and hasattr(self.pre_processor, 'encoded_frames'):
-            suffix = '.jpg' if self.config['IMAGE_FILE_TYPE'] in ('jpg', 'jpeg') else '.png'
-            codec = 'mjpeg' if suffix == '.jpg' else 'png'
-            source = ['-f', 'image2pipe', '-c:v', codec, '-i', 'pipe:0']
-            stream = self.pre_processor.encoded_frames(file_list_ordered, suffix)
-        else:
-            prepared_count = self.pre_processor.main(file_list_ordered, activity=self.activity)
-            if prepared_count is not None:
-                frame_count = prepared_count
-            source = ['-f', 'image2', '-i', str(self.pre_processor.seqfolder / ('%05d.' + self.pre_processor.image_file_type))]
+        source = TimelapseInput(self.pre_processor, file_list_ordered)
 
 
         start = time.time()
@@ -238,7 +239,7 @@ class TimelapseGenerator(object):
             '-y',
             '-loglevel', 'level+error',
             '-r', '{0:0.2f}'.format(self.framerate),
-            *source,
+            *source.args,
             '-c:v', '{0:s}'.format(self.codec),
             '-b:v', '{0:s}'.format(self.bitrate),
             #'-filter:v', 'setpts=50*PTS',
@@ -264,9 +265,10 @@ class TimelapseGenerator(object):
 
         # With a custom frame-rate/filter graph the output frame count may differ
         # from the input count. Keep source progress, but do not guess an encode total.
-        report_encoding = (self.activity is not None and frame_count > 0
+        report_encoding = (self.activity is not None and source.count > 0
                            and _preserves_frame_count(self.video_filter, extra_options))
         if report_encoding:
+            source.progress = self._read_progress
             cmd.extend(['-nostats', '-progress', 'pipe:1'])
 
         # finally add filename
@@ -283,14 +285,14 @@ class TimelapseGenerator(object):
 
 
         try:
-            output = self._encode(cmd, ffmpeg_env, stream, frame_count if report_encoding else None)
+            output = source.encode(cmd, ffmpeg_env)
             elapsed_s = time.time() - start
             logger.info('Timelapse generated in %0.4f s', elapsed_s)
 
             for line in output.decode().split('\n'):
                 logger.info('ffmpeg: %s', line)
         except (OSError, ValueError, TimelapseException):
-            if stream is not None:
+            if source.frames is not None:
                 video_file_p.unlink(missing_ok=True)
             raise
         except subprocess.CalledProcessError as e:
@@ -314,27 +316,43 @@ class TimelapseGenerator(object):
         video_file_p.chmod(0o644)
 
 
+class TimelapseInput:
+    """Supply FFmpeg with a prepared file sequence or a stream of transformed frames."""
 
-    def _encode(self, cmd, env, frames, total):
-        # Keep diagnostics separate from FFmpeg's machine-readable progress.
-        # When stdin carries aligned images, drain stdout while writing them.
+    def __init__(self, processor, paths):
+        self.progress = None
+        self.frames = None
+        self.count = len(paths)
+        if getattr(processor, 'frame_alignments', None) and hasattr(processor, 'encoded_frames'):
+            suffix = '.jpg' if processor.config['IMAGE_FILE_TYPE'] in ('jpg', 'jpeg') else '.png'
+            codec = 'mjpeg' if suffix == '.jpg' else 'png'
+            self.args = ['-f', 'image2pipe', '-c:v', codec, '-i', 'pipe:0']
+            self.frames = processor.encoded_frames(paths, suffix)
+        else:
+            prepared = processor.main(paths)
+            if prepared is not None:
+                self.count = prepared
+            self.args = ['-f', 'image2', '-i', str(processor.seqfolder / ('%05d.' + processor.image_file_type))]
+
+    def encode(self, cmd, env):
+        # Drain FFmpeg's progress pipe while supplying stdin, keeping diagnostics
+        # separate so neither stream can block the other.
         with tempfile.TemporaryFile() as log, subprocess.Popen(
-                cmd, env=env, stdin=subprocess.PIPE if frames is not None else None,
-                stdout=subprocess.PIPE if total else log, stderr=log,
+                cmd, env=env, stdin=subprocess.PIPE if self.frames is not None else None,
+                stdout=subprocess.PIPE if self.progress else log, stderr=log,
                 preexec_fn=lambda: os.nice(19)) as encoder:
             reader = None
             try:
-                if total:
-                    self.activity.progress('Encoding frames', 0, total)
-                    if frames is None:
-                        self._read_progress(encoder.stdout, total)
+                if self.progress:
+                    if self.frames is None:
+                        self.progress(encoder.stdout, self.count)
                     else:
-                        reader = Thread(target=self._read_progress, args=(encoder.stdout, total))
+                        reader = Thread(target=self.progress, args=(encoder.stdout, self.count))
                         reader.start()
-                if frames is not None:
+                if self.frames is not None:
                     try:
                         with encoder.stdin:
-                            for frame in frames:
+                            for frame in self.frames:
                                 encoder.stdin.write(frame)
                     except BrokenPipeError:
                         pass  # Report the encoder's exit status and diagnostics.
@@ -346,19 +364,8 @@ class TimelapseGenerator(object):
             finally:
                 if reader is not None:
                     reader.join()
-                if total:
-                    self.activity.finish_progress()
             log.seek(0)
             output = log.read()
             if code:
                 raise subprocess.CalledProcessError(code, cmd, output=output)
             return output
-
-
-    def _read_progress(self, stream, total):
-        for line in stream:
-            key, _, value = line.partition(b'=')
-            if key == b'frame' and value.strip().isdigit():
-                done = int(value)
-                if 0 < done <= total:
-                    self.activity.progress('Encoding frames', done, total)

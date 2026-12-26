@@ -25,6 +25,7 @@ from .archive_health import (archive_paused, DEFERRED, VIDEO_ACTIONS, ArchiveUna
                              require_writable_archive, space_failure, storage_errno)
 from . import asi676mc
 from . import asi676mc_calibration
+from . import media_stack
 
 from .timelapse import TimelapseGenerator
 from . import night_movie
@@ -1771,7 +1772,7 @@ class VideoWorker(Process):
         source_rows = IndiAllSkyDbImageTable.query.filter_by(
             camera_id=camera.id, dayDate=d_dayDate, night=night, exclude=False,
         ).order_by(IndiAllSkyDbImageTable.createDate, IndiAllSkyDbImageTable.id)
-        files_entries, image_count = derived_media.stack_entries(source_rows)
+        files_entries, image_count = media_stack.stack_entries(source_rows)
         if image_count <= timelapse_skip_frames:
             task.setFailed('Insufficient source images for keogram and star trails')
             return
@@ -2024,6 +2025,7 @@ class VideoWorker(Process):
 
         stg = (derived_media.make_startrails(self.config, timelapse_skip_frames, camera, detection_mask_dict)
                if night else None)
+        files_entries = self.activity.track('Stacking frames', files_entries, image_count)
 
         if self.config.get('STARTRAILS_USE_DB_DATA', True):
             logger.warning('Re-using image data for ADU and Star counts')
@@ -2031,8 +2033,7 @@ class VideoWorker(Process):
             logger.warning('Recalculating values for ADU and Star counts')
 
 
-        frames = self.activity.track('Stacking frames', files_entries, image_count)
-        derived_media.process_frames(self.config, frames, kg, stg)
+        media_stack.process_frames(self.config, files_entries, kg, stg if night else None)
         if kg.keogram_data is None:
             task.setFailed('No usable source images after skips for keogram and star trails')
             return

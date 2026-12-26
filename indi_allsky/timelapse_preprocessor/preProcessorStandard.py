@@ -24,7 +24,7 @@ class PreProcessorStandard(PreProcessorBase):
         self.temp_convertfolder = None  # only needed if there are images to convert
 
 
-    def main(self, file_list, activity=None):
+    def main(self, file_list):
         # IMAGE_FILE_TYPE might have been different when the images were saved
         file_types = set('jpg' if f.suffix in ('.jpg', '.jpeg') else f.suffix[1:] for f in file_list)
 
@@ -36,8 +36,8 @@ class PreProcessorStandard(PreProcessorBase):
             self._image_file_type = 'jpg'
 
 
-        if activity is not None:
-            file_list = activity.track('Preparing frames', file_list, len(file_list))
+        if self.activity is not None:
+            file_list = self.activity.track('Preparing frames', file_list, len(file_list))
         for i, f in enumerate(file_list):
             if self.image_file_type == 'jpg' and f.suffix not in ('.jpg', '.jpeg'):
                 f = self.convert(i, f)

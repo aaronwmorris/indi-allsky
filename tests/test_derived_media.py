@@ -9,6 +9,7 @@ from flask import Flask
 from PIL import Image
 import pytest
 from indi_allsky import derived_media as media
+from indi_allsky import media_stack
 from indi_allsky.archive_health import ArchiveMonitor, OK, LOW
 from indi_allsky.config import IndiAllSkyConfigBase
 from indi_allsky.flask import db
@@ -192,7 +193,7 @@ def test_scheduled_stack_survives_sources_expiring_after_decode(station, monkeyp
     worker, camera, _, day, _, add_frames = station
     add_frames(8)
     task = Mock()
-    original_read = media.read_frame
+    original_read = media_stack.read_frame
     keogram = media.make_keogram(worker.config, worker.config['TIMELAPSE_SKIP_FRAMES'])
     monkeypatch.setattr(media, 'make_keogram', lambda *args: keogram)
     expired = worker.image_dir / f'{camera.id}-False-4.jpg'
@@ -209,7 +210,7 @@ def test_scheduled_stack_survives_sources_expiring_after_decode(station, monkeyp
         progress.append(sample)
         original_progress(*sample)
 
-    monkeypatch.setattr(media, 'read_frame', remove_after_read)
+    monkeypatch.setattr(media_stack, 'read_frame', remove_after_read)
     monkeypatch.setattr(worker.activity, 'progress', record_progress)
     worker.generateKeogramStarTrails(task, camera_id=camera.id, timespec=day.strftime('%Y%m%d'), night=False)
     assert ('Stacking frames', 0, 8) in progress and ('Stacking frames', 8, 8) in progress
@@ -228,7 +229,7 @@ def test_scheduled_stack_survives_sources_expiring_after_decode(station, monkeyp
 def test_scheduled_stack_reports_storage_error_after_decode(station, monkeypatch):
     worker, camera, _, day, _, add_frames = station
     add_frames(6)
-    original_read, original_stat = media.read_frame, Path.stat
+    original_read, original_stat = media_stack.read_frame, Path.stat
     failed = None
 
     def fail_next_stat(path):
@@ -242,8 +243,11 @@ def test_scheduled_stack_reports_storage_error_after_decode(station, monkeypatch
             raise OSError(errno.EIO, 'archive read failed', str(path))
         return original_stat(path, *args, **kwargs)
 
-    monkeypatch.setattr(media, 'read_frame', fail_next_stat)
+    finished = Mock(wraps=worker.activity.finish_progress)
+    monkeypatch.setattr(worker.activity, 'finish_progress', finished)
+    monkeypatch.setattr(media_stack, 'read_frame', fail_next_stat)
     monkeypatch.setattr(Path, 'stat', stat)
     with pytest.raises(OSError) as exc:
         worker.generateKeogramStarTrails(Mock(), camera_id=camera.id, timespec=day.strftime('%Y%m%d'), night=False)
     assert exc.value.errno == errno.EIO
+    finished.assert_called_once_with()

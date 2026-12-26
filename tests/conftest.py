@@ -217,3 +217,20 @@ def writable_archive():
         monitor.device = worker.image_dir.stat().st_dev
         monitor.publish(OK, 'ok', '/')
     return verify
+
+
+@pytest.fixture
+def encoded_movie(monkeypatch):
+    """Stand in for FFmpeg and its probe, leaving staging and publication real."""
+    from indi_allsky import night_movie
+
+    def encode(output, sources, preserve_order=False):
+        assert sources
+        output.write_bytes(b'encoded video')
+
+    def validate(output, *args, **kwargs):
+        return output.read_bytes() == b'encoded video'
+
+    monkeypatch.setattr(night_movie, 'playable', validate)
+    monkeypatch.setattr(night_movie, 'panorama_playable', validate)
+    return encode
