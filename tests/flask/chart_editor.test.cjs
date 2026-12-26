@@ -188,7 +188,7 @@ test('add, rename, source selection and reorder update the serialized config', (
     assert.equal(p.customRows().length, 2);
     row = p.customRows()[1];
     click(p.findButton(row, 'Move chart up'));
-    assert.equal(p.config().CUSTOM[0].id, first.id === p.config().CUSTOM[0].id ? false : p.config().CUSTOM[0].id);
+    assert.notEqual(p.config().CUSTOM[0].id, first.id);
     assert.equal(p.customRows().length, 2);
 });
 
