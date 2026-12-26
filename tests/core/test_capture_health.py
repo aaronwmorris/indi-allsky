@@ -91,25 +91,34 @@ def test_queue_records_only_nonempty_capture_files(tmp_path):
     assert health.status(None)['raw_received'] is not None
 
 
-def test_health_detects_frozen_worker_and_continued_rejections():
+def test_health_detects_frozen_worker_and_continued_rejections(monkeypatch):
+    # capture_stage stamps its own heartbeat. Use the same clock as stalled(),
+    # even when the host running the test booted only a few seconds ago.
+    tick = 100
+    monkeypatch.setattr('indi_allsky.capture_health.time', SimpleNamespace(monotonic=lambda: tick))
     health = CaptureHealth()
-    health.pulse.value = health.image_pulse.value = 200
     health.capture_stage('idle')
-    health.pulse.value = 100
+    health.image_pulse.value = 200
     assert health.stalled(580, 330) == 'capture'
-    health.pulse.value = 580
+    tick = 580
+    health.capture_stage('idle')
     assert health.stalled(590, 330) is None
     assert health.stalled(591, 330) == 'image'
-    health.image_pulse.value = 590
-    for now in (200, 350, 440, 590):
+
+    tick = 591
+    health.image_pulse.value = tick
+    for now in (201, 350, 440, tick):
         health.publication_result(False, now, 390)
-    assert health.stalled(590, 330) == 'image'
+    assert health.stalled(tick, 330) == 'image'
     health.capture_stage('paused')
-    assert health.stalled(590, 330) is None
+    assert health.pulse.value == tick
+    assert health.stalled(tick, 330) is None
+    # Pausing exempts the frame requirement, but a missing heartbeat still matters.
+    assert health.stalled(tick + 391, 330) == 'capture'
     health.capture_stage('idle')
-    health.publication_result(True, 590, 390)
-    assert health.stalled(590, 330) is None
-    for now in (591, 602, 1200):
+    health.publication_result(True, tick, 390)
+    assert health.stalled(tick, 330) is None
+    for now in (592, 602, 1200):
         health.publication_result(False, now, 390)
     assert health.misses.value == 1  # a genuine scheduling gap
 
