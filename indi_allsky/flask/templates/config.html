@@ -902,6 +902,28 @@ checkbox_field_names.forEach(item => {
 
 
 
+function updateSensorI2cAddressState(sensorSlot) {
+    const nonI2cSensors = {{ form_config.non_i2c_sensors|tojson }};
+    const sensorClass = $('#TEMP_SENSOR__' + sensorSlot + '_CLASSNAME').val();
+    const i2cAddress = $('#TEMP_SENSOR__' + sensorSlot + '_I2C_ADDRESS');
+    const isNonI2cSensor = nonI2cSensors.includes(sensorClass);
+
+    i2cAddress.prop('disabled', isNonI2cSensor);
+    i2cAddress.toggleClass('tw:opacity-50', isNonI2cSensor);
+
+    if (isNonI2cSensor) {
+        i2cAddress.removeClass('tw:input-error is-invalid');
+        $('#TEMP_SENSOR__' + sensorSlot + '_I2C_ADDRESS-error').hide();
+    }
+}
+
+['A', 'B', 'C', 'D', 'E', 'F'].forEach(sensorSlot => {
+    $('#TEMP_SENSOR__' + sensorSlot + '_CLASSNAME').on('change', function() {
+        updateSensorI2cAddressState(sensorSlot);
+    });
+    updateSensorI2cAddressState(sensorSlot);
+});
+
 $('#form_config').on('submit', function() {
     const defaultSaveBtnClass = "tw:btn tw:btn-primary tw:btn-md tw:gap-2 tw:font-bold tw:uppercase tw:tracking-wider tw:flex-shrink-0 shadow-sm";
     const defaultSaveBtnHtml = '<i class="tw:icon-[lucide--save] tw:w-4 tw:h-4"></i> Save Configuration';
@@ -1963,20 +1985,6 @@ $( document ).ready(function() {
     $('#TEMP_SENSOR__A_CLASSNAME, #TEMP_SENSOR__B_CLASSNAME, #TEMP_SENSOR__C_CLASSNAME, #TEMP_SENSOR__D_CLASSNAME, #TEMP_SENSOR__E_CLASSNAME, #TEMP_SENSOR__F_CLASSNAME').on('change', updateFc37Visibility);
 
     updateFc37Visibility();
-
-    function updateRainSensorI2cState() {
-        ['A', 'B', 'C', 'D', 'E', 'F'].forEach(function(letter) {
-            const prefix = 'TEMP_SENSOR__' + letter;
-            const classname = $('#' + prefix + '_CLASSNAME').val();
-            const gpioSensor = ['blinka_rain_sensor_fc37', 'blinka_rain_sensor_wh_sp_rg'].includes(classname);
-            const $address = $('#' + prefix + '_I2C_ADDRESS');
-            $address.prop('disabled', gpioSensor);
-            $address.toggleClass('bg-dark text-secondary', gpioSensor);
-        });
-    }
-
-    $('#TEMP_SENSOR__A_CLASSNAME, #TEMP_SENSOR__B_CLASSNAME, #TEMP_SENSOR__C_CLASSNAME, #TEMP_SENSOR__D_CLASSNAME, #TEMP_SENSOR__E_CLASSNAME, #TEMP_SENSOR__F_CLASSNAME').on('change', updateRainSensorI2cState);
-    updateRainSensorI2cState();
 
 
     // Open the camera settings accordion section that matches the selected

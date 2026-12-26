@@ -361,7 +361,7 @@ def test_rain_aliases_pass_template_validation(name):
 def sensor_form():
     source = ROOT.joinpath('indi_allsky', 'flask', 'forms.py')
     tree = ast.parse(source.read_text(encoding='utf-8'))
-    names = {'I2C_ADDRESS_validator', 'TEMP_SENSOR_I2C_ADDRESS_validator'}
+    names = {'I2C_ADDRESS_validator', 'TEMP_SENSOR__I2C_ADDRESS_validator'}
     nodes = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in names]
     namespace = {'ValidationError': ValidationError}
     exec(compile(ast.Module(body=nodes, type_ignores=[]), str(source), 'exec'), namespace)
@@ -380,6 +380,7 @@ def sensor_form():
             compile(ast.Expression(body=assignment.value), str(source), 'eval'),
             {'StringField': StringField, **namespace},
         )
+    fields['non_i2c_sensors'] = ('blinka_rain_sensor_fc37', 'blinka_rain_sensor_wh_sp_rg')
     return type('SensorAddressForm', (Form,), fields)
 
 

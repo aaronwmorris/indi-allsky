@@ -21,6 +21,8 @@ class RainSensorWhSpRg(SensorBase):
         'name': 'MISOL WH-SP-RG (DO) Rain Gauge',
         'description': 'WH-SP-RG tipping bucket rain gauge (pulse output)',
         'count': 2,
+        'i2c': False,
+        'alias_slots': (constants.SENSOR_USER_RAIN_RATE, constants.SENSOR_USER_RAIN_24H),
         'labels': (
             'Rain Rate',
             'Rain 24h',
