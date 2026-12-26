@@ -376,6 +376,64 @@ test('validation reveals a field in a hidden group', () => {
     assert.equal(group.visible, true);
 });
 
+test('cloudiness controls and validation coexist after sensor changes', () => {
+    const script = source.match(/<script>\s*([\s\S]*?)<\/script>/)[1]
+        .replace(/\{\{[\s\S]*?\}\}/g, 'null');
+    assert.doesNotThrow(() => new vm.Script(script));
+
+    const elements = new Map();
+    const $ = selector => {
+        if (!elements.has(selector)) {
+            elements.set(selector, {
+                value: '', checked: false, visible: true, handlers: [], attributes: {},
+                data: () => ['mlx-sensor'],
+                val() { return this.value; },
+                on(event, handler) { this.handlers.push(handler); return this; },
+                toggle(visible) { this.visible = visible; return this; },
+                prop(name, value) {
+                    if (arguments.length === 1) return this[name];
+                    this[name] = value;
+                    return this;
+                },
+                attr(name, value) { this.attributes[name] = value; return this; },
+                parents() { return $('#denoise-strength-settings'); },
+                removeClass() { this.visible = true; return this; },
+            });
+        }
+        return elements.get(selector);
+    };
+    const fields = { IMAGE_DENOISE_STRENGTH: { input: $('#IMAGE_DENOISE_STRENGTH') } };
+    const start = source.indexOf('function updateCloudinessIndexVisibility()');
+    const end = source.indexOf("$('#form_config').on('submit'", start);
+    assert.ok(start >= 0 && end > start);
+    const context = vm.createContext({ $, fields });
+    vm.runInContext(source.slice(start, end), context);
+
+    const panel = $('#cloudiness-index-panel');
+    const sensor = $('#TEMP_SENSOR__F_CLASSNAME');
+    const enabled = $('#TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE');
+    assert.equal(panel.visible, false);
+    sensor.value = 'mlx-sensor';
+    sensor.handlers.forEach(handler => handler());
+    assert.equal(panel.visible, true);
+    enabled.checked = true;
+    $('#TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING').checked = true;
+    context.updateCloudinessIndexVisibility();
+    assert.equal($('#cloudiness-index-settings').visible, true);
+    assert.equal($('#cloudiness-index-tuning').visible, true);
+    assert.equal($('#TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING').attributes['aria-expanded'], 'true');
+
+    const group = $('#denoise-strength-settings');
+    group.visible = false;
+    context.revealErroredFields({ IMAGE_DENOISE_STRENGTH: ['Invalid value'] });
+    assert.equal(group.visible, true);
+    assert.equal(panel.visible, true);
+    sensor.value = '';
+    sensor.handlers.forEach(handler => handler());
+    assert.equal(panel.visible, false);
+    assert.equal(enabled.checked, false);
+});
+
 test('conditional processing settings survive simulated save and reload', () => {
     const first = createPage('sep', true, true);
     first.apply('sep');

@@ -26,6 +26,7 @@ class MockImporter:
         'is_safe_url',
         'authlib',
         'pycurl',
+        'dbus',
     )
 
     def find_spec(self, fullname, path, target=None):
@@ -52,10 +53,14 @@ os.environ.setdefault('INDI_ALLSKY_FLASK_CONFIG', str(template_config))
 
 import copy
 import json
+import logging.config
 import pytest
 from flask import Flask
 from cryptography.fernet import Fernet
-from indi_allsky.flask.forms import IndiAllskyConfigForm
+with pytest.MonkeyPatch.context() as monkeypatch:
+    monkeypatch.setattr(logging.config, 'dictConfig', MagicMock())
+    from indi_allsky.flask import forms as indi_allsky_forms
+IndiAllskyConfigForm = indi_allsky_forms.IndiAllskyConfigForm
 from indi_allsky.config import IndiAllSkyConfigBase, IndiAllSkyConfig
 from indi_allsky import constants
 
@@ -64,7 +69,8 @@ if _mock_importer in sys.meta_path:
 
 
 @pytest.fixture
-def flask_app():
+def flask_app(monkeypatch):
+    monkeypatch.setattr(indi_allsky_forms.psutil, 'sensors_temperatures', lambda: {}, raising=False)
     app = Flask('indi_allsky_test')
     app.config['SECRET_KEY'] = 'test-secret'
     app.config['PASSWORD_KEY'] = Fernet.generate_key().decode()
@@ -141,6 +147,32 @@ def test_i2c_sensor_validation_without_pin(flask_app):
         # Ensure validate() does not fail on PIN_1
         assert not form.TEMP_SENSOR__A_PIN_1.errors
         assert not form.TEMP_SENSOR__A_CLASSNAME.errors
+
+
+@pytest.mark.parametrize('letter, index', [('A', 10), ('F', 55)])
+def test_mlx_cloud_and_ambient_choices_initialize_and_render(flask_app, letter, index):
+    with flask_app.test_request_context():
+        data = _get_dummy_form_data()
+        slot = f'sensor_user_{index}'
+        data[f'TEMP_SENSOR__{letter}_CLASSNAME'] = 'blinka_temp_sensor_mlx90614_i2c'
+        data[f'TEMP_SENSOR__{letter}_USER_VAR_SLOT'] = slot
+        data['TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE'] = True
+        data['TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR'] = slot
+        data['TEMP_SENSOR__CLOUDINESS_INDEX_GROUND_SENSOR'] = slot
+
+        form = IndiAllskyConfigForm(data=data)
+        cloud_field = form.TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR
+        ground_field = form.TEMP_SENSOR__CLOUDINESS_INDEX_GROUND_SENSOR
+
+        assert slot in dict(cloud_field.choices['MLX Cloudiness Sensors'])
+        assert slot in dict(ground_field.choices['Temperature Sensors'])
+        assert f'sensor_user_{index + 1}' not in dict(ground_field.choices['Temperature Sensors'])
+        for field in (cloud_field, ground_field):
+            assert field.validate(form)
+            assert all(isinstance(choice, tuple) for group in field.choices.values() for choice in group)
+            rendered = field()
+            assert '<optgroup label="Auto">' in rendered
+            assert f'value="{slot}"' in rendered
 
 
 def test_spi_and_dht_sensor_validation_requires_pin(flask_app):

@@ -32,6 +32,8 @@ from fractions import Fraction
 
 from . import constants
 from . import asi676mc
+from . import sensors_mapping
+from .cloudiness import CloudinessTracker
 
 from .worker_init import configure_worker_logging
 from .flask import create_app
@@ -87,12 +89,14 @@ class ImageWorker(Process):
         sensors_user_av,
         night_av,
         astro_av,
+        sensors_user_read_time_av=None,
     ):
         super(ImageWorker, self).__init__()
 
         self.name = 'Image-{0:d}'.format(idx)
 
         self.config = config
+        sensors_mapping.resolve_cloudiness_sensor_indices(self.config)
 
         self.error_q = error_q
         self.image_q = image_q
@@ -105,6 +109,8 @@ class ImageWorker(Process):
 
         self.sensors_temp_av = sensors_temp_av  # 0 ccd_temp
         self.sensors_user_av = sensors_user_av
+        self.sensors_user_read_time_av = sensors_user_read_time_av
+        self.cloudiness_tracker = CloudinessTracker(self.config, self.sensors_user_av, self.sensors_user_read_time_av)
         self.night_av = night_av
         self.astro_av = astro_av
 
@@ -418,6 +424,7 @@ class ImageWorker(Process):
             #task.setFailed('Bad Image: {0:s}'.format(str(filename_p)))
             return
 
+        i_ref.cloudiness_index = self.cloudiness_tracker.calculate(camera.id)
 
         # Purple-frame handling deliberately precedes both pre-dark and
         # post-dark standard FITS saving. In active repair mode those outputs
@@ -922,6 +929,10 @@ class ImageWorker(Process):
             image_add_data['windspeed_display'] = self.config.get('WINDSPEED_DISPLAY', 'ms')
 
 
+            if isinstance(i_ref.cloudiness_index, (int, float)):
+                image_add_data['cloudiness_index'] = i_ref.cloudiness_index
+
+
             if self.adsb_aircraft_list:
                 image_add_data['aircraft'] = list()
 
@@ -1145,6 +1156,13 @@ class ImageWorker(Process):
                     mqtt_data[sensor_topic] = None
                 else:
                     mqtt_data[sensor_topic] = round(val, 3)
+
+
+            if self.config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_ENABLE', False):
+                mqtt_data['cloudiness_index'] = (
+                    round(i_ref.cloudiness_index, 1)
+                    if isinstance(i_ref.cloudiness_index, (int, float)) else ''
+                )
 
 
             if new_filename:
@@ -2372,6 +2390,7 @@ class ImageWorker(Process):
             'current_adu'         : adu,
             'adu_average'         : adu_average,
             'sqm'                 : i_ref.sqm_value,
+            'cloudiness_index'    : (i_ref.cloudiness_index if isinstance(i_ref.cloudiness_index, (int, float)) else None),
             'stars'               : len(i_ref.stars),
             'detections'          : len(i_ref.lines),
             'time'                : i_ref.exp_date.strftime('%s'),
