@@ -1422,7 +1422,7 @@ def test_malformed_sensor_reading_invalidates_slots_and_freshness_without_raisin
     class Sensor:
         name = 'Malformed MLX sensor'
         slot = 10
-        METADATA = {'count': 2, 'alias_slots': (constants.SENSOR_USER_RAIN_RATE,)}
+        METADATA = {'count': 2, 'alias_slots': (105,)}
 
         def update(self):
             return {'data': (bad_value, -5.0)}
@@ -1437,7 +1437,7 @@ def test_malformed_sensor_reading_invalidates_slots_and_freshness_without_raisin
 
     assert math.isnan(values[10])
     assert math.isnan(values[11])
-    assert math.isnan(values[constants.SENSOR_USER_RAIN_RATE])
+    assert math.isnan(values[105])
     assert read_times[10] == 0.0
     assert read_times[11] == 0.0
     assert 'Invalid sensor reading on Malformed MLX sensor' in caplog.text
