@@ -1345,7 +1345,8 @@ def create_chart_preview(login_disabled=True, save_error=None, csrf_enabled=Fals
 
     @blueprint.route('/js/latest', endpoint='js_latest_image_view')
     def latest_response():
-        return jsonify(latest_image={'url': '/image.jpg', 'message': '2026-10-04 20:45 | Exposure 15s | Gain 50',
+        return jsonify(latest_image={'url': application.extensions.get('chart_preview_image_url', '/image.jpg'),
+                                     'message': '2026-10-04 20:45 | Exposure 15s | Gain 50',
                                      'label_bounds': [[10, 10, 360, 128]]})
 
     @blueprint.route('/image.jpg')
@@ -1824,7 +1825,7 @@ def test_browser_image_charts_show_larger_horizontal_minute_labels(view, viewpor
             page.route('**/*', serve_preview)
             page.goto('http://chart.test/' + view, wait_until='networkidle')
             page.wait_for_function("Chart.getChart(document.querySelector('.latest-chart-overlays canvas'))?.data.datasets[0].data.length > 0")
-            page.wait_for_function("getComputedStyle(document.querySelector('#latest-image-stage > img, #latest-image-stage > canvas')).opacity === '1'")
+            page.wait_for_function("document.querySelector('.latest-chart-overlays').style.getPropertyValue('--chart-overlay-scale')")
             charts = page.evaluate('''() => [...document.querySelectorAll('.latest-chart-overlays canvas')].map(canvas => {
                 const chart = Chart.getChart(canvas);
                 return {identifier:canvas.closest('.chart-panel').dataset.chartId, rotation: chart.scales.x.labelRotation, labels: chart.scales.x.ticks.map(tick => tick.label), font:chart.options.scales.x.ticks.font.size,
@@ -1878,6 +1879,14 @@ def test_browser_image_charts_show_larger_horizontal_minute_labels(view, viewpor
             if view == 'latest':
                 displayed_scale = page.locator('#latest-image').evaluate('media => Math.min(media.getBoundingClientRect().width / media.naturalWidth, media.getBoundingClientRect().height / media.naturalHeight)')
                 assert scale == pytest.approx(displayed_scale)
+                if viewport == (1440, 1000) and chart_count == 1:
+                    page.evaluate("window.originalChartImage = document.getElementById('latest-image')")
+                    application.extensions['chart_preview_image_url'] = '/image.jpg?v=2'
+                    page.wait_for_function("document.getElementById('latest-image') !== window.originalChartImage")
+                    assert page.evaluate('''() => window.observerRecords.some(record =>
+                        record.targets.includes(document.getElementById('latest-image')))''')
+                    assert page.locator('#latest-image').evaluate('image => image.naturalWidth') > 0
+                    del application.extensions['chart_preview_image_url']
             assert all(panel['width'] == pytest.approx(585 * scale, abs=.02) and panel['height'] == pytest.approx(336 * scale, abs=.02) for panel in positions)
             if chart_count > 1:
                 assert positions[1]['x'] == pytest.approx(positions[0]['x'] + 585 * scale, abs=.02)

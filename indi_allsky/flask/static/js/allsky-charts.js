@@ -81,7 +81,7 @@
             root.prepend(close);
             const stage = document.getElementById('latest-image-stage');
             const message = document.getElementById('status-overlay');
-            const media = stage.querySelector('#latest-image, #canvas');
+            let media = stage.querySelector('#latest-image, #canvas');
             const requestedTop = parseFloat(root.style.getPropertyValue('--chart-overlay-top')) || 0;
             const storageKey = 'chart-overlay-position:' + this.options.cameraId;
             let manual = null;
@@ -168,14 +168,21 @@
                 move(root.offsetLeft + (event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0), root.offsetTop + (event.key === 'ArrowDown' ? step : event.key === 'ArrowUp' ? -step : 0));
                 remember();
             });
+            const stageObserver = new ResizeObserver(position);
+            const mediaObserver = new ResizeObserver(position);
+            stageObserver.observe(stage);
+            if (media) mediaObserver.observe(media);
+            this.resizeObservers = [stageObserver, mediaObserver];
             stage.addEventListener('chart-image-loaded', event => {
+                if (this.dismissed) return;
+                const currentMedia = stage.querySelector('#latest-image, #canvas');
+                if (media !== currentMedia) {
+                    if (media) mediaObserver.unobserve(media);
+                    media = currentMedia;
+                    if (media) mediaObserver.observe(media);
+                }
                 image = event.detail;
                 position();
-            });
-            this.resizeObservers = [stage, media].filter(Boolean).map(target => {
-                const observer = new ResizeObserver(position);
-                observer.observe(target);
-                return observer;
             });
             if (message) {
                 this.mutationObserver = new MutationObserver(position);
