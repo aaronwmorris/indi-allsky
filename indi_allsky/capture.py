@@ -592,7 +592,7 @@ class CaptureWorker(Process):
                     current_status = constants.STATUS_RUNNING
 
 
-                # check exposure state every 5 minutes
+                # Check camera readiness at the configured exposure-timeout interval.
                 if next_check_exposure_state < loop_start_time:
                     next_check_exposure_state = time.time() + self.exposure_timeout
 
@@ -674,10 +674,10 @@ class CaptureWorker(Process):
                         if frame_delta < -1:
 
                             if self.config['CAMERA_INTERFACE'].startswith('pycurl'):
-                                ### camera does not obey expsoure values
+                                ### camera does not obey exposure values
                                 pass
                             elif self.config['CAMERA_INTERFACE'] == 'indi_passive':
-                                ### camera does not obey expsoure values
+                                ### camera does not obey exposure values
                                 pass
                             else:
                                 logger.error('%0.6fs EXPOSURE RECEIVED IN %0.3fs.  POSSIBLE CAMERA PROBLEM.', self._expUtils.EXPOSURE_CURRENT, frame_elapsed)
@@ -1140,9 +1140,9 @@ class CaptureWorker(Process):
         camera_metadata['data']['vs_offset_x'] = self.config.get('VIRTUALSKY', {}).get('OFFSET_X', 0)
         camera_metadata['data']['vs_offset_y'] = self.config.get('VIRTUALSKY', {}).get('OFFSET_Y', 0)
 
-        # VirtualSky does not support flipping the view
-        #camera_metadata['data']['vs_flip_ns'] = self.config.get('VIRTUALSKY', {}).get('FLIP_NS', False)
-        #camera_metadata['data']['vs_flip_ew'] = self.config.get('VIRTUALSKY', {}).get('FLIP_EW', False)
+        # Overlay orientation does not alter the captured image.
+        camera_metadata['data']['vs_flip_h'] = self.config.get('VIRTUALSKY', {}).get('FLIP_H', False)
+        camera_metadata['data']['vs_flip_v'] = self.config.get('VIRTUALSKY', {}).get('FLIP_V', False)
 
 
         self.update_sensor_slot_labels()
@@ -1686,6 +1686,17 @@ class CaptureWorker(Process):
 
 
     def getExternalTemperature(self, script_path):
+        """Run the temperature script and return its reading as a float.
+
+        The script receives an output filename in the TEMP_JSON environment
+        variable and must write a JSON object with a "temp" value there.
+
+        Raises TemperatureException if the script is not a file, is empty, is not
+        readable and executable, fails to launch, exits non-zero or runs longer
+        than three seconds, or if its output is missing, unreadable, not valid
+        JSON, lacks "temp" or has a non-numeric string value. Other unsupported
+        value types may raise TypeError.
+        """
         temp_script_p = Path(script_path)
 
         logger.info('Running external script for temperature: %s', temp_script_p)
@@ -2369,7 +2380,7 @@ class CaptureWorker(Process):
 
         logger.warning('Disabling NTP time sync')
         manager.SetNTP(False, False)  # disable time sync
-        time.sleep(5.0)  # give enough time for time sync to diable
+        time.sleep(5.0)  # give enough time for time sync to disable
 
         r2 = manager.SetTime(epoch_msec, False, False)
 

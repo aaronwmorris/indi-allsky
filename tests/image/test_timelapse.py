@@ -1,6 +1,9 @@
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+import shutil
 import subprocess
+import cv2
+import numpy as np
 import pytest
 
 from indi_allsky.timelapse import TimelapseGenerator
@@ -71,6 +74,37 @@ def test_timelapse_generate(tmp_path):
             assert 'scale=1280:720' in cmd
             assert '-pix_fmt' in cmd
             assert 'yuv420p' in cmd
+
+
+@pytest.mark.skipif(shutil.which('ffmpeg') is None, reason='ffmpeg not installed')
+@pytest.mark.parametrize('suffixes', [['png'] * 5 + ['jpg'] * 5, ['png'] * 10])
+def test_timelapse_generate_image_type_changed(tmp_path, suffixes):
+    config = {
+        'IMAGE_FOLDER': str(tmp_path),
+        'IMAGE_FILE_TYPE': 'jpg',
+        'IMAGE_FILE_COMPRESSION': {'jpg': 90, 'png': 5},
+    }
+    generator = TimelapseGenerator(config, skip_frames=0, pre_processor_class='standard')
+
+    file_list = []
+    for i, suffix in enumerate(suffixes):
+        f = tmp_path / f"img{i}.{suffix}"
+        cv2.imwrite(str(f), np.full((64, 64, 3), 20 * (i + 1), dtype=np.uint8))
+        file_list.append(f)
+
+    out_video = tmp_path / "output.mp4"
+    generator.generate(str(out_video), file_list, preserve_order=True)
+
+    video = cv2.VideoCapture(str(out_video))
+    levels = []
+    while True:
+        ret, frame = video.read()
+        if not ret:
+            break
+        levels.append(frame.mean())
+    video.release()
+
+    assert levels == pytest.approx([20 * (i + 1) for i in range(10)], abs=5)
 
 
 def test_timelapse_generate_failure_cleans_up(tmp_path):
