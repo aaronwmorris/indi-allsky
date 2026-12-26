@@ -745,18 +745,12 @@ class SensorWorker(Process):
                     try:
                         read_count = _write_sensor_data(self.sensors_user_av, sensor, sensor_data)
                     except (TypeError, ValueError, OverflowError) as e:
+                        # _write_sensor_data converts every field before writing any of
+                        # them. Preserve the previous values on conversion failure;
+                        # the finally block below marks this reading as stale.
                         logger.exception(
                             'Invalid sensor reading on %s: %s', getattr(sensor, 'name', 'unknown'), str(e),
                         )
-                        slot_count = sensor.METADATA.get('count', 1)
-                        for i in range(slot_count):
-                            self.sensors_user_av[sensor.slot + i] = float('nan')
-                        for alias_slot in sensor.METADATA.get('alias_slots', ()):
-                            if alias_counts.get(alias_slot, 0) == 1:
-                                self.sensors_user_av[alias_slot] = float('nan')
-                        if sensor_read_times is not None:
-                            _record_sensor_read_times(sensor_read_times, sensor, 0)
-                            read_times_recorded = True
                         raise
                     finally:
                         if sensor_read_times is not None:
@@ -782,8 +776,8 @@ class SensorWorker(Process):
             except IndexError as e:
                 logger.error('Sensor slot error: {0:s}'.format(str(e)))
             except Exception as e:
+                # Keep the worker resilient to a single misbehaving sensor.
                 logger.exception('Sensor update exception on %s: %s', getattr(sensor, 'name', 'unknown'), str(e))
-                raise
             finally:
                 if not read_times_recorded and sensor_read_times is not None:
                     # sensor.update() failed before any value was written; only invalidate.
