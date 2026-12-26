@@ -2356,15 +2356,23 @@ class ImageWorker(Process):
         archive_tmp.close()
         archive_tmp_path = Path(archive_tmp.name)
         try:
-            # Copy through explicit file handles so the completed byte count is
-            # known before the archive becomes visible at its final filename.
-            with latest_file.open('rb') as source_file, archive_tmp_path.open('wb') as archive_file:
-                shutil.copyfileobj(source_file, archive_file)
+            # Read the completed latest image and write the archive payload
+            # explicitly. This avoids publishing an empty archive if a buffered
+            # stream copy is interrupted or fails to transfer any bytes.
+            with latest_file.open('rb') as source_file:
+                image_data = source_file.read()
+
+            source_size = len(image_data)
+            if source_size == 0:
+                raise OSError('Cannot archive an empty latest image')
+
+            with archive_tmp_path.open('wb') as archive_file:
+                written = archive_file.write(image_data)
                 archive_file.flush()
                 os.fsync(archive_file.fileno())
 
-            source_size = latest_file.stat().st_size
             archive_size = archive_tmp_path.stat().st_size
+            if written != source_size or archive_size != source_size:
             if archive_size != source_size:
                 raise OSError(
                     'Incomplete archive image copy: expected {0} bytes, wrote {1}'.format(
