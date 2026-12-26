@@ -78,7 +78,9 @@ test('removing a chart clears its visibility, destination and axis settings', as
 test('axis limits serialize and browser chart selection cap is enforced', async () => {
     await page.getByRole('button', {name: 'Add chart'}).click();
     const row = page.locator('[data-chart-list] [data-chart-id]').first();
-    await row.getByRole('button', {name: /Y-axis limits/}).click();
+    const axisToggle = row.locator('details.chart-axis-control > summary');
+    await axisToggle.click();
+    await row.locator('[data-axis-limit="min"]').waitFor({state: 'visible'});
     await row.locator('[data-axis-limit="min"]').fill('2.5');
     const config = await savedConfig();
     assert.equal(config.AXIS_LIMITS[config.CUSTOM[0].id].min, 2.5);
