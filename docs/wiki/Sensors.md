@@ -25,6 +25,25 @@ pip install --upgrade rpi.lgpio
 Sensor values may be reported in either Celcius or Fahrenheit depending on the setting for `Temperature Display` on the Camera tab under configuration.
 
 ## Slots/Probes
+Sensor devices are configured alphabetically from **A through Z** on the Sensors
+tab. Only configured devices are shown. **Add sensor** reveals the next unused
+letter; select its driver and save to enable it. **Remove** resets that letter to
+its defaults and disables it when saved; other devices keep their letters. Any
+custom chart that used the removed device's readings is switched to the camera
+temperature, with a note on the Admin tab so you can choose another source.
+
+Existing A-F settings are unchanged, and G-Z use the same `TEMP_SENSOR` keys
+(for example `G_CLASSNAME`). Device letters are separate from the shared reading
+slots 10-59: each device starts at its **Initial Slot** and multi-probe devices
+use consecutive slots. When a driver is selected, the editor suggests a free
+starting slot; overlapping or out-of-range slots are rejected when saving.
+
+I2C and other non-pin sensors may leave both pin fields empty. SPI, DHT, and
+FC37 rain sensors require a primary pin.
+
+Contributors: see [Sensor Slots Details](Sensor-Slots-Details) for defaults,
+fallback behavior, and the code map.
+
 Data is shared between the indi-allsky processes using a [multiprocessing Array](https://docs.python.org/3/library/multiprocessing.html#multiprocessing.Array).  **Each sensor module supports a different number of sensor probes.**  Some sensors only support a single probe, others support multiple eg temperature, humidity, pressure, etc.  The code will populate multiple slots of data based on each sensor probe.
 
 **All data from probes are floating point values.**

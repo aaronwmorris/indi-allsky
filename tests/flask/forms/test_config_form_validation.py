@@ -274,12 +274,12 @@ def test_config_form_sensors_overlapping_slots(flask_app, base_config_dict):
     with flask_app.test_request_context():
         data = dict(base_config_dict)
         data['TEMP_SENSOR__A_CLASSNAME'] = 'blinka_temp_sensor_bme280_i2c'
-        data['TEMP_SENSOR__A_USER_VAR_SLOT'] = 'sensor_user_0'
-        data['TEMP_SENSOR__A_PIN_1'] = 'D1'
+        data['TEMP_SENSOR__A_USER_VAR_SLOT'] = 'sensor_user_10'
+        data['TEMP_SENSOR__A_PIN_1'] = ''
 
         data['TEMP_SENSOR__B_CLASSNAME'] = 'blinka_temp_sensor_bme280_i2c'
-        data['TEMP_SENSOR__B_USER_VAR_SLOT'] = 'sensor_user_0'  # overlapping!
-        data['TEMP_SENSOR__B_PIN_1'] = 'D2'
+        data['TEMP_SENSOR__B_USER_VAR_SLOT'] = 'sensor_user_10'  # overlapping!
+        data['TEMP_SENSOR__B_PIN_1'] = ''
 
         # Dew heater sensor same as dewpoint
         data['DEW_HEATER__THOLD_ENABLE'] = True
@@ -288,7 +288,9 @@ def test_config_form_sensors_overlapping_slots(flask_app, base_config_dict):
 
         form = IndiAllskyConfigForm(data=data)
         assert form.validate() is False
-        assert 'Overlapping slots with Sensor B' in form.TEMP_SENSOR__A_USER_VAR_SLOT.errors
+        assert 'Overlapping slots with Sensor B' in form.TEMP_SENSOR__A_USER_VAR_SLOT.errors, {
+            key: value for key, value in form.errors.items() if key.startswith('TEMP_SENSOR__')
+        }
         assert 'Sensor same as dew point' in form.DEW_HEATER__TEMP_USER_VAR_SLOT.errors
 
 
