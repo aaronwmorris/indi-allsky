@@ -147,3 +147,38 @@ def test_darks_check_available_space(app, base_config):
             darks.config = base_config
             darks.checkAvailableSpace()
 
+
+@pytest.mark.parametrize('bitpix,dtype,high', [
+    (8, np.uint8, 2**8),
+    (16, np.uint16, 2**16),
+    (32, np.uint32, 2**32),
+    (-32, np.float32, 2**16),
+])
+def test_average_and_map_are_built_from_one_open_image_at_a_time(darks_processor_setup, tmp_path, bitpix, dtype, high):
+    stacker = IndiAllSkyDarksAverage(*darks_processor_setup)
+    fit_dir = tmp_path / 'fits'
+    fit_dir.mkdir()
+    frames = np.random.default_rng(1).integers(0, high, (7, 3, 16, 16), dtype=np.uint64).astype(dtype)
+    for index, frame in enumerate(frames):
+        fits.writeto(fit_dir / '{0:d}.fit'.format(index), frame)
+
+    opened = []
+    real_open = fits.open
+
+    def open_one(*args, **kwargs):
+        assert all(hdulist._file.closed for hdulist in opened)
+        opened.append(real_open(*args, **kwargs))
+        return opened[-1]
+
+    with patch('astropy.io.fits.open', open_one):
+        stacker.stack(fit_dir, tmp_path / 'dark.fit', 1.0, bitpix)
+        opened[-1].close()
+        stacker.buildBadPixelMap(fit_dir, tmp_path / 'bpm.fit', 1.0, bitpix)
+    assert len(opened) == 14
+
+    expected = frames.astype(np.float64).sum(axis=0) / len(frames)
+    np.testing.assert_array_equal(fits.getdata(tmp_path / 'dark.fit'), expected.astype(dtype))
+    brightest = frames.max(axis=0)
+    bpm = fits.getdata(tmp_path / 'bpm.fit')
+    np.testing.assert_array_equal(bpm[bpm > 0], brightest[bpm > 0])
+    assert (bpm > 0).any()

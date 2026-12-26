@@ -5,7 +5,7 @@ from indi_allsky.exposure.basic import IndiAllSky_Exposure_Basic
 
 
 def _make_basic_exposure(*, night: bool, min_night: float = 2.0, min_day: float = 0.01, max_exp: float = 15.0):
-    exp = IndiAllSky_Exposure_Basic.__new__(IndiAllSky_Exposure_Basic)
+    exp = IndiAllSky_Exposure_Basic({}, None, None, None, None)
     exp.night_av = [False] * (max(constants.NIGHT_NIGHT, constants.NIGHT_MOONMODE) + 1)
     exp.night_av[constants.NIGHT_NIGHT] = night
     exp._expUtils = SimpleNamespace(

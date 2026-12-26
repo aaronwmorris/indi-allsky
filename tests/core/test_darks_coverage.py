@@ -28,6 +28,7 @@ from indi_allsky.exceptions import (
     BadImage,
 )
 from indi_allsky import constants
+from indi_allsky.temperature import NO_CAMERA_TEMPERATURE
 from indi_allsky.utils import IndiAllSkyExposureUtils
 from indi_allsky.flask.models import (
     IndiAllSkyDbCameraTable,
@@ -69,12 +70,18 @@ def darks_instance(base_config, tmp_path):
         darks.config['CAMERA_INTERFACE'] = 'indi'
         darks._daytime = True
         darks._gain_list = []
+        darks._exposure_list = []
         darks._binning = 1
         darks._count = 2
         darks._temp_delta = 5.0
+        darks._temperature_target = None
         darks._time_delta = 5
         darks._hotpixel_adu_percent = 90
         darks._reverse = True
+        darks._capture_profile = 'auto'
+        darks._progress_file = None
+        darks._automation_manifest = {}
+        darks._camera_geometry = None
         darks._bitmax = 0
         darks._flush_camera_id = 1
 
@@ -204,11 +211,13 @@ def test_darks_properties_accessors(darks_instance):
     darks_instance.binning = 2
     assert darks_instance.binning == 2
 
-    # binning: invalid
+    # The connected camera determines the upper limit.
+    darks_instance.binning = 5
+    assert darks_instance.binning == 5
     with pytest.raises(AssertionError):
         darks_instance.binning = 0
     with pytest.raises(AssertionError):
-        darks_instance.binning = 5
+        darks_instance.binning = -1
 
     # temp_delta: abs float
     darks_instance.temp_delta = -3.5
@@ -683,8 +692,8 @@ def test_get_ccd_temperature_normal(darks_instance):
     assert darks_instance.sensors_temp_av[constants.SENSOR_TEMP_CCD_TEMP] == pytest.approx(24.5)
 
 
-def test_get_ccd_temperature_fallback_script(darks_instance, tmp_path):
-    darks_instance.indiclient.getCcdTemperature.return_value = -120.0
+def test_get_ccd_temperature_external_script(darks_instance, tmp_path):
+    darks_instance.indiclient.getCcdTemperature.return_value = 24.5
     script = tmp_path / "temp_script.sh"
     script.write_text("#!/bin/sh\n")
     darks_instance.config['CCD_TEMP_SCRIPT'] = str(script)
@@ -694,10 +703,16 @@ def test_get_ccd_temperature_fallback_script(darks_instance, tmp_path):
         assert temp == 18.2
         assert darks_instance.sensors_temp_av[constants.SENSOR_TEMP_CCD_TEMP] == pytest.approx(18.2)
 
-    # If external script raises TemperatureException, fallback keeps -120.0
+    # Script failed: use the camera value, as normal capture does.
+    with patch.object(darks_instance, 'getExternalTemperature', side_effect=TemperatureException("error")):
+        assert darks_instance.getCcdTemperature() == 24.5
+
+    # Both sources unavailable: use the same marker as normal capture.
+    darks_instance.indiclient.getCcdTemperature.return_value = -120.0
     with patch.object(darks_instance, 'getExternalTemperature', side_effect=TemperatureException("error")):
         temp = darks_instance.getCcdTemperature()
-        assert temp == -120.0
+        assert temp == NO_CAMERA_TEMPERATURE
+        assert darks_instance.sensors_temp_av[constants.SENSOR_TEMP_CCD_TEMP] == pytest.approx(NO_CAMERA_TEMPERATURE)
 
 
 def test_get_external_temperature_validations(darks_instance, tmp_path):
@@ -1090,7 +1105,8 @@ def test_sigma_clip_stacking_types_and_branches(darks_processor_setup, tmp_path)
         d[5, 5] = 4000
         write_sc_fit(mod_dir / f"m{i}.fit", d)
     out_mod = tmp_path / "master_sc_mod.fit"
-    _, count = stacker.stack(mod_dir, out_mod, 1.0, 16)
+    avg_adu, count = stacker.stack(mod_dir, out_mod, 1.0, 16)
+    assert avg_adu == pytest.approx(4000 / (16 * 16))
     assert count == 1
 
 
@@ -1185,11 +1201,13 @@ def test_run_day_and_night_workflow(darks_instance):
     darks_instance._expUtils.BINNING_SQM = 1
 
     with patch.object(darks_instance, '_take_exposures') as mock_take_exp, \
+         patch('indi_allsky.darks.wait_for_cooling', side_effect=lambda read, target, *args, **kwargs: target) as cooling, \
          patch('time.sleep'):
         darks_instance._run(IndiAllSkyDarksAverage)
         # Should execute day exposures and night exposures
         assert mock_take_exp.called
         assert darks_instance.indiclient.enableCcdCooler.called
+        assert [call.args[1] for call in cooling.call_args_list] == [30.0, 10.0]
 
 
 def test_run_cooling_disabled_and_gain_list(darks_instance):
@@ -1322,14 +1340,14 @@ def test_tempaverage_and_tempsigmaclip_loop(app, darks_instance):
             fake_temp.idx = 0
             mock_temp.side_effect = fake_temp
 
-            with patch('time.sleep'), pytest.raises(KeyboardInterrupt):
+            with patch.object(darks_instance, '_sleep_interruptibly'), pytest.raises(KeyboardInterrupt):
                 darks_instance._tempaverage()
 
             assert darks_instance.daytime is False
             assert mock_run.called
 
             fake_temp.idx = 0
-            with patch('time.sleep'), pytest.raises(KeyboardInterrupt):
+            with patch.object(darks_instance, '_sleep_interruptibly'), pytest.raises(KeyboardInterrupt):
                 darks_instance._tempsigmaclip()
 
 

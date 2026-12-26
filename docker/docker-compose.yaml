@@ -79,6 +79,7 @@ services:
       - indi.base
       - mariadb.indi.allsky
       - indiserver.indi.allsky
+    stop_grace_period: 90s  # time to finish the exposure and restore the camera after dark capture
     #privileged: true  # enable for libcamera
     volumes:
       - images_indi_allsky:/var/www/html/allsky
