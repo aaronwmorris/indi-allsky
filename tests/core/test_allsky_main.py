@@ -360,6 +360,29 @@ def test_indi_allsky_video_worker_start_stop(create_allsky_instance, app):
     assert allsky.video_q.get() == {'stop': True}
 
 
+def test_video_worker_restart_ignores_a_half_read_message(create_allsky_instance):
+    allsky = create_allsky_instance()
+
+    with patch('indi_allsky.video.VideoWorker') as mock_worker_cls:
+        mock_worker_cls.return_value.is_alive.return_value = False
+        allsky._startVideoWorker()
+        first_q = mock_worker_cls.call_args.kwargs['misc_q']
+        assert first_q is allsky.misc_q
+
+        # The first worker ended after it had read the size of this message.
+        first_q.put({'stop': True})
+        assert first_q._poll(5)
+        first_q._reader._recv(4)
+
+        allsky._startVideoWorker()
+        second_q = mock_worker_cls.call_args.kwargs['misc_q']
+
+    assert mock_worker_cls.return_value.start.call_count == 2
+    assert second_q is allsky.misc_q
+    second_q.put({'task_id': 1})
+    assert second_q.get(timeout=5) == {'task_id': 1}
+
+
 def test_indi_allsky_sensor_worker_start_stop(create_allsky_instance, app):
     allsky = create_allsky_instance()
 
