@@ -54,6 +54,11 @@ jobs:
         run: |
           npm ci
 
+      - name: Install Browser Test Runtime
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+
       - name: Set up Python Test Virtualenv
         run: |
           npm run setup:venv
