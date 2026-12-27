@@ -42,6 +42,7 @@ def _map_sensor_readings(sensor, sensor_data, values, ambiguous_alias_slots):
         values[constants.SENSOR_USER_RAIN] = float(sensor_data['rain'])
 
     for key, alias_slot in (
+        ('wind_speed', constants.SENSOR_USER_WIND_SPEED),
         ('rain_rate', constants.SENSOR_USER_RAIN_RATE),
         ('rain_24h', constants.SENSOR_USER_RAIN_24H),
     ):

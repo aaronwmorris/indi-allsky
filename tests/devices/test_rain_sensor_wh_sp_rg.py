@@ -415,7 +415,10 @@ def test_rain_aliases_render_in_web_status(metadata, expected):
 
 
 @pytest.mark.parametrize('letter', list('ABCDEFGHIJKLMNOPQRSTUVWXYZ'))
-@pytest.mark.parametrize('classname', ['blinka_rain_sensor_fc37', 'blinka_rain_sensor_wh_sp_rg'])
+@pytest.mark.parametrize('classname', [
+    'blinka_rain_sensor_fc37', 'blinka_rain_sensor_wh_sp_rg',
+    'blinka_wind_speed_sensor_wh_sp_ws01',
+])
 @pytest.mark.parametrize('address', ['', 'not-an-i2c-address'])
 def test_gpio_sensors_skip_i2c_validation(sensor_form, letter, classname, address):
     form = sensor_form(data={

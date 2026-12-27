@@ -690,6 +690,8 @@ class BaseView(View):
             'smoke_rating_status' : '',
         }
 
+        if not self.indi_allsky_config.get('SMOKE_ENABLE', True):
+            return data
 
         if not self.camera_data:
             data['smoke_rating'] = 'No data'
@@ -797,6 +799,7 @@ class BaseView(View):
         for x in range(100, 110):
             data['sensor_user_{0:d}'.format(x)] = image_metadata.get('sensor_user_{0:d}'.format(x), 0.0)
 
+        data['wind_speed'] = data['sensor_user_{0:d}'.format(constants.SENSOR_USER_WIND_SPEED)]
         data['rain_rate'] = data['sensor_user_{0:d}'.format(constants.SENSOR_USER_RAIN_RATE)]
         data['rain_24h'] = data['sensor_user_{0:d}'.format(constants.SENSOR_USER_RAIN_24H)]
 
@@ -857,8 +860,11 @@ class BaseView(View):
 
 
     def get_status_text(self, data):
+        smoke_enabled = self.indi_allsky_config.get('SMOKE_ENABLE', True)
         status_lines = list()
         for line in self.indi_allsky_config.get('WEB_STATUS_TEMPLATE', 'Status: {status:s}').splitlines():
+            if not smoke_enabled and '{smoke_rating' in line:
+                continue
             # encapsulate each line in a div
             status_lines.append('<div>{0:s}</div>'.format(line))
 
@@ -1220,6 +1226,7 @@ class TemplateView(BaseView):
             'username_text'      : self.get_user_info(),
             'login_disabled'     : self.login_disabled,
             'docker'             : self.docker,
+            'smoke__enable'      : int(bool(self.indi_allsky_config.get('SMOKE_ENABLE', True))),
         }
 
         # Expose the tool exactly where the server-side decorator will allow
