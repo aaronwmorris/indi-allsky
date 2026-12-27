@@ -65,7 +65,6 @@ jobs:
 
       - name: Install Browser Test Runtime
         run: |
-          npm install --no-save --package-lock=false playwright@1.56.1
           npx playwright install --with-deps chromium
 
       - name: Run Test Suite
