@@ -9,6 +9,9 @@ logger = logging.getLogger('indi_allsky')
 
 SENSOR_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 SENSOR_FIELDS = ('CLASSNAME', 'LABEL', 'PIN_1', 'PIN_2', 'USER_VAR_SLOT', 'I2C_ADDRESS', 'TITLE_TEMPLATE')
+
+# Keep the original A-F pin and slot assignments unchanged for existing installs.
+# Later letters receive distinct default slots while avoiding those reserved ranges.
 SENSOR_DEFAULTS = {
     letter: {
         'CLASSNAME': '',
@@ -59,6 +62,8 @@ def sensor_form_data(config):
 
     Defaults are supplied for older configurations that predate the additional
     slots, so opening and saving the editor does not require a database migration.
+    The form uses ``TEMP_SENSOR__...`` names, while persisted settings omit that
+    prefix; keeping this translation here avoids duplicating it in the view layer.
     """
     settings = config.get('TEMP_SENSOR', {})
     return {
@@ -68,7 +73,12 @@ def sensor_form_data(config):
 
 
 def _resolve_sensor_assignment(letter, defaults, settings, classname):
-    """Resolve the reading slot, selecting the simulator if the slot is invalid."""
+    """Resolve a configured reading slot without silently moving valid assignments.
+
+    An invalid key falls back to that letter's default slot and returns no driver
+    name, which makes initialization choose a simulator instead of attaching real
+    hardware to an unintended slot.
+    """
     slot_key = settings.get(letter + '_USER_VAR_SLOT', defaults['USER_VAR_SLOT'])
     try:
         return sensor_slot_index(slot_key), classname
@@ -103,7 +113,12 @@ def _initialize_sensor_driver(config, letter, defaults, settings, classname, nig
 
 
 def initialize_sensors(config, night_av, astro_av):
-    """Resolve each configured slot and initialize its driver or simulator."""
+    """Build the runtime sensor list in letter order.
+
+    A-F retain their historical simulator entries when unconfigured. G-Z are
+    opt-in and are skipped until a driver is selected. Each configured entry gets
+    its resolved slot before it is exposed to the sensor worker.
+    """
     devices = []
     settings = config.get('TEMP_SENSOR', {})
     for letter, defaults in SENSOR_DEFAULTS.items():
