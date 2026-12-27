@@ -376,6 +376,69 @@ test('validation reveals a field in a hidden group', () => {
     assert.equal(group.visible, true);
 });
 
+test('GPIO sensors share one I2C handler and wind visibility remains independent', () => {
+    const script = source.match(/<script>\s*([\s\S]*?)<\/script>/)[1]
+        .replace(/\{\{[\s\S]*?\}\}/g, 'null');
+    assert.doesNotThrow(() => new vm.Script(script));
+
+    const elements = new Map();
+    const $ = selector => {
+        if (!elements.has(selector)) {
+            elements.set(selector, {
+                value: '', visible: true, handlers: [], disabled: false,
+                data: () => 'blinka_wind_speed_sensor_wh_sp_ws01',
+                val() { return this.value; },
+                on(event, handler) { this.handlers.push(handler); return this; },
+                toggleClass(name, hidden) { if (name === 'tw:hidden') this.visible = !hidden; return this; },
+                prop(name, value) { this[name] = value; return this; },
+                removeClass() { this.visible = true; return this; },
+                hide() { this.visible = false; return this; },
+                parents() { return $('#denoise-strength-settings'); },
+            });
+        }
+        return elements.get(selector);
+    };
+    const settings = $('#windspeed-sensor-settings');
+    const fields = { IMAGE_DENOISE_STRENGTH: { input: $('#IMAGE_DENOISE_STRENGTH') } };
+    const start = source.indexOf('function updateWindSpeedSensorVisibility()');
+    const end = source.indexOf("$('#form_config').on('submit'", start);
+    assert.ok(start >= 0 && end > start);
+    assert.equal((source.match(/function updateSensorI2cAddressState\(/g) || []).length, 1);
+    const gpioSensors = [
+        'blinka_rain_sensor_fc37',
+        'blinka_rain_sensor_wh_sp_rg',
+        'blinka_wind_speed_sensor_wh_sp_ws01',
+    ];
+    const setup = source.slice(start, end).replace(
+        '{{ form_config.non_i2c_sensors|tojson }}', JSON.stringify(gpioSensors),
+    );
+    const context = vm.createContext({ $, fields });
+    vm.runInContext(setup, context);
+
+    assert.equal(settings.visible, false);
+    for (const slot of 'ABCDEF') {
+        const input = $(`#TEMP_SENSOR__${slot}_CLASSNAME`);
+        const address = $(`#TEMP_SENSOR__${slot}_I2C_ADDRESS`);
+        assert.equal(input.handlers.length, 2);
+        for (const sensor of gpioSensors) {
+            input.value = sensor;
+            input.handlers.forEach(handler => handler());
+            assert.equal(address.disabled, true);
+            assert.equal(settings.visible, sensor === gpioSensors[2]);
+        }
+        input.value = 'blinka_temp_sensor_bme280_i2c';
+        input.handlers.forEach(handler => handler());
+        assert.equal(settings.visible, false);
+        assert.equal(address.disabled, false);
+        input.value = '';
+    }
+    const denoiseSettings = $('#denoise-strength-settings');
+    denoiseSettings.visible = false;
+    context.revealErroredFields({ IMAGE_DENOISE_STRENGTH: ['Invalid value'] });
+    assert.equal(denoiseSettings.visible, true);
+    assert.equal(settings.visible, false);
+});
+
 test('conditional processing settings survive simulated save and reload', () => {
     const first = createPage('sep', true, true);
     first.apply('sep');

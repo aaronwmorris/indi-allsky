@@ -3325,6 +3325,8 @@ class ImageProcessor(object):
         label_data['rain_rate'] = self.sensors_user_av[constants.SENSOR_USER_RAIN_RATE]
         label_data['rain_24h'] = self.sensors_user_av[constants.SENSOR_USER_RAIN_24H]
 
+        label_data['wind_speed'] = self.sensors_user_av[constants.SENSOR_USER_WIND_SPEED]
+
 
         # dew heater
         if self.sensors_user_av[constants.SENSOR_USER_DEW_HEATER_LEVEL]:

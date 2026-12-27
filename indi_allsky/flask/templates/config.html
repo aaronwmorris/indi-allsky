@@ -901,6 +901,20 @@ checkbox_field_names.forEach(item => {
     };
 });
 
+function updateWindSpeedSensorVisibility() {
+    const settings = $('#windspeed-sensor-settings');
+    const sensorClassname = settings.data('sensor-classname');
+    const hasWindSensor = ['A', 'B', 'C', 'D', 'E', 'F'].some(sensorSlot =>
+        $('#TEMP_SENSOR__' + sensorSlot + '_CLASSNAME').val() === sensorClassname
+    );
+    settings.toggleClass('tw:hidden', !hasWindSensor);
+}
+
+['A', 'B', 'C', 'D', 'E', 'F'].forEach(sensorSlot => {
+    $('#TEMP_SENSOR__' + sensorSlot + '_CLASSNAME').on('change', updateWindSpeedSensorVisibility);
+});
+updateWindSpeedSensorVisibility();
+
 // Validation can fail for controls hidden by the current selections; reveal them
 // before focusing the first error so the user can see and correct the offending value.
 function revealErroredFields(errors) {
@@ -910,7 +924,6 @@ function revealErroredFields(errors) {
         fields[key].input.parents('.tw\\:hidden').removeClass('tw:hidden');
     });
 }
-
 
 function updateSensorI2cAddressState(sensorSlot) {
     const nonI2cSensors = {{ form_config.non_i2c_sensors|tojson }};
