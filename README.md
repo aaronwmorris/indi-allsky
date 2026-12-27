@@ -549,7 +549,28 @@ INDI Allsky features native integration with Allsky Map:
 
 indi-allsky supports reading sensors natively on single board computers like Raspberry Pi.
 
-https://github.com/aaronwmorris/indi-allsky/wiki/Sensors
+### WH-SP-WS01 cup anemometer
+
+The WH-SP-WS01 is a GPIO pulse-output wind-speed sensor. Select **WH-SP-WS01 Cup Anemometer** in a sensor slot and set **Pin/Port 1** to the GPIO input connected to the pulse output. The input uses an internal pull-up and 20 ms debounce; connect the passive contact between the GPIO input and ground. Do not apply 5 V to a Raspberry Pi GPIO.
+
+Wind speed is calculated from pulse frequency using the sensor's 2.4 km/h-per-Hz specification. The displayed unit follows the global **Wind Speed Display** setting. Use `{wind_speed:0.1f}` in image-label or web-status templates. The selected sensor slot also contains the numeric reading. The global alias is available when exactly one WH-SP-WS01 is configured; with multiple anemometers, use their individual sensor slots.
+
+### MISOL WH-SP-RG (DO) tipping-bucket rain gauge
+
+The WH-SP-RG is a GPIO pulse-output tipping-bucket rain gauge. Select **MISOL WH-SP-RG (DO) Tipping Bucket - pulse output (2 slots)** under **Rain Sensors** and set **Pin/Port 1** to the GPIO input connected to the reed switch. Connect the other switch wire to ground. The input uses an internal pull-up and 20 ms debounce; do not apply 5 V to a Raspberry Pi GPIO. The I2C address is not used.
+
+The factory calibration is **0.3 mm per tip**. The sensor populates two consecutive user slots:
+
+- **Rain Rate**: rainfall accumulated over the preceding rolling 60 minutes, reported in mm/hr.
+- **Rain 24h**: rainfall accumulated over the preceding rolling 24 hours, reported in mm. This is not a calendar-day total and does not reset at midnight.
+
+Use `{rain_rate:0.1f}` and `{rain_24h:0.1f}` in image-label templates, adding the desired units (for example, `{rain_rate:0.1f} mm/hr`). These aliases are available when exactly one WH-SP-RG is configured. With multiple gauges, use each gauge's individual sensor slots.
+
+Rain-tip timestamps are stored in a per-GPIO SQLite database under `VARLIB_FOLDER/rain-gauges/` (normally `/var/lib/indi-allsky/rain-gauges/`) so recent totals survive service restarts. Readings initially cover only the time monitored: a full hour or 24 hours of continuous monitoring is needed for complete rolling windows. Rain while the service is stopped cannot be measured.
+
+The FC-37 wet/dry sensor is unchanged.
+
+For supported hardware, configuration details, wiring notes, and other sensor documentation, see the [Sensors wiki](https://github.com/aaronwmorris/indi-allsky/wiki/Sensors).
 
 
 ## Dew Heater support
