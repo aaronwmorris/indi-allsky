@@ -722,13 +722,14 @@ class SensorWorker(Process):
                     if not isinstance(sensor_data.get('rain'), type(None)):
                         self.sensors_user_av[constants.SENSOR_USER_RAIN] = float(sensor_data['rain'])
 
-                    for key, alias_slot in (
-                        ('wind_speed', constants.SENSOR_USER_WIND_SPEED),
-                        ('rain_rate', constants.SENSOR_USER_RAIN_RATE),
-                        ('rain_24h', constants.SENSOR_USER_RAIN_24H),
-                    ):
-                        if sensor_data.get(key) is not None and alias_slot not in ambiguous_alias_slots:
-                            self.sensors_user_av[alias_slot] = float(sensor_data[key])
+                    if sensor_data.get('wind_speed') is not None and constants.SENSOR_USER_WIND_SPEED not in ambiguous_alias_slots:
+                        self.sensors_user_av[constants.SENSOR_USER_WIND_SPEED] = float(sensor_data['wind_speed'])
+
+                    if sensor_data.get('rain_rate') is not None and constants.SENSOR_USER_RAIN_RATE not in ambiguous_alias_slots:
+                        self.sensors_user_av[constants.SENSOR_USER_RAIN_RATE] = float(sensor_data['rain_rate'])
+
+                    if sensor_data.get('rain_24h') is not None and constants.SENSOR_USER_RAIN_24H not in ambiguous_alias_slots:
+                        self.sensors_user_av[constants.SENSOR_USER_RAIN_24H] = float(sensor_data['rain_24h'])
 
 
                     for i, v in enumerate(sensor_data['data']):
