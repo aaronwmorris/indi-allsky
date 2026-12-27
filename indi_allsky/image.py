@@ -2246,15 +2246,6 @@ class ImageWorker(Process):
         tmpfile_p.unlink()
 
 
-
-        shutil.copy2(str(tmpfile_p), str(focus_png_p))
-        focus_png_p.chmod(0o644)
-
-
-        # cleanup
-        tmpfile_p.unlink()
-
-
     def write_img(self, data, i_ref, camera, jpeg_exif=None):
         # Keep the staging file beside latest: os.replace is atomic only within the same filesystem.
         # The .tmp- prefix also keeps incomplete files out of normal image discovery.
@@ -2360,7 +2351,7 @@ class ImageWorker(Process):
                 archive_tmp.flush()
                 os.fsync(archive_tmp.fileno())
                 if archive_tmp.tell() != source_size:
-                    raise OSError('Archived image size does not match the source')
+                    raise OSError('Incomplete archive image copy')
 
             # The staging file is in the destination directory, so replacement is atomic.
             os.replace(str(archive_tmp_path), str(filename))
