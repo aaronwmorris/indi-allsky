@@ -363,7 +363,11 @@ def sensor_form():
     tree = ast.parse(source.read_text(encoding='utf-8'))
     names = {'I2C_ADDRESS_validator', 'TEMP_SENSOR__I2C_ADDRESS_validator'}
     nodes = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in names]
-    namespace = {'ValidationError': ValidationError}
+    namespace = {
+        'ValidationError': ValidationError,
+        '__name__': 'indi_allsky.flask.forms',
+        '__package__': 'indi_allsky.flask',
+    }
     exec(compile(ast.Module(body=nodes, type_ignores=[]), str(source), 'exec'), namespace)
     form_class = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'IndiAllskyConfigForm')
     fields = {}
@@ -372,6 +376,7 @@ def sensor_form():
         fields[name + '_CLASSNAME'] = SelectField(choices=[
             ('blinka_rain_sensor_wh_sp_rg', 'WH-SP-RG'),
             ('blinka_rain_sensor_fc37', 'FC-37'),
+            ('blinka_wind_speed_sensor_wh_sp_ws01', 'WH-SP-WS01'),
             ('blinka_temp_sensor_bme280_i2c', 'BME280'),
         ])
         assignment = next(node for node in form_class.body if isinstance(node, ast.Assign)
@@ -380,12 +385,18 @@ def sensor_form():
             compile(ast.Expression(body=assignment.value), str(source), 'eval'),
             {'StringField': StringField, **namespace},
         )
-    fields['non_i2c_sensors'] = ('blinka_rain_sensor_fc37', 'blinka_rain_sensor_wh_sp_rg')
+    property_node = next(node for node in form_class.body
+                         if isinstance(node, ast.FunctionDef) and node.name == 'non_i2c_sensors')
+    exec(compile(ast.Module(body=[property_node], type_ignores=[]), str(source), 'exec'), namespace)
+    fields['non_i2c_sensors'] = namespace['non_i2c_sensors']
     return type('SensorAddressForm', (Form,), fields)
 
 
 @pytest.mark.parametrize('letter', list('ABCDEF'))
-@pytest.mark.parametrize('classname', ['blinka_rain_sensor_fc37', 'blinka_rain_sensor_wh_sp_rg'])
+@pytest.mark.parametrize('classname', [
+    'blinka_rain_sensor_fc37', 'blinka_rain_sensor_wh_sp_rg',
+    'blinka_wind_speed_sensor_wh_sp_ws01',
+])
 @pytest.mark.parametrize('address', ['', 'not-an-i2c-address'])
 def test_gpio_sensors_skip_i2c_validation(sensor_form, letter, classname, address):
     form = sensor_form(data={
