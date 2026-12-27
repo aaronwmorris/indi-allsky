@@ -362,6 +362,9 @@ def build_chart_data(readings, definitions, temperature_display='c', selected_id
 
 def _build_saved_chart_values(readings, definitions, temperature_display='c'):
     """Build Y values for saved-image charts without unused timestamps or point dictionaries."""
+    # Saved-image rendering consumes only Y values; avoid allocating the timestamp
+    # strings and per-point dictionaries required by the browser/history chart API.
+    # Keep source conversion here equivalent to build_chart_data() so both views agree.
     result = {definition['id']: [] for definition in definitions}
     for reading in readings:
         metadata = reading.data or {}
@@ -388,6 +391,8 @@ def _build_saved_chart_values(readings, definitions, temperature_display='c'):
                 value = int(reading.detections > 0) if reading.detections is not None else None
             else:
                 value = metadata.get(source)
+            # Preserve invalid/missing readings as None; the renderer turns them into NaN
+            # so Matplotlib leaves a visible gap instead of implying an interpolated value.
             result[definition['id']].append(chart_value(value))
     return result
 
@@ -555,6 +560,8 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
         if definition['id'] in settings['SAVED_IMAGE_IDS']
     ]
     readings = list(readings)
+    # X positions still come from the original reading timestamps below; only the
+    # unused timestamp strings and point wrappers are omitted from the Y-series data.
     data = _build_saved_chart_values(readings, definitions, config.get('TEMP_DISPLAY'))
     history = settings['SAVED_IMAGE_HISTORY_SECONDS']
     end = readings[-1].createDate if readings else datetime.now()
