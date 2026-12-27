@@ -42,6 +42,15 @@ from .. import constants
 logger = logging.getLogger('indi_allsky')
 
 
+def image_capture_offset(data, fallback=None):
+    """Return the original camera offset in seconds when it is known."""
+    for value in ((data or {}).get('utc_offset'), fallback):
+        if (isinstance(value, (int, float)) and not isinstance(value, bool)
+                and -86400 < value < 86400 and int(value) == value):
+            return int(value)
+    return None
+
+
 class miscDb(object):
     def __init__(self, config):
         self.config = config
@@ -248,7 +257,7 @@ class miscDb(object):
         return camera
 
 
-    def addImage(self, filename, camera_id, metadata):
+    def addImage(self, filename, camera_id, metadata, *, existing=None):
 
         ### expected metadata
         #{
@@ -302,6 +311,11 @@ class miscDb(object):
         night_val = bool(metadata['night'])  # integer to boolean
         adu_roi_val = bool(metadata['adu_roi'])
 
+        image_data = dict(metadata.get('data') or {})
+        offset = image_capture_offset(image_data, metadata.get('utc_offset'))
+        if offset is not None:
+            image_data['utc_offset'] = offset
+
         image = IndiAllSkyDbImageTable(
             camera_id=camera_id,
             filename=str(filename_p),
@@ -337,10 +351,15 @@ class miscDb(object):
             remote_url=metadata.get('remote_url'),
             s3_key=metadata.get('s3_key'),
             thumbnail_uuid=metadata.get('thumbnail_uuid'),
-            data=metadata.get('data', {}),
+            data=image_data,
         )
 
-        db.session.add(image)
+        if existing is None:
+            db.session.add(image)
+        else:
+            # A sync PUT updates this capture without changing its frame ID.
+            image.id = existing.id
+            image = db.session.merge(image)
         db.session.commit()
 
         try:
@@ -702,7 +721,7 @@ class miscDb(object):
         return panorama_video
 
 
-    def addKeogram(self, filename, camera_id, metadata):
+    def addKeogram(self, filename, camera_id, metadata, broadcast=True):
 
         ### expected metadata
         #{
@@ -755,24 +774,18 @@ class miscDb(object):
         db.session.add(keogram)
         db.session.commit()
 
-        try:
-            from ..events import event_manager
-            event_manager.broadcast('keogram_complete', {
-                'id': keogram.id,
-                'filename': str(keogram.filename),
-                'camera_id': camera_id,
-                'createDate': str(keogram.createDate),
-                'dayDate': str(keogram.dayDate),
-                'night': keogram.night,
-                'frames': keogram.frames,
-            })
-        except Exception as ev_err:
-            logger.error('Error broadcasting keogram_complete event: %s', ev_err)
+        if not broadcast:
+            # The caller creates the row before the file exists and
+            # broadcasts keogram_complete itself once the file is written
+            return keogram
+
+        from ..events import broadcast_media_complete
+        broadcast_media_complete('keogram_complete', keogram)
 
         return keogram
 
 
-    def addStarTrail(self, filename, camera_id, metadata):
+    def addStarTrail(self, filename, camera_id, metadata, broadcast=True):
 
         ### expected metadata
         #{
@@ -826,19 +839,13 @@ class miscDb(object):
         db.session.add(startrail)
         db.session.commit()
 
-        try:
-            from ..events import event_manager
-            event_manager.broadcast('startrail_complete', {
-                'id': startrail.id,
-                'filename': str(startrail.filename),
-                'camera_id': camera_id,
-                'createDate': str(startrail.createDate),
-                'dayDate': str(startrail.dayDate),
-                'night': startrail.night,
-                'frames': startrail.frames,
-            })
-        except Exception as ev_err:
-            logger.error('Error broadcasting startrail_complete event: %s', ev_err)
+        if not broadcast:
+            # The caller creates the row before the file exists and
+            # broadcasts startrail_complete itself once the file is written
+            return startrail
+
+        from ..events import broadcast_media_complete
+        broadcast_media_complete('startrail_complete', startrail)
 
         return startrail
 

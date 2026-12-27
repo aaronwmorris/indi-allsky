@@ -26,10 +26,18 @@ class IndiAllSky_Exposure_AutoGain_ExposurePriority_dB_Base(IndiAllSky_Exposure_
 
     @property
     def gain_min(self):
+        if self.night_av[constants.NIGHT_NIGHT] and self.night_av[constants.NIGHT_MOONMODE]:
+            # moon mode
+            return self._expUtils.GAIN_MIN_MOONMODE
+
         return self._expUtils.GAIN_MIN_NIGHT
 
     @property
     def gain_max(self):
+        if self.night_av[constants.NIGHT_NIGHT] and self.night_av[constants.NIGHT_MOONMODE]:
+            # moon mode
+            return self._expUtils.GAIN_MAX_MOONMODE
+
         return self._expUtils.GAIN_MAX_NIGHT
 
 
@@ -65,7 +73,7 @@ class IndiAllSky_Exposure_AutoGain_ExposurePriority_dB_Base(IndiAllSky_Exposure_
         #logger.warning('Next calculated exposure: %0.6f', next_exposure)
 
         # the next exposure may be higher than the maximum exposure
-        # this exposure will be used to calulate a gain adjustment instead
+        # this exposure will be used to calculate a gain adjustment instead
 
         current_gain_dB = self.gain2dB(current_gain)
 
@@ -207,7 +215,7 @@ class IndiAllSky_Exposure_AutoGain_ExposurePriority_dB_Base(IndiAllSky_Exposure_
 
         if self.dB2gain(next_gain_dB) < self.gain_min:
             # reduce gain, then reduce exposure
-            next_exposure = current_exposure * (10 ** ((self.gain2dB(self.gain_min) + next_gain_dB) / 20))  # next_gain_dB is negative
+            next_exposure = current_exposure * (10 ** ((next_gain_dB - self.gain2dB(self.gain_min)) / 20))  # remainder below minimum gain is negative
 
             if next_exposure < self.exposure_min:
                 next_exposure = self.exposure_min

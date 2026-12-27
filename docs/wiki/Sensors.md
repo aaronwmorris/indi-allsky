@@ -84,6 +84,22 @@ There are 60 (0-59) sensor slots for user data.
 {sensor_user_59:0.1f}
 ```
 
+### WH-SP-WS01 Cup Anemometer
+
+Select **WH-SP-WS01 Cup Anemometer** in any sensor slot and set that slot's **Pin/Port 1** to the GPIO input connected to the anemometer pulse wire. The sensor counts switch closures continuously with 20 ms debounce and converts them using the WH-SP-WS01 rate of 2.4 km/h per pulse per second. Each reading is the average since the previous reading; the interval uses a monotonic clock, so NTP or manual clock changes (common on a Pi without a real-time clock) cannot distort it. The reported value follows the global Wind Speed Display setting.
+
+Use `{wind_speed:0.1f}` in an image-label or web-status template to show the current wind speed. The selected slot also records the numeric value in its normal user-sensor slot.
+When multiple WH-SP-WS01 sensors are configured, their individual slots remain
+available but the global wind-speed alias is unavailable because it is ambiguous.
+
+#### Wiring and units
+
+The counter enables an internal pull-up. Connect the passive reed switch/dry contact between the GPIO input and ground. Each closure pulls the input low and counts as one pulse. Never apply 5 V to a Raspberry Pi GPIO.
+
+Use Blinka pin names, for example `D24` for BCM GPIO24 (physical header pin 18), or `D25` for BCM GPIO25 (physical header pin 22). The I2C address is not used.
+
+The overlay contains only the numeric speed. Add a suffix matching Wind Speed Display, for example `Wind {wind_speed:0.1f} km/h`. Update the suffix if the setting changes.
+
 ## Chart Titles
 Chart titles may be customized by updating the title template
 
@@ -219,6 +235,51 @@ Note:  The pin designated as 1-Wire cannot be used as a GPIO pin while this over
 | ICM20x   | IMU | Untested |
 | MPU6050  | IMU | Working |
 | AS3935   | Lightning | Working (beta) |
+| WH-SP-RG (DO) | Rain rate / rainfall | Working - tested on Raspberry Pi 5 |
+
+### MISOL WH-SP-RG (DO) tipping bucket rain gauge ###
+Select **MISOL WH-SP-RG (DO) Tipping Bucket - pulse output (2 slots)** under
+**Rain Sensors**, alongside the FC-37. Set **Pin/Port 1** to the GPIO pin
+connected to the reed switch, for example `D25` (BCM GPIO25, physical pin 22).
+Connect the other switch wire to **GND**. The input uses an internal pull-up
+and 20 ms debounce. Do not connect the switch input to 5 V. The I2C address
+is unused and disabled, as it is for the FC-37.
+
+The factory calibration is **0.3 mm per tip**. Two consecutive user slots
+are populated, beginning at the selected **Initial Slot**:
+
+* **Rain Rate**: rain collected in the preceding 60 minutes, expressed in
+  **mm/hr**. This is a rolling one-hour average, not an instantaneous rate
+  extrapolated from the latest 15-second sensor update.
+* **Rain 24h**: rainfall in the preceding 24 hours, in **mm**. This is not
+  a calendar-day total and does not reset at midnight.
+
+Both readings remain metric regardless of other sensor display-unit settings.
+They are available through the normal sensor slots, charts, image metadata and
+MQTT. Zero rainfall is included in the named sensor payload.
+
+Use `{rain_rate:0.1f} mm/hr` and `{rain_24h:0.1f} mm` in image labels.
+When exactly one WH-SP-RG is configured, these aliases expose its readings. If
+multiple gauges are configured, the global aliases are unavailable because they
+cannot identify a particular gauge; use each gauge's user slots to distinguish
+their readings.
+The FC-37's `{rain_status:s}` wet/dry reading is unchanged.
+
+Tip timestamps are saved at each sensor update (normally every 15 seconds)
+and on clean shutdown, in `VARLIB_FOLDER/rain-gauges/wh-sp-rg-<GPIO>.sqlite3`.
+`VARLIB_FOLDER` defaults to `/var/lib/indi-allsky`. The service account must
+be able to write there. Recorded tips survive restarts and expire after
+24 hours. Changing GPIO pins selects a different history file.
+History failures are reported as sensor errors rather than zero rainfall.
+
+On first use, readings cover only the time monitored so far; a full hour/day
+of continuous monitoring is needed for complete windows. Rain while the
+service is stopped cannot be measured. An unclean shutdown may lose tips
+since the most recent sensor update. Timestamps use UTC epoch time, so
+daylight-saving changes do not reset the totals; maintain an accurate system
+clock. The gauge has been tested on a personal Raspberry Pi 5, with rainfall
+readings successfully captured, passed through the sensor pipeline, and
+displayed on the image overlay.
 
 
 ### OpenWeather Map ###
@@ -772,7 +833,7 @@ The AS3935 Lightning sensor has a SPI and i2c interface.  Common I2C addresses a
 
 The recommended configuration is the SPI interface.  The i2c interface has some documented stability problems.
 
-The AS3935 relies on interrupts to indicate when lightning strikes occur which requires a second GPIO pin.  In SPI mode, pin1 is CS, pin2 is INT.  In i2c mode, pin1 is not used (set any valid pin) and pin2 is INT.  Interrupt code uses `RPi.GPIO` therefore this will only on a Raspberry Pi.
+The AS3935 relies on interrupts to indicate when lightning strikes occur which requires a second GPIO pin.  In SPI mode, pin1 is CS, pin2 is INT.  In i2c mode, pin1 is not used (set any valid pin) and pin2 is INT.  Interrupt code uses `RPi.GPIO`, so this will only work on a Raspberry Pi.
 
 Use the following command to scan the lower 7 addresses.
 `i2cdetect -a -y 1 0x00 0x77`

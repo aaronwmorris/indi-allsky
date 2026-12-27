@@ -1,4 +1,4 @@
-class le {
+class me {
   /**
    * @type {T}
    */
@@ -29,66 +29,66 @@ class le {
     return this.#e.add(t), () => this.#e.delete(t);
   }
 }
-const Rt = (e) => new le(e), st = Symbol.for("atomico.hooks");
-globalThis[st] = globalThis[st] || {};
-let A = globalThis[st];
-const ue = Symbol.for("Atomico.suspense"), Yt = Symbol.for("Atomico.effect"), fe = Symbol.for("Atomico.layoutEffect"), Ft = Symbol.for("Atomico.insertionEffect"), R = (e, t, n) => {
-  const { i: s, hooks: o } = A.c, r = o[s] = o[s] || {};
-  return r.value = e(r.value), r.effect = t, r.tag = n, A.c.i++, o[s].value;
-}, It = (e) => R((t = Rt(e)) => t), W = () => R((e = Rt(A.c.host)) => e), Lt = () => A.c.update, de = (e, t, n = 0) => {
-  let s = {}, o = !1;
-  const r = () => o, a = (l, c) => {
-    for (const d in s) {
-      const i = s[d];
-      i.effect && i.tag === l && (i.value = i.effect(i.value, c));
+const Bt = (e) => new me(e), at = Symbol.for("atomico.hooks");
+globalThis[at] = globalThis[at] || {};
+let A = globalThis[at];
+const ye = Symbol.for("Atomico.suspense"), Wt = Symbol.for("Atomico.effect"), pe = Symbol.for("Atomico.layoutEffect"), qt = Symbol.for("Atomico.insertionEffect"), $ = (e, t, n) => {
+  const { i: s, hooks: r } = A.c, o = r[s] = r[s] || {};
+  return o.value = e(o.value), o.effect = t, o.tag = n, A.c.i++, r[s].value;
+}, zt = (e) => $((t = Bt(e)) => t), H = () => $((e = Bt(A.c.host)) => e), Ht = () => A.c.update, ge = (e, t, n = 0) => {
+  let s = {}, r = !1;
+  const o = () => r, a = (d, i) => {
+    for (const h in s) {
+      const c = s[h];
+      c.effect && c.tag === d && (c.value = c.effect(c.value, i));
     }
   };
-  return { load: (l) => {
+  return { load: (d) => {
     A.c = { host: t, hooks: s, update: e, i: 0, id: n };
-    let c;
+    let i;
     try {
-      o = !1, c = l();
-    } catch (d) {
-      if (d !== ue) throw d;
-      o = !0;
+      r = !1, i = d();
+    } catch (h) {
+      if (h !== ye) throw h;
+      r = !0;
     } finally {
       A.c = null;
     }
-    return c;
-  }, cleanEffects: (l) => (a(Ft, l), () => (a(fe, l), () => {
-    a(Yt, l);
-  })), isSuspense: r };
+    return i;
+  }, cleanEffects: (d) => (a(qt, d), () => (a(pe, d), () => {
+    a(Wt, d);
+  })), isSuspense: o };
 }, x = Symbol.for;
-function xt(e, t) {
+function Kt(e, t) {
   const n = e.length;
   if (n !== t.length) return !1;
   for (let s = 0; s < n; s++) {
-    let o = e[s], r = t[s];
-    if (o !== r) return !1;
+    let r = e[s], o = t[s];
+    if (r !== o) return !1;
   }
   return !0;
 }
-const M = (e) => typeof e == "function", F = (e) => typeof e == "object", { isArray: he } = Array, ot = (e, t) => (t ? e instanceof HTMLStyleElement : !0) && "hydrate" in (e?.dataset || {});
-function _t(e, t) {
+const k = (e) => typeof e == "function", Y = (e) => typeof e == "object", { isArray: be } = Array, ct = (e, t) => (t ? e instanceof HTMLStyleElement : !0) && "hydrate" in (e?.dataset || {});
+function Jt(e, t) {
   let n;
-  const s = (o) => {
-    let { length: r } = o;
-    for (let a = 0; a < r; a++) {
-      const u = o[a];
-      if (u && Array.isArray(u))
-        s(u);
+  const s = (r) => {
+    let { length: o } = r;
+    for (let a = 0; a < o; a++) {
+      const l = r[a];
+      if (l && Array.isArray(l))
+        s(l);
       else {
-        const f = typeof u;
-        if (u == null || f === "function" || f === "boolean")
+        const u = typeof l;
+        if (l == null || u === "function" || u === "boolean")
           continue;
-        f === "string" || f === "number" ? (n == null && (n = ""), n += u) : (n != null && (t(n), n = null), t(u));
+        u === "string" || u === "number" ? (n == null && (n = ""), n += l) : (n != null && (t(n), n = null), t(l));
       }
     }
   };
   s(e), n != null && t(n);
 }
-const jt = (e, t, n) => (e.addEventListener(t, n), () => e.removeEventListener(t, n));
-class Bt {
+const Zt = (e, t, n) => (e.addEventListener(t, n), () => e.removeEventListener(t, n));
+class Xt {
   /**
    *
    * @param {HTMLElement} target
@@ -99,40 +99,40 @@ class Bt {
     this.message = n, this.target = t, this.value = s;
   }
 }
-class qt extends Bt {
+class Gt extends Xt {
 }
-class me extends Bt {
+class De extends Xt {
 }
-const z = "Custom", ye = null, pe = { true: 1, "": 1, 1: 1 };
-function ge(e, t, n, s, o) {
+const W = "Custom", Ce = null, ve = { true: 1, "": 1, 1: 1 };
+function we(e, t, n, s, r) {
   const {
-    type: r,
+    type: o,
     reflect: a,
-    event: u,
-    value: f,
-    attr: l = be(t)
-  } = n?.name != z && F(n) && n != ye ? n : { type: n }, c = r?.name === z && r.map, d = f != null ? r == Function || !M(f) ? () => f : f : null;
+    event: l,
+    value: u,
+    attr: d = Te(t)
+  } = n?.name != W && Y(n) && n != Ce ? n : { type: n }, i = o?.name === W && o.map, h = u != null ? o == Function || !k(u) ? () => u : u : null;
   Object.defineProperty(e, t, {
     configurable: !0,
     /**
      * @this {import("dom").AtomicoThisInternal}
      * @param {any} newValue
      */
-    set(i) {
+    set(c) {
       const m = this[t];
-      d && r != Boolean && i == null && (i = d());
-      const { error: g, value: b } = (c ? Te : Ee)(
-        r,
-        i
+      h && o != Boolean && c == null && (c = h());
+      const { error: y, value: b } = (i ? ke : Pe)(
+        o,
+        c
       );
-      if (g && b != null)
-        throw new qt(
+      if (y && b != null)
+        throw new Gt(
           this,
-          `The value defined for prop '${t}' must be of type '${r.name}'`,
+          `The value defined for prop '${t}' must be of type '${o.name}'`,
           b
         );
-      m != b && (this._props[t] = b ?? void 0, this.update(), u && zt(this, u), this.updated.then(() => {
-        a && (this._ignoreAttr = l, De(this, r, l, this[t]), this._ignoreAttr = null);
+      m != b && (this._props[t] = b ?? void 0, this.update(), l && Qt(this, l), this.updated.then(() => {
+        a && (this._ignoreAttr = d, Ee(this, o, d, this[t]), this._ignoreAttr = null);
       }));
     },
     /**
@@ -141,21 +141,21 @@ function ge(e, t, n, s, o) {
     get() {
       return this._props[t];
     }
-  }), d && (o[t] = d()), s[l] = { prop: t, type: r };
+  }), h && (r[t] = h()), s[d] = { prop: t, type: o };
 }
-const zt = (e, { type: t, base: n = CustomEvent, ...s }) => e.dispatchEvent(new n(t, s)), be = (e) => e.replace(/([A-Z])/g, "-$1").toLowerCase(), De = (e, t, n, s) => s == null || t == Boolean && !s ? e.removeAttribute(n) : e.setAttribute(
+const Qt = (e, { type: t, base: n = CustomEvent, ...s }) => e.dispatchEvent(new n(t, s)), Te = (e) => e.replace(/([A-Z])/g, "-$1").toLowerCase(), Ee = (e, t, n, s) => s == null || t == Boolean && !s ? e.removeAttribute(n) : e.setAttribute(
   n,
-  t?.name === z && t?.serialize ? t?.serialize(s) : F(s) ? JSON.stringify(s) : t == Boolean ? "" : s
-), Ce = (e, t) => e == Boolean ? !!pe[t] : e == Number ? Number(t) : e == String ? t : e == Array || e == Object ? JSON.parse(t) : e.name == z ? t : (
+  t?.name === W && t?.serialize ? t?.serialize(s) : Y(s) ? JSON.stringify(s) : t == Boolean ? "" : s
+), Se = (e, t) => e == Boolean ? !!ve[t] : e == Number ? Number(t) : e == String ? t : e == Array || e == Object ? JSON.parse(t) : e.name == W ? t : (
   // TODO: If when defining reflect the prop can also be of type string?
   new e(t)
-), Te = ({ map: e }, t) => {
+), ke = ({ map: e }, t) => {
   try {
     return { value: e(t), error: !1 };
   } catch {
     return { value: t, error: !0 };
   }
-}, Ee = (e, t) => e == null || t == null ? { value: t, error: !1 } : e != String && t === "" ? { value: void 0, error: !1 } : e == Object || e == Array || e == Symbol ? {
+}, Pe = (e, t) => e == null || t == null ? { value: t, error: !1 } : e != String && t === "" ? { value: void 0, error: !1 } : e == Object || e == Array || e == Symbol ? {
   value: t,
   error: {}.toString.call(t) !== `[object ${e.name}]`
 } : t instanceof e ? {
@@ -165,48 +165,48 @@ const zt = (e, { type: t, base: n = CustomEvent, ...s }) => e.dispatchEvent(new 
   value: t,
   error: e == Number ? typeof t != "number" ? !0 : Number.isNaN(t) : e == String ? typeof t != "string" : typeof t != "boolean"
 } : { value: t, error: !0 };
-let ve = 0;
-const we = (e) => {
+let Me = 0;
+const Ne = (e) => {
   const t = (e?.dataset || {})?.hydrate || "";
-  return t || "c" + ve++;
-}, k = (e, t = HTMLElement) => {
-  const n = {}, s = {}, o = "prototype" in t && t.prototype instanceof Element, r = o ? t : "base" in t ? t.base : HTMLElement, { props: a, styles: u } = o ? e : t;
-  class f extends r {
+  return t || "c" + Me++;
+}, N = (e, t = HTMLElement) => {
+  const n = {}, s = {}, r = "prototype" in t && t.prototype instanceof Element, o = r ? t : "base" in t ? t.base : HTMLElement, { props: a, styles: l } = r ? e : t;
+  class u extends o {
     constructor() {
       super(), this._setup(), this._render = () => e({ ...this._props });
-      for (const c in s) this[c] = s[c];
+      for (const i in s) this[i] = s[i];
     }
     /**
      * @returns {import("core").Sheets[]}
      */
     static get styles() {
-      return [super.styles, u];
+      return [super.styles, l];
     }
     async _setup() {
       if (this._props) return;
       this._props = {};
-      let c, d;
+      let i, h;
       this.mounted = new Promise(
-        (y) => this.mount = () => {
-          y(), c != this.parentNode && (d != c ? this.unmounted.then(this.update) : this.update()), c = this.parentNode;
+        (g) => this.mount = () => {
+          g(), i != this.parentNode && (h != i ? this.unmounted.then(this.update) : this.update()), i = this.parentNode;
         }
       ), this.unmounted = new Promise(
-        (y) => this.unmount = () => {
-          y(), (c != this.parentNode || !this.isConnected) && (i.cleanEffects(!0)()(), d = this.parentNode, c = null);
+        (g) => this.unmount = () => {
+          g(), (i != this.parentNode || !this.isConnected) && (c.cleanEffects(!0)()(), h = this.parentNode, i = null);
         }
       ), this.symbolId = this.symbolId || Symbol(), this.symbolIdParent = Symbol();
-      const i = de(
+      const c = ge(
         () => this.update(),
         this,
-        we(this)
+        Ne(this)
       );
-      let m, g = !0;
-      const b = ot(this);
+      let m, y = !0;
+      const b = ct(this);
       this.update = () => (m || (m = !0, this.updated = (this.updated || this.mounted).then(() => {
         try {
-          const y = i.load(this._render), p = i.cleanEffects();
-          return y && //@ts-ignore
-          y.render(this, this.symbolId, b), m = !1, g && !i.isSuspense() && (g = !1, !b && Se(this)), p();
+          const g = c.load(this._render), p = c.cleanEffects();
+          return g && //@ts-ignore
+          g.render(this, this.symbolId, b), m = !1, y && !c.isSuspense() && (y = !1, !b && Oe(this)), p();
         } finally {
           m = !1;
         }
@@ -214,8 +214,8 @@ const we = (e) => {
         /**
          * @param {import("internal/hooks.js").CleanUseEffects} [cleanUseEffect]
          */
-        (y) => {
-          y && y();
+        (g) => {
+          g && g();
         }
       )), this.updated), this.update();
     }
@@ -231,58 +231,58 @@ const we = (e) => {
      * @param {(string|null)} oldValue
      * @param {(string|null)} value
      */
-    attributeChangedCallback(c, d, i) {
-      if (n[c]) {
-        if (c === this._ignoreAttr || d === i) return;
-        const { prop: m, type: g } = n[c];
+    attributeChangedCallback(i, h, c) {
+      if (n[i]) {
+        if (i === this._ignoreAttr || h === c) return;
+        const { prop: m, type: y } = n[i];
         try {
-          this[m] = Ce(g, i);
+          this[m] = Se(y, c);
         } catch {
-          throw new me(
+          throw new De(
             this,
-            `The value defined as attr '${c}' cannot be parsed by type '${g.name}'`,
-            i
+            `The value defined as attr '${i}' cannot be parsed by type '${y.name}'`,
+            c
           );
         }
       } else
-        super.attributeChangedCallback(c, d, i);
+        super.attributeChangedCallback(i, h, c);
     }
     static get props() {
       return { ...super.props, ...a };
     }
     static get observedAttributes() {
-      const c = super.observedAttributes || [];
-      for (const d in a)
-        ge(this.prototype, d, a[d], n, s);
-      return Object.keys(n).concat(c);
+      const i = super.observedAttributes || [];
+      for (const h in a)
+        we(this.prototype, h, a[h], n, s);
+      return Object.keys(n).concat(i);
     }
   }
-  return f;
+  return u;
 };
-function Se(e) {
+function Oe(e) {
   const { styles: t } = e.constructor, { shadowRoot: n } = e;
   if (n && t.length) {
     const s = [];
-    _t(t, (o) => {
-      o && (o instanceof Element ? n.appendChild(o.cloneNode(!0)) : s.push(o));
+    Jt(t, (r) => {
+      r && (r instanceof Element ? n.appendChild(r.cloneNode(!0)) : s.push(r));
     }), s.length && (n.adoptedStyleSheets = s);
   }
 }
-const Ht = (e) => (t, n) => {
-  R(
+const Vt = (e) => (t, n) => {
+  $(
     /**
      * Clean the effect hook
      * @type {import("internal/hooks.js").CollectorEffect}
      */
-    ([s, o] = []) => ((o || !o) && (o && xt(o, n) ? s = s || !0 : (M(s) && s(), s = null)), [s, n]),
+    ([s, r] = []) => ((r || !r) && (r && Kt(r, n) ? s = s || !0 : (k(s) && s(), s = null)), [s, n]),
     /**
      * @returns {any}
      */
-    ([s, o], r) => r ? (M(s) && s(), []) : [s || t(), o],
+    ([s, r], o) => o ? (k(s) && s(), []) : [s || t(), r],
     e
   );
-}, L = Ht(Yt), Me = Ht(Ft);
-class Wt extends Array {
+}, q = Vt(Wt), Ue = Vt(qt);
+class te extends Array {
   /**
    *
    * @param {any} initialState
@@ -290,14 +290,14 @@ class Wt extends Array {
    */
   constructor(t, n) {
     let s = !0;
-    const o = (r) => {
+    const r = (o) => {
       try {
-        n(r, this, s);
+        n(o, this, s);
       } finally {
         s = !1;
       }
     };
-    super(void 0, o, n), o(t);
+    super(void 0, r, n), r(t);
   }
   /**
    * The following code allows a mutable approach to useState
@@ -312,47 +312,47 @@ class Wt extends Array {
   //     this[2](nextState, this);
   // }
 }
-const it = (e) => {
-  const t = Lt();
-  return R(
-    (n = new Wt(e, (s, o, r) => {
-      s = M(s) ? s(o[0]) : s, s !== o[0] && (o[0] = s, r || t());
+const dt = (e) => {
+  const t = Ht();
+  return $(
+    (n = new te(e, (s, r, o) => {
+      s = k(s) ? s(r[0]) : s, s !== r[0] && (r[0] = s, o || t());
     })) => n
   );
-}, w = (e, t) => {
-  const [n] = R(([s, o, r = 0] = []) => ((!o || o && !xt(o, t)) && (s = e()), [s, t, r]));
+}, T = (e, t) => {
+  const [n] = $(([s, r, o = 0] = []) => ((!r || r && !Kt(r, t)) && (s = e()), [s, t, o]));
   return n;
-}, lt = (e) => {
-  const { current: t } = W();
+}, ft = (e) => {
+  const { current: t } = H();
   if (!(e in t))
-    throw new qt(
+    throw new Gt(
       t,
       `For useProp("${e}"), the prop does not exist on the host.`,
       e
     );
-  return R(
-    (n = new Wt(t[e], (s, o) => {
-      s = M(s) ? s(t[e]) : s, t[e] = s;
+  return $(
+    (n = new te(t[e], (s, r) => {
+      s = k(s) ? s(t[e]) : s, t[e] = s;
     })) => (n[0] = t[e], n)
   );
-}, N = (e, t = {}) => {
-  const n = W();
-  return n[e] || (n[e] = (s = t.detail) => zt(n.current, {
+}, E = (e, t = {}) => {
+  const n = H();
+  return n[e] || (n[e] = (s = t.detail) => Qt(n.current, {
     type: e,
     ...t,
     detail: s
   })), n[e];
-}, rt = x("atomico/options");
-globalThis[rt] = globalThis[rt] || {
+}, it = x("atomico/options");
+globalThis[it] = globalThis[it] || {
   sheet: !!document.adoptedStyleSheets
 };
-const K = globalThis[rt], Ne = new Promise((e) => {
-  K.ssr || (document.readyState === "loading" ? jt(document, "DOMContentLoaded", e) : e());
-}), Pe = {
+const K = globalThis[it], Ae = new Promise((e) => {
+  K.ssr || (document.readyState === "loading" ? Zt(document, "DOMContentLoaded", e) : e());
+}), $e = {
   checked: 1,
   value: 1,
   selected: 1
-}, ke = {
+}, Fe = {
   list: 1,
   type: 1,
   size: 1,
@@ -362,39 +362,39 @@ const K = globalThis[rt], Ne = new Promise((e) => {
   src: 1,
   href: 1,
   slot: 1
-}, Oe = {
+}, Ye = {
   shadowDom: 1,
   staticNode: 1,
   cloneNode: 1,
   children: 1,
   key: 1
-}, q = {}, at = [];
-class ct extends Text {
+}, B = {}, lt = [];
+class ut extends Text {
 }
-const Ae = x("atomico/id"), I = x("atomico/type"), Q = x("atomico/ref"), Kt = x("atomico/vnode"), Jt = () => {
+const Re = x("atomico/id"), R = x("atomico/type"), et = x("atomico/ref"), ee = x("atomico/vnode"), ne = () => {
 };
-function Ue(e, t, n) {
-  return Xt(this, e, t, n);
+function Ie(e, t, n) {
+  return oe(this, e, t, n);
 }
-const Zt = (e, t, ...n) => {
-  const s = t || q;
-  let { children: o } = s;
-  if (o = o ?? (n.length ? n : at), e === Jt)
-    return o;
-  const r = e ? e instanceof Node ? 1 : (
+const se = (e, t, ...n) => {
+  const s = t || B;
+  let { children: r } = s;
+  if (r = r ?? (n.length ? n : lt), e === ne)
+    return r;
+  const o = e ? e instanceof Node ? 1 : (
     //@ts-ignore
     e.prototype instanceof HTMLElement && 2
   ) : 0;
-  if (r === !1 && e instanceof Function)
+  if (o === !1 && e instanceof Function)
     return e(
-      o != at ? { children: o, ...s } : s
+      r != lt ? { children: r, ...s } : s
     );
-  const a = K.render || Ue;
+  const a = K.render || Ie;
   return {
-    [I]: Kt,
+    [R]: ee,
     type: e,
     props: s,
-    children: o,
+    children: r,
     key: s.key,
     // key for lists by keys
     // define if the node declares its shadowDom
@@ -402,7 +402,7 @@ const Zt = (e, t, ...n) => {
     // allows renderings to run only once
     static: s.staticNode,
     // defines whether the type is a childNode `1` or a constructor `2`
-    raw: r,
+    raw: o,
     // defines whether to use the second parameter for document.createElement
     is: s.is,
     // clone the node if it comes from a reference
@@ -410,184 +410,184 @@ const Zt = (e, t, ...n) => {
     render: a
   };
 };
-function Xt(e, t, n = Ae, s, o) {
-  let r;
-  if (t && t[n] && t[n].vnode == e || e[I] != Kt)
+function oe(e, t, n = Re, s, r) {
+  let o;
+  if (t && t[n] && t[n].vnode == e || e[R] != ee)
     return t;
-  (e || !t) && (o = o || e.type == "svg", r = e.type != "host" && (e.raw == 1 ? (t && e.clone ? t[Q] : t) != e.type : e.raw == 2 ? !(t instanceof e.type) : t ? t[Q] || t.localName != e.type : !t), r && e.type != null && (e.raw == 1 && e.clone ? (s = !0, t = e.type.cloneNode(!0), t[Q] = e.type) : t = e.raw == 1 ? e.type : e.raw == 2 ? new e.type() : o ? document.createElementNS(
+  (e || !t) && (r = r || e.type == "svg", o = e.type != "host" && (e.raw == 1 ? (t && e.clone ? t[et] : t) != e.type : e.raw == 2 ? !(t instanceof e.type) : t ? t[et] || t.localName != e.type : !t), o && e.type != null && (e.raw == 1 && e.clone ? (s = !0, t = e.type.cloneNode(!0), t[et] = e.type) : t = e.raw == 1 ? e.type : e.raw == 2 ? new e.type() : r ? document.createElementNS(
     "http://www.w3.org/2000/svg",
     e.type
   ) : document.createElement(
     e.type,
     e.is ? { is: e.is } : void 0
   )));
-  const a = t[n] ? t[n] : q, { vnode: u = q, cycle: f = 0 } = a;
-  let { fragment: l, handlers: c } = a;
-  const { children: d = at, props: i = q } = u;
-  if (c = r ? {} : c || {}, e.static && !r) return t;
+  const a = t[n] ? t[n] : B, { vnode: l = B, cycle: u = 0 } = a;
+  let { fragment: d, handlers: i } = a;
+  const { children: h = lt, props: c = B } = l;
+  if (i = o ? {} : i || {}, e.static && !o) return t;
   if (e.shadow && !t.shadowRoot && // @ts-ignore
-  t.attachShadow({ mode: "open", ...e.shadow }), e.props != i && Ye(t, i, e.props, c, o), e.children !== d) {
+  t.attachShadow({ mode: "open", ...e.shadow }), e.props != c && _e(t, c, e.props, i, r), e.children !== h) {
     const m = e.shadow ? t.shadowRoot : t;
-    l = Re(
+    d = Le(
       e.children,
       /**
        * @todo for hydration use attribute and send childNodes
        */
-      l,
+      d,
       m,
       n,
       // add support to foreignObject, children will escape from svg
-      !f && s,
-      o && e.type == "foreignObject" ? !1 : o
+      !u && s,
+      r && e.type == "foreignObject" ? !1 : r
     );
   }
-  return t[n] = { vnode: e, handlers: c, fragment: l, cycle: f + 1 }, t;
+  return t[n] = { vnode: e, handlers: i, fragment: d, cycle: u + 1 }, t;
 }
-function $e(e, t) {
-  const n = new ct(""), s = new ct("");
-  let o;
+function xe(e, t) {
+  const n = new ut(""), s = new ut("");
+  let r;
   if (e[t ? "prepend" : "append"](n), t) {
-    let { lastElementChild: r } = e;
-    for (; r; ) {
-      const { previousElementSibling: a } = r;
-      if (ot(r, !0) && !ot(a, !0)) {
-        o = r;
+    let { lastElementChild: o } = e;
+    for (; o; ) {
+      const { previousElementSibling: a } = o;
+      if (ct(o, !0) && !ct(a, !0)) {
+        r = o;
         break;
       }
-      r = a;
+      o = a;
     }
   }
-  return o ? o.before(s) : e.append(s), {
+  return r ? r.before(s) : e.append(s), {
     markStart: n,
     markEnd: s
   };
 }
-function Re(e, t, n, s, o, r) {
-  e = e == null ? null : he(e) ? e : [e];
-  const a = t || $e(n, o), { markStart: u, markEnd: f, keyes: l } = a;
-  let c;
-  const d = l && /* @__PURE__ */ new Set();
-  let i = u;
-  if (e && _t(e, (m) => {
-    if (typeof m == "object" && !m[I])
+function Le(e, t, n, s, r, o) {
+  e = e == null ? null : be(e) ? e : [e];
+  const a = t || xe(n, r), { markStart: l, markEnd: u, keyes: d } = a;
+  let i;
+  const h = d && /* @__PURE__ */ new Set();
+  let c = l;
+  if (e && Jt(e, (m) => {
+    if (typeof m == "object" && !m[R])
       return;
-    const g = m[I] && m.key, b = l && g != null && l.get(g);
-    i != f && i === b ? d.delete(i) : i = i == f ? f : i.nextSibling;
-    const y = l ? b : i;
-    let p = y;
-    if (m[I])
-      p = Xt(m, y, s, o, r);
+    const y = m[R] && m.key, b = d && y != null && d.get(y);
+    c != u && c === b ? h.delete(c) : c = c == u ? u : c.nextSibling;
+    const g = d ? b : c;
+    let p = g;
+    if (m[R])
+      p = oe(m, g, s, r, o);
     else {
-      const v = m + "";
-      !(p instanceof Text) || p instanceof ct ? p = new Text(v) : p.data != v && (p.data = v);
+      const P = m + "";
+      !(p instanceof Text) || p instanceof ut ? p = new Text(P) : p.data != P && (p.data = P);
     }
-    p != i && (l && d.delete(p), !y || l ? (n.insertBefore(p, i), l && i != f && d.add(i)) : y == f ? n.insertBefore(p, f) : (n.replaceChild(p, y), i = p)), g != null && (c = c || /* @__PURE__ */ new Map(), c.set(g, p));
-  }), i = i == f ? f : i.nextSibling, t && i != f)
-    for (; i != f; ) {
-      const m = i;
-      i = i.nextSibling, m.remove();
+    p != c && (d && h.delete(p), !g || d ? (n.insertBefore(p, c), d && c != u && h.add(c)) : g == u ? n.insertBefore(p, u) : (n.replaceChild(p, g), c = p)), y != null && (i = i || /* @__PURE__ */ new Map(), i.set(y, p));
+  }), c = c == u ? u : c.nextSibling, t && c != u)
+    for (; c != u; ) {
+      const m = c;
+      c = c.nextSibling, m.remove();
     }
-  return d && d.forEach((m) => m.remove()), a.keyes = c, a;
+  return h && h.forEach((m) => m.remove()), a.keyes = i, a;
 }
-function Ye(e, t, n, s, o) {
-  for (const r in t)
-    !(r in n) && St(e, r, t[r], null, o, s);
-  for (const r in n)
-    St(e, r, t[r], n[r], o, s);
+function _e(e, t, n, s, r) {
+  for (const o in t)
+    !(o in n) && Ut(e, o, t[o], null, r, s);
+  for (const o in n)
+    Ut(e, o, t[o], n[o], r, s);
 }
-function St(e, t, n, s, o, r) {
-  if (t = t == "class" && !o ? "className" : t, n = n ?? null, s = s ?? null, t in e && Pe[t] && (n = e[t]), !(s === n || Oe[t] || t[0] == "_"))
+function Ut(e, t, n, s, r, o) {
+  if (t = t == "class" && !r ? "className" : t, n = n ?? null, s = s ?? null, t in e && $e[t] && (n = e[t]), !(s === n || Ye[t] || t[0] == "_"))
     if (e.localName === "slot" && t === "assignNode" && "assign" in e)
       e.assign(s);
-    else if (t[0] == "o" && t[1] == "n" && (M(s) || M(n)))
-      Fe(e, t.slice(2), s, r);
+    else if (t[0] == "o" && t[1] == "n" && (k(s) || k(n)))
+      je(e, t.slice(2), s, o);
     else if (t == "ref")
-      s && (M(s) ? s(e) : s.current = e);
+      s && (k(s) ? s(e) : s.current = e);
     else if (t == "style") {
       const { style: a } = e;
       n = n || "", s = s || "";
-      const u = F(n), f = F(s);
-      if (u)
-        for (const l in n)
-          if (f)
-            !(l in s) && Mt(a, l, null);
+      const l = Y(n), u = Y(s);
+      if (l)
+        for (const d in n)
+          if (u)
+            !(d in s) && At(a, d, null);
           else
             break;
-      if (f)
-        for (const l in s) {
-          const c = s[l];
-          u && n[l] === c || Mt(a, l, c);
+      if (u)
+        for (const d in s) {
+          const i = s[d];
+          l && n[d] === i || At(a, d, i);
         }
       else
         a.cssText = s;
     } else {
       const a = t[0] == "$" ? t.slice(1) : t;
-      a === t && (!o && !ke[t] && t in e || M(s) || M(n)) ? e[t] = s ?? "" : s == null ? e.removeAttribute(a) : e.setAttribute(
+      a === t && (!r && !Fe[t] && t in e || k(s) || k(n)) ? e[t] = s ?? "" : s == null ? e.removeAttribute(a) : e.setAttribute(
         a,
-        F(s) ? JSON.stringify(s) : s
+        Y(s) ? JSON.stringify(s) : s
       );
     }
 }
-function Fe(e, t, n, s) {
-  if (s.handleEvent || (s.handleEvent = (o) => s[o.type].call(e, o)), n) {
+function je(e, t, n, s) {
+  if (s.handleEvent || (s.handleEvent = (r) => s[r.type].call(e, r)), n) {
     if (!s[t]) {
-      const o = n.capture || n.once || n.passive ? Object.assign({}, n) : null;
-      e.addEventListener(t, s, o);
+      const r = n.capture || n.once || n.passive ? Object.assign({}, n) : null;
+      e.addEventListener(t, s, r);
     }
     s[t] = n;
   } else
     s[t] && (e.removeEventListener(t, s), delete s[t]);
 }
-function Mt(e, t, n) {
+function At(e, t, n) {
   let s = "setProperty";
   n == null && (s = "removeProperty", n = null), ~t.indexOf("-") ? e[s](t, n) : e[t] = n;
 }
-const Ie = Zt("host", { style: "display: contents" }), Gt = "value", Le = (e, t) => {
-  const n = W(), s = It();
-  Me(
-    () => jt(
+const Be = se("host", { style: "display: contents" }), re = "value", ht = (e, t) => {
+  const n = H(), s = zt();
+  Ue(
+    () => Zt(
       n.current,
       "ConnectContext",
       /**
        * @param {CustomEvent<import("context").DetailConnectContext>} event
        */
-      (o) => {
-        o.composedPath().at(0) !== o.currentTarget && e === o.detail.id && (o.stopPropagation(), o.detail.connect(s));
+      (r) => {
+        r.composedPath().at(0) !== r.currentTarget && e === r.detail.id && (r.stopPropagation(), r.detail.connect(s));
       }
     ),
     [e]
   ), s.current = t;
-}, ut = (e) => {
-  const t = N("ConnectContext", {
+}, J = (e) => {
+  const t = E("ConnectContext", {
     bubbles: !0,
     composed: !0
-  }), [n, s] = it(() => {
+  }), [n, s] = dt(() => {
     if (K.ssr) return;
-    let r;
+    let o;
     return t({
       id: e,
       /**
        * @param {import("core").Ref} parentContext
        */
       connect(a) {
-        r = a;
+        o = a;
       }
-    }), r;
-  }), o = Lt();
-  return L(() => {
-    Ne.then(
+    }), o;
+  }), r = Ht();
+  return q(() => {
+    Ae.then(
       () => t({
         id: e,
         connect: s
       })
     );
-  }, [e]), L(() => {
+  }, [e]), q(() => {
     if (n)
-      return n.on(o);
-  }, [n]), n?.current || e[Gt];
-}, Qt = (e) => {
-  const t = k(
-    ({ value: n }) => (Le(t, n), Ie),
+      return n.on(r);
+  }, [n]), n?.current || e[re];
+}, mt = (e) => {
+  const t = N(
+    ({ value: n }) => (ht(t, n), Be),
     {
       props: {
         value: {
@@ -597,9 +597,9 @@ const Ie = Zt("host", { style: "display: contents" }), Gt = "value", Le = (e, t)
       }
     }
   );
-  return t[Gt] = e, t;
+  return t[re] = e, t;
 };
-Qt({
+mt({
   /**
    *
    * @param {string} type
@@ -608,15 +608,15 @@ Qt({
   dispatch(e, t) {
   }
 });
-const Nt = {};
-function J(e, ...t) {
+const $t = {};
+function Z(e, ...t) {
   const n = (e.raw || e).reduce(
-    (s, o, r) => s + o + (t[r] || ""),
+    (s, r, o) => s + r + (t[o] || ""),
     ""
   );
-  return Nt[n] = Nt[n] || xe(n);
+  return $t[n] = $t[n] || We(n);
 }
-function xe(e) {
+function We(e) {
   if (K.sheet) {
     const t = new CSSStyleSheet();
     return t.replaceSync(e), t;
@@ -625,49 +625,55 @@ function xe(e) {
     return t.textContent = e, t;
   }
 }
-const h = (e, t, n) => (t == null ? t = { key: n } : t.key = n, Zt(e, t)), S = h, ft = J`*,*:before,*:after{box-sizing:border-box}button{padding:0;touch-action:manipulation;cursor:pointer;user-select:none}`, dt = J`.vh{position:absolute;transform:scale(0)}`;
-function ht() {
+const f = (e, t, n) => (t == null ? t = { key: n } : t.key = n, se(e, t)), S = f, yt = Z`*,*:before,*:after{box-sizing:border-box}button{padding:0;touch-action:manipulation;cursor:pointer;user-select:none}`, pt = Z`.vh{position:absolute;transform:scale(0)}`;
+let Ft = !1;
+function qe(e) {
+  return e === 0 && !Ft && (Ft = !0, console.warn(
+    "[cally] Using 0 for Sunday in firstDayOfWeek is deprecated and will be removed in v1. Use 7 instead."
+  )), e === 7 ? 0 : e;
+}
+function gt() {
   const e = /* @__PURE__ */ new Date();
   return new C(e.getFullYear(), e.getMonth() + 1, e.getDate());
 }
-const _e = 864e5;
-function je(e) {
-  const t = E(e);
+const ze = 864e5;
+function He(e) {
+  const t = w(e);
   t.setUTCDate(t.getUTCDate() + 3 - (t.getUTCDay() + 6) % 7);
   const n = new Date(Date.UTC(t.getUTCFullYear(), 0, 4));
   return 1 + Math.round(
-    ((t.getTime() - n.getTime()) / _e - 3 + (n.getUTCDay() + 6) % 7) / 7
+    ((t.getTime() - n.getTime()) / ze - 3 + (n.getUTCDay() + 6) % 7) / 7
   );
 }
-function mt(e, t = 0) {
-  const n = E(e), s = n.getUTCDay(), o = (s < t ? 7 : 0) + s - t;
-  return n.setUTCDate(n.getUTCDate() - o), C.from(n);
+function bt(e, t = 0) {
+  const n = w(e), s = n.getUTCDay(), r = (s < t ? 7 : 0) + s - t;
+  return n.setUTCDate(n.getUTCDate() - r), C.from(n);
 }
-function Vt(e, t = 0) {
-  return mt(e, t).add({ days: 6 });
+function ae(e, t = 0) {
+  return bt(e, t).add({ days: 6 });
 }
-function te(e) {
+function Dt(e) {
   return C.from(new Date(Date.UTC(e.year, e.month, 0)));
 }
-function Z(e, t, n) {
+function X(e, t, n) {
   return t && C.compare(e, t) < 0 ? t : n && C.compare(e, n) > 0 ? n : e;
 }
-const Be = { days: 1 };
-function qe(e, t = 0) {
-  let n = mt(e.toPlainDate(), t);
-  const s = Vt(te(e), t), o = [];
+const Ke = { days: 1 };
+function Je(e, t = 0) {
+  let n = bt(e.toPlainDate(), t);
+  const s = ae(Dt(e), t), r = [];
   for (; C.compare(n, s) < 0; ) {
-    const r = [];
+    const o = [];
     for (let a = 0; a < 7; a++)
-      r.push(n), n = n.add(Be);
-    o.push(r);
+      o.push(n), n = n.add(Ke);
+    r.push(o);
   }
-  return o;
+  return r;
 }
-function E(e) {
+function w(e) {
   return new Date(Date.UTC(e.year, e.month - 1, e.day ?? 1));
 }
-const ze = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[0-1])$/, V = (e, t) => e.toString().padStart(t, "0");
+const Ze = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[0-1])$/, nt = (e, t) => e.toString().padStart(t, "0");
 class C {
   constructor(t, n, s) {
     this.year = t, this.month = n, this.day = s;
@@ -676,19 +682,19 @@ class C {
   // i didn't want to get into more complex arithmetic since it get tricky fast
   // this is enough to serve my needs and will still be a drop-in replacement when actual Temporal API lands
   add(t) {
-    const n = E(this);
+    const n = w(this);
     if ("days" in t)
       return n.setUTCDate(this.day + t.days), C.from(n);
-    let { year: s, month: o } = this;
-    "months" in t ? (o = this.month + t.months, n.setUTCMonth(o - 1)) : (s = this.year + t.years, n.setUTCFullYear(s));
-    const r = C.from(E({ year: s, month: o, day: 1 }));
-    return Z(C.from(n), r, te(r));
+    let { year: s, month: r } = this;
+    "months" in t ? (r = this.month + t.months, n.setUTCMonth(r - 1)) : (s = this.year + t.years, n.setUTCFullYear(s));
+    const o = C.from(w({ year: s, month: r, day: 1 }));
+    return X(C.from(n), o, Dt(o));
   }
   toString() {
-    return `${V(this.year, 4)}-${V(this.month, 2)}-${V(this.day, 2)}`;
+    return `${nt(this.year, 4)}-${nt(this.month, 2)}-${nt(this.day, 2)}`;
   }
   toPlainYearMonth() {
-    return new U(this.year, this.month);
+    return new O(this.year, this.month);
   }
   equals(t) {
     return C.compare(this, t) === 0;
@@ -698,14 +704,14 @@ class C {
   }
   static from(t) {
     if (typeof t == "string") {
-      const n = t.match(ze);
+      const n = t.match(Ze);
       if (!n)
         throw new TypeError(t);
-      const [, s, o, r] = n;
+      const [, s, r, o] = n;
       return new C(
         parseInt(s, 10),
-        parseInt(o, 10),
-        parseInt(r, 10)
+        parseInt(r, 10),
+        parseInt(o, 10)
       );
     }
     return new C(
@@ -715,13 +721,13 @@ class C {
     );
   }
 }
-class U {
+class O {
   constructor(t, n) {
     this.year = t, this.month = n;
   }
   add(t) {
-    const n = E(this), s = (t.months ?? 0) + (t.years ?? 0) * 12;
-    return n.setUTCMonth(n.getUTCMonth() + s), new U(n.getUTCFullYear(), n.getUTCMonth() + 1);
+    const n = w(this), s = (t.months ?? 0) + (t.years ?? 0) * 12;
+    return n.setUTCMonth(n.getUTCMonth() + s), new O(n.getUTCFullYear(), n.getUTCMonth() + 1);
   }
   equals(t) {
     return this.year === t.year && this.month === t.month;
@@ -733,194 +739,229 @@ class U {
     return t.year < n.year ? -1 : t.year > n.year ? 1 : t.month < n.month ? -1 : t.month > n.month ? 1 : 0;
   }
 }
-function H(e, t) {
+const Yt = /* @__PURE__ */ new Date(), G = mt({
+  type: "date",
+  value: new O(Yt.getUTCFullYear(), Yt.getUTCMonth() + 1)
+});
+customElements.define("calendar-heading-ctx", G);
+function z(e, t) {
   if (t)
     try {
       return e.from(t);
     } catch {
     }
 }
-function P(e) {
-  const [t, n] = lt(e);
-  return [w(() => H(C, t), [t]), (r) => n(r?.toString())];
+function M(e) {
+  const [t, n] = ft(e);
+  return [T(() => z(C, t), [t]), (o) => n(o?.toString())];
 }
-function He(e) {
-  const [t = "", n] = lt(e);
-  return [w(() => {
-    const [r, a] = t.split("/"), u = H(C, r), f = H(C, a);
-    return u && f ? [u, f] : [];
-  }, [t]), (r) => n(`${r[0]}/${r[1]}`)];
+function Xe(e) {
+  const [t = "", n] = ft(e);
+  return [T(() => {
+    const [o, a] = t.split("/"), l = z(C, o), u = z(C, a);
+    return l && u ? [l, u] : [];
+  }, [t]), (o) => n(`${o[0]}/${o[1]}`)];
 }
-function We(e) {
-  const [t = "", n] = lt(e);
-  return [w(() => {
-    const r = [];
+function Ge(e) {
+  const [t = "", n] = ft(e);
+  return [T(() => {
+    const o = [];
     for (const a of t.trim().split(/\s+/)) {
-      const u = H(C, a);
-      u && r.push(u);
+      const l = z(C, a);
+      l && o.push(l);
     }
-    return r;
-  }, [t]), (r) => n(r.join(" "))];
+    return o;
+  }, [t]), (o) => n(o.join(" "))];
 }
-function $(e, t) {
-  return w(
+function Q(e, t) {
+  return T(
     () => new Intl.DateTimeFormat(t, { timeZone: "UTC", ...e }),
     [t, e]
   );
 }
-function Pt(e, t, n) {
-  const s = $(e, n);
-  return w(() => {
-    const o = [], r = /* @__PURE__ */ new Date();
+function Rt(e, t, n) {
+  const s = Q(e, n);
+  return T(() => {
+    const r = [], o = /* @__PURE__ */ new Date();
     for (var a = 0; a < 7; a++) {
-      const u = (r.getUTCDay() - t + 7) % 7;
-      o[u] = s.format(r), r.setUTCDate(r.getUTCDate() + 1);
+      const l = (o.getUTCDay() - t + 7) % 7;
+      r[l] = s.format(o), o.setUTCDate(o.getUTCDate() + 1);
     }
-    return o;
+    return r;
   }, [t, s]);
 }
-const kt = (e, t, n) => Z(e, t, n) === e, Ot = (e) => e.target.matches(":dir(ltr)"), Ke = { month: "long", day: "numeric" }, Je = { month: "long" }, Ze = { weekday: "long" }, tt = { bubbles: !0 };
-function Xe({ props: e, context: t }) {
+const It = (e, t, n) => X(e, t, n) === e, xt = (e) => e.target.matches(":dir(ltr)"), Qe = { month: "long", day: "numeric" }, Ve = { weekday: "long" }, st = { bubbles: !0 };
+function tn({ props: e, context: t }) {
   const { offset: n } = e, {
     firstDayOfWeek: s,
-    isDateDisallowed: o,
-    min: r,
+    isDateDisallowed: r,
+    min: o,
     max: a,
-    today: u,
-    page: f,
-    locale: l,
-    focusedDate: c,
-    formatWeekday: d
-  } = t, i = u ?? ht(), m = Pt(Ze, s, l), g = w(
-    () => ({ weekday: d }),
-    [d]
-  ), b = Pt(g, s, l), y = $(Ke, l), p = $(Je, l), v = w(
-    () => f.start.add({ months: n }),
-    [f, n]
-  ), X = w(
-    () => qe(v, s),
-    [v, s]
-  ), se = N("focusday", tt), oe = N("selectday", tt), re = N("hoverday", tt);
-  function Dt(D) {
-    se(Z(D, r, a));
+    today: l,
+    page: u,
+    locale: d,
+    focusedDate: i,
+    formatWeekday: h
+  } = t, c = l ?? gt(), m = Rt(Ve, s, d), y = T(
+    () => ({ weekday: h }),
+    [h]
+  ), b = Rt(y, s, d), g = Q(Qe, d), p = T(
+    () => u.start.add({ months: n }),
+    [u, n]
+  );
+  ht(G, { type: "date", value: p, locale: d });
+  const P = T(
+    () => Je(p, s),
+    [p, s]
+  ), V = E("focusday", st), le = E("selectday", st), ue = E("hoverday", st);
+  function Et(D) {
+    V(X(D, o, a));
   }
-  function ae(D) {
-    let T;
+  function de(D) {
+    let v;
     switch (D.key) {
       case "ArrowRight":
-        T = c.add({ days: Ot(D) ? 1 : -1 });
+        v = i.add({ days: xt(D) ? 1 : -1 });
         break;
       case "ArrowLeft":
-        T = c.add({ days: Ot(D) ? -1 : 1 });
+        v = i.add({ days: xt(D) ? -1 : 1 });
         break;
       case "ArrowDown":
-        T = c.add({ days: 7 });
+        v = i.add({ days: 7 });
         break;
       case "ArrowUp":
-        T = c.add({ days: -7 });
+        v = i.add({ days: -7 });
         break;
       case "PageUp":
-        T = c.add(D.shiftKey ? { years: -1 } : { months: -1 });
+        v = i.add(D.shiftKey ? { years: -1 } : { months: -1 });
         break;
       case "PageDown":
-        T = c.add(D.shiftKey ? { years: 1 } : { months: 1 });
+        v = i.add(D.shiftKey ? { years: 1 } : { months: 1 });
         break;
       case "Home":
-        T = mt(c, s);
+        v = bt(i, s);
         break;
       case "End":
-        T = Vt(c, s);
+        v = ae(i, s);
         break;
       default:
         return;
     }
-    Dt(T), D.preventDefault();
+    Et(v), D.preventDefault();
   }
-  function ce(D) {
-    const T = v.equals(D);
-    if (!t.showOutsideDays && !T)
+  function fe(D) {
+    const v = p.equals(D);
+    if (!t.showOutsideDays && !v)
       return;
-    const ie = D.equals(c), Ct = D.equals(i), j = E(D), B = o?.(j), Tt = !kt(D, r, a);
-    let Et = "", O;
+    const he = D.equals(i), St = D.equals(c), _ = w(D), j = r?.(_), kt = !It(D, o, a);
+    let Pt = "", U;
     if (t.type === "range") {
-      const [Y, G] = t.value, vt = Y?.equals(D), wt = G?.equals(D);
-      O = Y && G && kt(D, Y, G), Et = `${vt ? "range-start" : ""} ${wt ? "range-end" : ""} ${O && !vt && !wt ? "range-inner" : ""}`;
-    } else t.type === "multi" ? O = t.value.some((Y) => Y.equals(D)) : O = t.value?.equals(D);
+      const [F, tt] = t.value, Nt = F?.equals(D), Ot = tt?.equals(D);
+      U = F && tt && It(D, F, tt), Pt = `${Nt ? "range-start" : ""} ${Ot ? "range-end" : ""} ${U && !Nt && !Ot ? "range-inner" : ""}`;
+    } else t.type === "multi" ? U = t.value.some((F) => F.equals(D)) : U = t.value?.equals(D);
+    const Mt = _.getUTCDay();
     return {
-      part: `${`button day day-${j.getUTCDay()} ${// we don't want outside days to ever be shown as selected
-      T ? O ? "selected" : "" : "outside"} ${B ? "disallowed" : ""} ${Ct ? "today" : ""} ${t.getDayParts?.(j) ?? ""}`} ${Et}`,
-      tabindex: T && ie ? 0 : -1,
-      disabled: Tt,
-      "aria-disabled": B ? "true" : void 0,
-      "aria-pressed": T && O,
-      "aria-current": Ct ? "date" : void 0,
-      "aria-label": y.format(j),
-      onkeydown: ae,
+      part: `${`button day day-${Mt === 0 ? "0 day-7" : Mt} ${// we don't want outside days to ever be shown as selected
+      v ? U ? "selected" : "" : "outside"} ${j ? "disallowed" : ""} ${St ? "today" : ""} ${t.getDayParts?.(_) ?? ""}`} ${Pt}`,
+      tabindex: v && he ? 0 : -1,
+      disabled: kt,
+      "aria-disabled": j ? "true" : void 0,
+      "aria-pressed": v && U,
+      "aria-current": St ? "date" : void 0,
+      "aria-label": g.format(_),
+      onkeydown: de,
       onclick() {
-        B || oe(D), Dt(D);
+        j || le(D), Et(D);
       },
       onmouseover() {
-        !B && !Tt && re(D);
+        !j && !kt && ue(D);
       }
     };
   }
   return {
-    weeks: X,
-    yearMonth: v,
+    weeks: P,
+    yearMonth: p,
     daysLong: m,
     daysVisible: b,
-    formatter: p,
-    getDayProps: ce
+    getDayProps: fe
   };
 }
-const et = ht(), _ = Qt({
+const ot = gt(), L = mt({
   type: "date",
   firstDayOfWeek: 1,
-  focusedDate: et,
-  page: { start: et.toPlainYearMonth(), end: et.toPlainYearMonth() }
+  focusedDate: ot,
+  page: { start: ot.toPlainYearMonth(), end: ot.toPlainYearMonth() }
 });
-customElements.define("calendar-ctx", _);
-const Ge = (e, t) => (t + e) % 7, Qe = k(
+customElements.define("calendar-ctx", L);
+const I = N(
   (e) => {
-    const t = ut(_), n = It(), s = Xe({ props: e, context: t });
-    function o() {
+    const t = J(G), n = T(() => {
+      const o = {};
+      return e.year && (o.year = e.year), e.month && (o.month = e.month), o;
+    }, [e.year, e.month]), s = Q(n, t.locale), r = t.type === "range" ? s.formatRange(w(t.value.start), w(t.value.end)) : s.format(w(t.value));
+    return /* @__PURE__ */ f("host", { shadowDom: !0, children: r });
+  },
+  {
+    props: {
+      year: {
+        type: String,
+        value: () => {
+        }
+      },
+      month: {
+        type: String,
+        value: () => {
+        }
+      }
+    }
+  }
+);
+customElements.define("calendar-heading", I);
+const en = (e, t) => (t + e) % 7, nn = N(
+  (e) => {
+    const t = J(L), n = zt(), s = tn({ props: e, context: t });
+    function r() {
       n.current.querySelector("button[tabindex='0']")?.focus();
     }
-    return /* @__PURE__ */ S("host", { shadowDom: !0, focus: o, children: [
-      /* @__PURE__ */ h("div", { id: "h", part: "heading", children: s.formatter.format(E(s.yearMonth)) }),
+    return /* @__PURE__ */ S("host", { shadowDom: !0, focus: r, children: [
+      /* @__PURE__ */ f(I, { month: "long", id: "h", class: "vh" }),
+      /* @__PURE__ */ f("slot", { name: "heading", part: "heading", children: /* @__PURE__ */ f(I, { month: "long", "aria-hidden": "true" }) }),
       /* @__PURE__ */ S("table", { ref: n, "aria-labelledby": "h", part: "table", children: [
         /* @__PURE__ */ S("colgroup", { children: [
-          t.showWeekNumbers && /* @__PURE__ */ h("col", { part: "col-weeknumber" }),
-          /* @__PURE__ */ h("col", { part: "col-1" }),
-          /* @__PURE__ */ h("col", { part: "col-2" }),
-          /* @__PURE__ */ h("col", { part: "col-3" }),
-          /* @__PURE__ */ h("col", { part: "col-4" }),
-          /* @__PURE__ */ h("col", { part: "col-5" }),
-          /* @__PURE__ */ h("col", { part: "col-6" }),
-          /* @__PURE__ */ h("col", { part: "col-7" })
+          t.showWeekNumbers && /* @__PURE__ */ f("col", { part: "col-weeknumber" }),
+          /* @__PURE__ */ f("col", { part: "col-1" }),
+          /* @__PURE__ */ f("col", { part: "col-2" }),
+          /* @__PURE__ */ f("col", { part: "col-3" }),
+          /* @__PURE__ */ f("col", { part: "col-4" }),
+          /* @__PURE__ */ f("col", { part: "col-5" }),
+          /* @__PURE__ */ f("col", { part: "col-6" }),
+          /* @__PURE__ */ f("col", { part: "col-7" })
         ] }),
-        /* @__PURE__ */ h("thead", { children: /* @__PURE__ */ S("tr", { part: "tr head", children: [
-          t.showWeekNumbers && /* @__PURE__ */ h("th", { part: "th weeknumber", children: /* @__PURE__ */ S("slot", { name: "weeknumber", children: [
-            /* @__PURE__ */ h("span", { class: "vh", children: "Week" }),
-            /* @__PURE__ */ h("span", { "aria-hidden": "true", children: "#" })
+        /* @__PURE__ */ f("thead", { children: /* @__PURE__ */ S("tr", { part: "tr head", children: [
+          t.showWeekNumbers && /* @__PURE__ */ f("th", { part: "th weeknumber", children: /* @__PURE__ */ S("slot", { name: "weeknumber", children: [
+            /* @__PURE__ */ f("span", { class: "vh", children: "Week" }),
+            /* @__PURE__ */ f("span", { "aria-hidden": "true", children: "#" })
           ] }) }),
-          s.daysLong.map((r, a) => /* @__PURE__ */ S(
-            "th",
-            {
-              part: `th day day-${Ge(t.firstDayOfWeek, a)}`,
-              scope: "col",
-              children: [
-                /* @__PURE__ */ h("span", { class: "vh", children: r }),
-                /* @__PURE__ */ h("span", { "aria-hidden": "true", children: s.daysVisible[a] })
-              ]
-            }
-          ))
+          s.daysLong.map((o, a) => {
+            const l = en(t.firstDayOfWeek, a);
+            return /* @__PURE__ */ S(
+              "th",
+              {
+                part: `th day day-${l === 0 ? "0 day-7" : l}`,
+                scope: "col",
+                children: [
+                  /* @__PURE__ */ f("span", { class: "vh", children: o }),
+                  /* @__PURE__ */ f("span", { "aria-hidden": "true", children: s.daysVisible[a] })
+                ]
+              }
+            );
+          })
         ] }) }),
-        /* @__PURE__ */ h("tbody", { children: s.weeks.map((r, a) => /* @__PURE__ */ S("tr", { part: "tr week", children: [
-          t.showWeekNumbers && /* @__PURE__ */ h("th", { class: "num", part: "th weeknumber", scope: "row", children: je(r[0]) }),
-          r.map((u, f) => {
-            const l = s.getDayProps(u);
-            return /* @__PURE__ */ h("td", { part: "td", children: l && /* @__PURE__ */ h("button", { class: "num", ...l, children: u.day }) }, f);
+        /* @__PURE__ */ f("tbody", { children: s.weeks.map((o, a) => /* @__PURE__ */ S("tr", { part: "tr week", children: [
+          t.showWeekNumbers && /* @__PURE__ */ f("th", { class: "num", part: "th weeknumber", scope: "row", children: He(o[0]) }),
+          o.map((l, u) => {
+            const d = s.getDayProps(l);
+            return /* @__PURE__ */ f("td", { part: "td", children: d && /* @__PURE__ */ f("button", { class: "num", ...d, children: l.day }) }, u);
           })
         ] }, a)) })
       ] })
@@ -934,46 +975,58 @@ const Ge = (e, t) => (t + e) % 7, Qe = k(
       }
     },
     styles: [
-      ft,
-      dt,
-      J`:host{--color-accent: black;--color-text-on-accent: white;display:flex;flex-direction:column;gap:.25rem;text-align:center;inline-size:fit-content}table{border-collapse:collapse;font-size:.875rem}th{inline-size:2.25rem;block-size:2.25rem}td{padding-inline:0}.num{font-variant-numeric:tabular-nums}button{color:inherit;font-size:inherit;background:transparent;border:0;block-size:2.25rem;inline-size:2.25rem}button:hover:where(:not(:disabled,[aria-disabled])){background:#0000000d}button:is([aria-pressed=true],:focus-visible){background:var(--color-accent);color:var(--color-text-on-accent)}button:focus-visible{outline:1px solid var(--color-text-on-accent);outline-offset:-2px}button:disabled,:host::part(outside),:host::part(disallowed){cursor:default;opacity:.5}`
+      yt,
+      pt,
+      Z`:host{--color-accent: black;--color-text-on-accent: white;display:flex;flex-direction:column;gap:.25rem;text-align:center;inline-size:fit-content}table{border-collapse:collapse;font-size:.875rem}th{inline-size:2.25rem;block-size:2.25rem}td{padding-inline:0}.num{font-variant-numeric:tabular-nums}button{color:inherit;font-size:inherit;background:transparent;border:0;block-size:2.25rem;inline-size:2.25rem}button:hover:where(:not(:disabled,[aria-disabled])){background:#0000000d}button:is([aria-pressed=true],:focus-visible){background:var(--color-accent);color:var(--color-text-on-accent)}button:focus-visible{outline:1px solid var(--color-text-on-accent);outline-offset:-2px}button:disabled,:host::part(outside),:host::part(disallowed){cursor:default;opacity:.5}`
     ]
   }
 );
-customElements.define("calendar-month", Qe);
-function At(e) {
-  return /* @__PURE__ */ h(
+customElements.define("calendar-month", nn);
+function Lt(e) {
+  return /* @__PURE__ */ f(
     "button",
     {
       part: `button ${e.name} ${e.onclick ? "" : "disabled"}`,
       onclick: e.onclick,
       "aria-disabled": e.onclick ? null : "true",
-      children: /* @__PURE__ */ h("slot", { name: e.name, children: e.children })
+      children: /* @__PURE__ */ f("slot", { name: e.name, children: e.children })
     }
   );
 }
-function yt(e) {
-  const t = E(e.page.start), n = E(e.page.end);
-  return /* @__PURE__ */ h(
-    _,
+function Ct(e) {
+  return /* @__PURE__ */ f(
+    L,
     {
-      value: e,
+      value: {
+        ...e,
+        firstDayOfWeek: qe(e.firstDayOfWeek)
+      },
       onselectday: e.onSelect,
       onfocusday: e.onFocus,
       onhoverday: e.onHover,
       children: /* @__PURE__ */ S("div", { role: "group", "aria-labelledby": "h", part: "container", children: [
-        /* @__PURE__ */ h("div", { id: "h", class: "vh", "aria-live": "polite", "aria-atomic": "true", children: e.formatVerbose.formatRange(t, n) }),
+        /* @__PURE__ */ f(
+          I,
+          {
+            month: "long",
+            year: "numeric",
+            id: "h",
+            class: "vh",
+            "aria-live": "polite",
+            "aria-atomic": "true"
+          }
+        ),
         /* @__PURE__ */ S("div", { part: "header", children: [
-          /* @__PURE__ */ h(At, { name: "previous", onclick: e.previous, children: "Previous" }),
-          /* @__PURE__ */ h("slot", { part: "heading", name: "heading", children: /* @__PURE__ */ h("div", { "aria-hidden": "true", children: e.format.formatRange(t, n) }) }),
-          /* @__PURE__ */ h(At, { name: "next", onclick: e.next, children: "Next" })
+          /* @__PURE__ */ f(Lt, { name: "previous", onclick: e.previous, children: "Previous" }),
+          /* @__PURE__ */ f("slot", { part: "heading", name: "heading", children: /* @__PURE__ */ f(I, { year: "numeric", "aria-hidden": "true" }) }),
+          /* @__PURE__ */ f(Lt, { name: "next", onclick: e.next, children: "Next" })
         ] }),
-        /* @__PURE__ */ h("slot", { part: "months" })
+        /* @__PURE__ */ f("slot", { part: "months" })
       ] })
     }
   );
 }
-const pt = {
+const vt = {
   value: {
     type: String,
     value: ""
@@ -1032,184 +1085,189 @@ const pt = {
     type: Boolean,
     value: !1
   }
-}, gt = [
-  ft,
-  dt,
-  J`:host{display:block;inline-size:fit-content}:host::part(container){display:flex;flex-direction:column;gap:1em}:host::part(header){display:flex;align-items:center;justify-content:space-between}:host::part(heading){font-weight:700;font-size:1.25em}:host::part(button){display:flex;align-items:center;justify-content:center}:host::part(button disabled){cursor:default;opacity:.5}`
-], Ve = { year: "numeric" }, tn = { year: "numeric", month: "long" };
-function nt(e, t) {
+}, wt = [
+  yt,
+  pt,
+  Z`:host{display:block;inline-size:fit-content}:host::part(container){display:flex;flex-direction:column;gap:1em}:host::part(header){display:flex;align-items:center;justify-content:space-between}:host::part(heading){font-weight:700;font-size:1.25em}:host::part(button){display:flex;align-items:center;justify-content:center}:host::part(button disabled){cursor:default;opacity:.5}`
+];
+function rt(e, t) {
   return (t.year - e.year) * 12 + t.month - e.month;
 }
-const Ut = (e, t) => (e = t === 12 ? new U(e.year, 1) : e, {
+const _t = (e, t, n = "months") => (t === 12 && n !== "single" && (e = new O(e.year, 1)), {
   start: e,
   end: e.add({ months: t - 1 })
 });
-function en({
+function sn({
   pageBy: e,
   focusedDate: t,
   months: n,
   max: s,
-  min: o,
-  goto: r
+  min: r,
+  goto: o
 }) {
-  const a = e === "single" ? 1 : n, [u, f] = it(
-    () => Ut(t.toPlainYearMonth(), n)
-  ), l = (d) => f(Ut(u.start.add({ months: d }), n)), c = (d) => {
-    const i = nt(u.start, d.toPlainYearMonth());
-    return i >= 0 && i < n;
+  const a = e === "single" ? 1 : n, [l, u] = dt(
+    () => _t(t.toPlainYearMonth(), n, e)
+  ), d = E("pagechange"), i = (c, m = l.start) => {
+    const y = rt(m, c.toPlainYearMonth());
+    return y >= 0 && y < n;
+  }, h = (c, m = !1) => {
+    const y = _t(l.start.add({ months: c }), n, e);
+    if (u(y), m && !i(t, y.start)) {
+      const b = rt(t.toPlainYearMonth(), y.start);
+      o(t.add({ months: b }));
+    }
+    d({
+      start: w(y.start),
+      end: w(Dt(y.end))
+    });
   };
-  return L(() => {
-    if (c(t))
+  return q(() => {
+    if (i(t))
       return;
-    const d = nt(t.toPlainYearMonth(), u.start);
-    r(t.add({ months: d }));
-  }, [u.start]), L(() => {
-    if (c(t))
-      return;
-    const d = nt(u.start, t.toPlainYearMonth());
-    l(d === -1 ? -a : d === n ? a : Math.floor(d / n) * n);
+    const c = rt(l.start, t.toPlainYearMonth());
+    h(c === -1 ? -a : c === n ? a : Math.floor(c / n) * n);
   }, [t, a, n]), {
-    page: u,
-    previous: !o || !c(o) ? () => l(-a) : void 0,
-    next: !s || !c(s) ? () => l(a) : void 0
+    page: l,
+    previous: !r || !i(r) ? () => h(-a, !0) : void 0,
+    next: !s || !i(s) ? () => h(a, !0) : void 0
   };
 }
-function bt({
+function Tt({
   months: e,
   pageBy: t,
   locale: n,
   focusedDate: s,
-  setFocusedDate: o
+  setFocusedDate: r
 }) {
-  const [r] = P("min"), [a] = P("max"), [u] = P("today"), f = N("focusday"), l = N("change"), c = w(
-    () => Z(s ?? u ?? ht(), r, a),
-    [s, u, r, a]
+  const [o] = M("min"), [a] = M("max"), [l] = M("today"), u = E("focusday"), d = E("change", { bubbles: !0 }), i = T(
+    () => X(s ?? l ?? gt(), o, a),
+    [s, l, o, a]
   );
-  function d(p) {
-    o(p), f(E(p));
+  function h(p) {
+    r(p), u(w(p));
   }
-  const { next: i, previous: m, page: g } = en({
+  const { next: c, previous: m, page: y } = sn({
     pageBy: t,
-    focusedDate: c,
+    focusedDate: i,
     months: e,
-    min: r,
+    min: o,
     max: a,
-    goto: d
-  }), b = W();
-  function y(p) {
-    const v = p?.target ?? "day";
-    v === "day" ? b.current.querySelectorAll("calendar-month").forEach((X) => X.focus(p)) : b.current.shadowRoot.querySelector(`[part~='${v}']`).focus(p);
+    goto: h
+  });
+  ht(G, { type: "range", value: y, locale: n });
+  const b = H();
+  function g(p) {
+    const P = p?.target ?? "day";
+    P === "day" ? b.current.querySelectorAll("calendar-month").forEach((V) => V.focus(p)) : b.current.shadowRoot.querySelector(`[part~='${P}']`).focus(p);
   }
   return {
-    format: $(Ve, n),
-    formatVerbose: $(tn, n),
-    page: g,
-    focusedDate: c,
-    dispatch: l,
+    page: y,
+    focusedDate: i,
+    dispatch: d,
     onFocus(p) {
-      p.stopPropagation(), d(p.detail), setTimeout(y);
+      p.stopPropagation(), h(p.detail), setTimeout(g);
     },
-    min: r,
+    min: o,
     max: a,
-    today: u,
-    next: i,
+    today: l,
+    next: c,
     previous: m,
-    focus: y
+    focus: g
   };
 }
-const nn = k(
+const on = N(
   (e) => {
-    const [t, n] = P("value"), [s = t, o] = P("focusedDate"), r = bt({
+    const [t, n] = M("value"), [s = t, r] = M("focusedDate"), o = Tt({
       ...e,
       focusedDate: s,
-      setFocusedDate: o
+      setFocusedDate: r
     });
-    function a(u) {
-      n(u.detail), r.dispatch();
+    function a(l) {
+      n(l.detail), o.dispatch();
     }
-    return /* @__PURE__ */ h("host", { shadowDom: !0, focus: r.focus, children: /* @__PURE__ */ h(
-      yt,
+    return /* @__PURE__ */ f("host", { shadowDom: !0, focus: o.focus, children: /* @__PURE__ */ f(
+      Ct,
       {
         ...e,
-        ...r,
+        ...o,
         type: "date",
         value: t,
         onSelect: a
       }
     ) });
   },
-  { props: pt, styles: gt }
+  { props: vt, styles: wt }
 );
-customElements.define("calendar-date", nn);
-function ee(e) {
-  return /* @__PURE__ */ S(Jt, { children: [
-    /* @__PURE__ */ h("label", { part: "label", for: "s", children: /* @__PURE__ */ h("slot", { name: "label", children: e.label }) }),
-    /* @__PURE__ */ h("select", { id: "s", part: "select", onchange: e.onChange, children: e.options.map((t) => /* @__PURE__ */ h("option", { part: "option", ...t })) })
+customElements.define("calendar-date", on);
+function ce(e) {
+  return /* @__PURE__ */ S(ne, { children: [
+    /* @__PURE__ */ f("label", { part: "label", for: "s", children: /* @__PURE__ */ f("slot", { name: "label", children: e.label }) }),
+    /* @__PURE__ */ f("select", { id: "s", part: "select", onchange: e.onChange, children: e.options.map((t) => /* @__PURE__ */ f("option", { part: "option", ...t })) })
   ] });
 }
-const ne = [ft, dt];
-function sn(e, t) {
+const ie = [yt, pt];
+function rn(e, t) {
   return Array.from({ length: e }, (n, s) => t(s));
 }
-function on(e) {
-  const { min: t, max: n, focusedDate: s } = ut(_), o = N("focusday", { bubbles: !0 }), r = s.toPlainYearMonth(), a = r.year, u = Math.floor(e.maxYears / 2), f = a - u, l = a + (e.maxYears - u - 1), c = Math.max(f, t?.year ?? -1 / 0), d = Math.min(l, n?.year ?? 1 / 0), i = sn(d - c + 1, (g) => {
-    const b = c + g;
+function an(e) {
+  const { min: t, max: n, focusedDate: s } = J(L), r = E("focusday", { bubbles: !0 }), o = s.toPlainYearMonth(), a = o.year, l = Math.floor(e.maxYears / 2), u = a - l, d = a + (e.maxYears - l - 1), i = Math.max(u, t?.year ?? -1 / 0), h = Math.min(d, n?.year ?? 1 / 0), c = rn(h - i + 1, (y) => {
+    const b = i + y;
     return {
       label: `${b}`,
       value: `${b}`,
-      selected: b === r.year
+      selected: b === o.year
     };
   });
-  function m(g) {
-    const y = parseInt(g.currentTarget.value) - r.year;
-    o(s.add({ years: y }));
+  function m(y) {
+    const g = parseInt(y.currentTarget.value) - o.year;
+    r(s.add({ years: g }));
   }
-  return { options: i, onChange: m };
+  return { options: c, onChange: m };
 }
-const rn = k(
+const cn = N(
   (e) => {
-    const t = on(e);
-    return /* @__PURE__ */ h("host", { shadowDom: !0, children: /* @__PURE__ */ h(ee, { label: "Year", ...t }) });
+    const t = an(e);
+    return /* @__PURE__ */ f("host", { shadowDom: !0, children: /* @__PURE__ */ f(ce, { label: "Year", ...t }) });
   },
   {
     props: {
       maxYears: { type: Number, value: 20 }
     },
-    styles: ne
+    styles: ie
   }
 );
-customElements.define("calendar-select-year", rn);
-function an(e) {
-  const { min: t, max: n, focusedDate: s, locale: o } = ut(_), r = N("focusday", { bubbles: !0 }), a = w(
+customElements.define("calendar-select-year", cn);
+function ln(e) {
+  const { min: t, max: n, focusedDate: s, locale: r } = J(L), o = E("focusday", { bubbles: !0 }), a = T(
     () => ({ month: e.formatMonth }),
     [e.formatMonth]
-  ), u = $(a, o), f = w(() => {
-    const i = [], m = /* @__PURE__ */ new Date();
+  ), l = Q(a, r), u = T(() => {
+    const c = [], m = /* @__PURE__ */ new Date();
     m.setUTCDate(1);
-    for (var g = 0; g < 12; g++) {
+    for (var y = 0; y < 12; y++) {
       const b = (m.getUTCMonth() + 12) % 12;
-      i[b] = u.format(m), m.setUTCMonth(m.getUTCMonth() + 1);
+      c[b] = l.format(m), m.setUTCMonth(m.getUTCMonth() + 1);
     }
-    return i;
-  }, [u]), l = s.toPlainYearMonth(), c = f.map((i, m) => {
-    const g = m + 1, b = l.add({ months: g - l.month }), y = t != null && U.compare(b, t) < 0 || n != null && U.compare(b, n) > 0;
+    return c;
+  }, [l]), d = s.toPlainYearMonth(), i = u.map((c, m) => {
+    const y = m + 1, b = d.add({ months: y - d.month }), g = t != null && O.compare(b, t) < 0 || n != null && O.compare(b, n) > 0;
     return {
-      label: i,
-      value: `${g}`,
-      disabled: y,
-      selected: g === l.month
+      label: c,
+      value: `${y}`,
+      disabled: g,
+      selected: y === d.month
     };
   });
-  function d(i) {
-    const g = parseInt(i.currentTarget.value) - l.month;
-    r(s.add({ months: g }));
+  function h(c) {
+    const y = parseInt(c.currentTarget.value) - d.month;
+    o(s.add({ months: y }));
   }
-  return { options: c, onChange: d };
+  return { options: i, onChange: h };
 }
-const cn = k(
+const un = N(
   (e) => {
-    const t = an(e);
-    return /* @__PURE__ */ h("host", { shadowDom: !0, children: /* @__PURE__ */ h(ee, { label: "Month", ...t }) });
+    const t = ln(e);
+    return /* @__PURE__ */ f("host", { shadowDom: !0, children: /* @__PURE__ */ f(ce, { label: "Month", ...t }) });
   },
   {
     props: {
@@ -1218,86 +1276,87 @@ const cn = k(
         value: () => "long"
       }
     },
-    styles: ne
+    styles: ie
   }
 );
-customElements.define("calendar-select-month", cn);
-const $t = (e, t) => C.compare(e, t) < 0 ? [e, t] : [t, e], ln = k(
+customElements.define("calendar-select-month", un);
+const jt = (e, t) => C.compare(e, t) < 0 ? [e, t] : [t, e], dn = N(
   (e) => {
-    const [t, n] = He("value"), [s = t[0], o] = P("focusedDate"), r = bt({
+    const [t, n] = Xe("value"), [s = t[0], r] = M("focusedDate"), o = Tt({
       ...e,
       focusedDate: s,
-      setFocusedDate: o
-    }), a = N("rangestart"), u = N("rangeend"), [f, l] = P(
+      setFocusedDate: r
+    }), a = E("rangestart"), l = E("rangeend"), [u, d] = M(
       "tentative"
-    ), [c, d] = it();
-    L(() => d(void 0), [f]);
-    function i(y) {
-      r.onFocus(y), m(y);
+    ), [i, h] = dt();
+    q(() => h(void 0), [u]);
+    function c(g) {
+      o.onFocus(g), m(g);
     }
-    function m(y) {
-      y.stopPropagation(), f && d(y.detail);
+    function m(g) {
+      g.stopPropagation(), u && h(g.detail);
     }
-    function g(y) {
-      const p = y.detail;
-      y.stopPropagation(), f ? (n($t(f, p)), l(void 0), u(E(p)), r.dispatch()) : (l(p), a(E(p)));
+    function y(g) {
+      const p = g.detail;
+      g.stopPropagation(), u ? (n(jt(u, p)), d(void 0), l(w(p)), o.dispatch()) : (d(p), a(w(p)));
     }
-    const b = f ? $t(f, c ?? f) : t;
-    return /* @__PURE__ */ h("host", { shadowDom: !0, focus: r.focus, children: /* @__PURE__ */ h(
-      yt,
+    const b = u ? jt(u, i ?? u) : t;
+    return /* @__PURE__ */ f("host", { shadowDom: !0, focus: o.focus, children: /* @__PURE__ */ f(
+      Ct,
       {
         ...e,
-        ...r,
+        ...o,
         type: "range",
         value: b,
-        onFocus: i,
+        onFocus: c,
         onHover: m,
-        onSelect: g
+        onSelect: y
       }
     ) });
   },
   {
     props: {
-      ...pt,
+      ...vt,
       tentative: {
         type: String,
         value: ""
       }
     },
-    styles: gt
+    styles: wt
   }
 );
-customElements.define("calendar-range", ln);
-const un = k(
+customElements.define("calendar-range", dn);
+const fn = N(
   (e) => {
-    const [t, n] = We("value"), [s = t[0], o] = P("focusedDate"), r = bt({
+    const [t, n] = Ge("value"), [s = t[0], r] = M("focusedDate"), o = Tt({
       ...e,
       focusedDate: s,
-      setFocusedDate: o
+      setFocusedDate: r
     });
-    function a(u) {
-      const f = [...t], l = t.findIndex((c) => c.equals(u.detail));
-      l < 0 ? f.push(u.detail) : f.splice(l, 1), n(f), r.dispatch();
+    function a(l) {
+      const u = [...t], d = t.findIndex((i) => i.equals(l.detail));
+      d < 0 ? u.push(l.detail) : u.splice(d, 1), n(u), o.dispatch();
     }
-    return /* @__PURE__ */ h("host", { shadowDom: !0, focus: r.focus, children: /* @__PURE__ */ h(
-      yt,
+    return /* @__PURE__ */ f("host", { shadowDom: !0, focus: o.focus, children: /* @__PURE__ */ f(
+      Ct,
       {
         ...e,
-        ...r,
+        ...o,
         type: "multi",
         value: t,
         onSelect: a
       }
     ) });
   },
-  { props: pt, styles: gt }
+  { props: vt, styles: wt }
 );
-customElements.define("calendar-multi", un);
+customElements.define("calendar-multi", fn);
 export {
-  nn as CalendarDate,
-  Qe as CalendarMonth,
-  un as CalendarMulti,
-  ln as CalendarRange,
-  cn as CalendarSelectMonth,
-  rn as CalendarSelectYear
+  on as CalendarDate,
+  I as CalendarHeading,
+  nn as CalendarMonth,
+  fn as CalendarMulti,
+  dn as CalendarRange,
+  un as CalendarSelectMonth,
+  cn as CalendarSelectYear
 };

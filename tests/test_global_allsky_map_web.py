@@ -656,10 +656,10 @@ assert.deepEqual(JSON.parse($('#global-map-status').value),response);
         # An unrelated next task can still be dispatched in the same worker object.
         from indi_allsky.flask.models import TaskQueueQueue
         following = IndiAllSkyDbTaskQueueTable(queue=TaskQueueQueue.VIDEO,
-            state=TaskQueueState.QUEUED, priority=100, data={'action': 'syntheticFollowingTask'})
+            state=TaskQueueState.QUEUED, priority=100, data={'action': 'systemHealthCheck'})
         db.session.add(following)
         db.session.commit()
-        worker.syntheticFollowingTask = Mock(side_effect=lambda job: job.setSuccess('Completed'))
+        worker.systemHealthCheck = Mock(side_effect=lambda job: job.setSuccess('Completed'))
         worker.processTask({'task_id': following.id})
         self.assertEqual(following.state, TaskQueueState.SUCCESS)
         self.assertTrue(G.GlobalMapService().status()['pending'])

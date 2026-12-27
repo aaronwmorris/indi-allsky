@@ -398,12 +398,14 @@ function day_change(json_data, targetSelect) {
             if (targetSelect && targetSelect.hour) {
                 $("#HOUR_SELECT").val(targetSelect.hour);
             } else {
-                if (! newest_entry_default) {
-                    // oldest entry is last index
-                    hour_options_count = $('#HOUR_SELECT option').length;
-                    img_options_count = $('#IMG_SELECT option').length;
+                hour_options_count = $('#HOUR_SELECT option').length;
+                if (! newest_entry_default && hour_options_count > 0) {
+                    // oldest hour is last index; the images received belong to the
+                    // newest hour, so load the images of the oldest hour
                     $("#HOUR_SELECT").val($("#HOUR_SELECT")[0].options[hour_options_count - 1].value);
-                    $("#IMG_SELECT").val($("#IMG_SELECT")[0].options[img_options_count - 1].value).change();
+                    syncCalendarFromSelects();
+                    $("#HOUR_SELECT").change();
+                    return;
                 }
             }
 
@@ -482,9 +484,9 @@ function month_change(json_data, targetSelect) {
                 hour_options_count = $('#HOUR_SELECT option').length;
                 img_options_count = $('#IMG_SELECT option').length;
                 if (! newest_entry_default && day_options_count > 0 && hour_options_count > 0 && img_options_count > 0) {
-                    $("#DAY_SELECT").val($("#DAY_SELECT")[0].options[day_options_count - 1].value);
-                    $("#HOUR_SELECT").val($("#HOUR_SELECT")[0].options[hour_options_count - 1].value);
-                    $("#IMG_SELECT").val($("#IMG_SELECT")[0].options[img_options_count - 1].value).change();
+                    // oldest day is last index; the hours and images received belong
+                    // to the newest day, so load the oldest day
+                    $("#DAY_SELECT").val($("#DAY_SELECT")[0].options[day_options_count - 1].value).change();
                 } else {
                     img.src = fields['IMG_SELECT'].input.val();
                     syncCalendarFromSelects();
@@ -567,10 +569,10 @@ function year_change(json_data, targetSelect) {
                 hour_options_count = $('#HOUR_SELECT option').length;
                 img_options_count = $('#IMG_SELECT option').length;
                 if (! newest_entry_default && month_options_count > 0 && day_options_count > 0 && hour_options_count > 0 && img_options_count > 0) {
-                    $("#MONTH_SELECT").val($("#MONTH_SELECT")[0].options[month_options_count - 1].value);
-                    $("#DAY_SELECT").val($("#DAY_SELECT")[0].options[day_options_count - 1].value);
-                    $("#HOUR_SELECT").val($("#HOUR_SELECT")[0].options[hour_options_count - 1].value);
-                    $("#IMG_SELECT").val($("#IMG_SELECT")[0].options[img_options_count - 1].value).change();
+                    // oldest month is last index; the days, hours and images received
+                    // belong to the newest month, so load the oldest month
+                    $("#MONTH_SELECT").val($("#MONTH_SELECT")[0].options[month_options_count - 1].value).change();
+                    return;
                 } else {
                     img.src = fields['IMG_SELECT'].input.val();
                     syncCalendarFromSelects();

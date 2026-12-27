@@ -24,6 +24,10 @@ class paho_mqtt(GenericFileTransfer):
         self.mq_auth = None
         self.mq_tls = None
 
+        # Suppress spurious ERROR logs from paho-mqtt >= 2.2.0 when publish.multiple()
+        # runs _loop() after disconnecting (MQTT_CS_DISCONNECTED)
+        logging.getLogger('paho').setLevel(logging.CRITICAL)
+
 
     def connect(self, *args, **kwargs):
         super(paho_mqtt, self).connect(*args, **kwargs)
