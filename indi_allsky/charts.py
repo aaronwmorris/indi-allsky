@@ -259,7 +259,14 @@ def validate_chart_configuration(settings):
 
 
 def chart_configuration(config, camera_data=None, is_local=True):
-    """Resolve global or camera-specific chart settings into a normalized structure."""
+    """Return validated chart settings for a local or remote camera.
+
+    Remote cameras may have different custom-chart IDs from the local configuration.
+    Map local selections to remote definitions by stable ID first, then by source;
+    discard selections with no remote equivalent rather than displaying the wrong
+    sensor under a familiar chart name. All renderers receive the same validated
+    structure after this mapping.
+    """
     settings = dict(config.get('CHARTS', {}))
     local_definitions = custom_charts(config)
     settings['CUSTOM'] = custom_charts(config, None if is_local else camera_data)
@@ -291,7 +298,11 @@ def chart_configuration(config, camera_data=None, is_local=True):
 
 
 def chart_page_context(config, camera_data=None, is_local=True):
-    """Selections and definitions for the selected camera's chart displays."""
+    """Return the selected camera's normalized settings and display definitions.
+
+    Keeping the pair together prevents page handlers from independently resolving
+    selections and labels against different local or remote camera metadata.
+    """
     settings = chart_configuration(config, camera_data, is_local=is_local)
     return settings, chart_definitions(config, camera_data, is_local=is_local)
 
@@ -306,7 +317,11 @@ def chart_overlay_context(config, camera_data=None, is_local=True, browser_overl
 
 
 def chart_editor_context(config, camera_data, source_choices):
-    """Editor state for the local configuration with sources labelled from camera metadata."""
+    """Build editor data from the local configuration and available source labels.
+
+    The editor always saves local settings; camera metadata is used only to make
+    sensor source choices understandable in the UI.
+    """
     metadata = camera_data or {}
     return {
         'chart_editor_settings': chart_configuration(config),
