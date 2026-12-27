@@ -497,8 +497,7 @@ def test_before_request_check_oidc_session_lifecycle(mock_app):
                                 check_fn = check_oidc_session
 
                             # Execute the check function
-                            with patch('time.time', return_value=now_ts):
-                                result = check_fn()
+                            result = check_fn()
                             assert result is None
                             assert flask_session.get('oidc_last_active') == now_ts
 
