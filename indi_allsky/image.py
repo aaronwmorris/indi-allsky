@@ -2247,55 +2247,44 @@ class ImageWorker(Process):
 
 
     def write_img(self, data, i_ref, camera, jpeg_exif=None):
-        f_tmpfile = tempfile.NamedTemporaryFile(mode='w+b', delete=False, suffix='.{0}'.format(self.config['IMAGE_FILE_TYPE']))
+        f_tmpfile = tempfile.NamedTemporaryFile(mode='w+b', delete=False, dir=str(self.image_dir), suffix='.{0}'.format(self.config['IMAGE_FILE_TYPE']))
         f_tmpfile.close()
 
         tmpfile_name = Path(f_tmpfile.name)
-
-
-        #write_img_start = time.time()
-
-        # write to temporary file
-        if self.config['IMAGE_FILE_TYPE'] in ('jpg', 'jpeg'):
-            # opencv is faster but we have exif data
-            img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
-            img_rgb.save(str(tmpfile_name), quality=self.config['IMAGE_FILE_COMPRESSION']['jpg'], exif=jpeg_exif or b"")
-        elif self.config['IMAGE_FILE_TYPE'] in ('png',):
-            # exif does not appear to work with png
-            #img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
-            #img_rgb.save(str(tmpfile_name), compress_level=self.config['IMAGE_FILE_COMPRESSION']['png'])
-
-            # opencv is faster than Pillow with PNG
-            cv2.imwrite(str(tmpfile_name), data, [cv2.IMWRITE_PNG_COMPRESSION, self.config['IMAGE_FILE_COMPRESSION']['png']])
-        elif self.config['IMAGE_FILE_TYPE'] in ('webp',):
-            img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
-            img_rgb.save(str(tmpfile_name), quality=90, lossless=False, exif=jpeg_exif or b"")
-        elif self.config['IMAGE_FILE_TYPE'] in ('tif', 'tiff'):
-            # exif does not appear to work with tiff
-            img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
-            img_rgb.save(str(tmpfile_name), compression='tiff_lzw')
-        else:
-            tmpfile_name.unlink()
-            raise Exception('Unknown file type: %s', self.config['IMAGE_FILE_TYPE'])
-
-        #write_img_elapsed_s = time.time() - write_img_start
-        #logger.info('Image compressed in %0.4f s', write_img_elapsed_s)
-
-
-        file_size_bytes = tmpfile_name.stat().st_size
-        if file_size_bytes < 1024000:
-            logger.info('Compressed image file size: %0.2f KB', file_size_bytes / 1024)
-        else:
-            logger.info('Compressed image file size: %0.2f MB', file_size_bytes / 1024 / 1024)
-
-
-        ### Always write the latest file for web access
         latest_file = self.image_dir.joinpath('latest.{0:s}'.format(self.config['IMAGE_FILE_TYPE']))
 
         try:
-            latest_file.unlink()
-        except FileNotFoundError:
-            pass
+            # write to temporary file
+            if self.config['IMAGE_FILE_TYPE'] in ('jpg', 'jpeg'):
+                # opencv is faster but we have exif data
+                img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
+                img_rgb.save(str(tmpfile_name), quality=self.config['IMAGE_FILE_COMPRESSION']['jpg'], exif=jpeg_exif or b"")
+            elif self.config['IMAGE_FILE_TYPE'] in ('png',):
+                # opencv is faster than Pillow with PNG
+                if not cv2.imwrite(str(tmpfile_name), data, [cv2.IMWRITE_PNG_COMPRESSION, self.config['IMAGE_FILE_COMPRESSION']['png']]):
+                    raise OSError('Failed to write PNG image: {0}'.format(tmpfile_name))
+            elif self.config['IMAGE_FILE_TYPE'] in ('webp',):
+                img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
+                img_rgb.save(str(tmpfile_name), quality=90, lossless=False, exif=jpeg_exif or b"")
+            elif self.config['IMAGE_FILE_TYPE'] in ('tif', 'tiff'):
+                # exif does not appear to work with tiff
+                img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
+                img_rgb.save(str(tmpfile_name), compression='tiff_lzw')
+            else:
+                raise Exception('Unknown file type: %s', self.config['IMAGE_FILE_TYPE'])
+
+            file_size_bytes = tmpfile_name.stat().st_size
+            if not file_size_bytes:
+                raise OSError('Cannot publish an empty image')
+            if file_size_bytes < 1024000:
+                logger.info('Compressed image file size: %0.2f KB', file_size_bytes / 1024)
+            else:
+                logger.info('Compressed image file size: %0.2f MB', file_size_bytes / 1024 / 1024)
+
+            tmpfile_name.chmod(0o644)
+            os.replace(str(tmpfile_name), str(latest_file))
+        finally:
+            tmpfile_name.unlink(missing_ok=True)
 
         # Remove stale latest files with other extensions
         for old_ext in ('jpg', 'jpeg', 'png', 'webp', 'tif', 'tiff'):
@@ -2305,23 +2294,17 @@ class ImageWorker(Process):
                 except FileNotFoundError:
                     pass
 
-        shutil.copy2(str(tmpfile_name), str(latest_file))
-        latest_file.chmod(0o644)
-
-
         ### disable timelapse images in focus mode
         if self.config.get('FOCUS_MODE', False):
             logger.warning('Focus mode enabled, not saving timelapse image')
             #self.write_focus_fit(data)
             #self.write_focus_png(data)
-            tmpfile_name.unlink()
             return None, None
 
 
         ### Do not write daytime image files if daytime capture is disabled
         if not self.night_av[constants.NIGHT_NIGHT] and self.config['DAYTIME_CAPTURE'] and not self.config.get('DAYTIME_CAPTURE_SAVE', True):
             logger.info('Daytime image save is disabled')
-            tmpfile_name.unlink()
             return latest_file, None
 
 
@@ -2338,14 +2321,28 @@ class ImageWorker(Process):
 
         if filename.exists():
             logger.error('File exists: %s (skipping)', filename)
-            tmpfile_name.unlink()
             return latest_file, None
 
 
-        shutil.copy2(str(tmpfile_name), str(filename))
-        filename.chmod(0o644)
-
-        tmpfile_name.unlink()
+        archive_tmp = tempfile.NamedTemporaryFile(
+            mode='w+b', delete=False, dir=str(folder),
+            suffix='.{0}'.format(self.config['IMAGE_FILE_TYPE']),
+        )
+        archive_tmp_path = Path(archive_tmp.name)
+        try:
+            with archive_tmp, latest_file.open('rb') as source_file:
+                source_size = os.fstat(source_file.fileno()).st_size
+                if not source_size:
+                    raise OSError('Cannot archive an empty latest image')
+                shutil.copyfileobj(source_file, archive_tmp)
+                archive_tmp.flush()
+                os.fsync(archive_tmp.fileno())
+                if archive_tmp.tell() != source_size:
+                    raise OSError('Incomplete archive image copy')
+            archive_tmp_path.chmod(0o644)
+            os.replace(str(archive_tmp_path), str(filename))
+        finally:
+            archive_tmp_path.unlink(missing_ok=True)
 
 
         # set mtime to original exposure time
