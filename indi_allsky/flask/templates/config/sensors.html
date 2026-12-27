@@ -422,6 +422,12 @@
         <div class="tw:card tw:bg-base-200 tw:border tw:border-base-300 tw:rounded-[var(--radius-box)] shadow-sm">
             <div class="tw:card-body tw:p-6 tw:flex tw:flex-col tw:gap-4">
                 <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-widest tw:text-base-content/50">Specific Sensor Hardware Adjustments (Heaters & Logic)</span>
+                <p class="tw:text-xs tw:text-base-content/60">
+                    MISOL WH-SP-RG (DO) uses Pin/Port 1 and two consecutive user slots:
+                    Rain Rate (last hour, mm/hr) and Rain 24h (mm), at 0.3 mm per tip.
+                    Use {rain_rate:0.1f} and {rain_24h:0.1f} in image labels.
+                    Recorded tips survive restarts; rain while the service is stopped cannot be measured.
+                </p>
 
                 <!-- FC37 & DHT PulseIO -->
                 <div class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-2 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
@@ -437,6 +443,14 @@
                         <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEMP_SENSOR__DHT_USE_PULSEIO.label.text }}</span>
                         {{ form_config.TEMP_SENSOR__DHT_USE_PULSEIO(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
                         <div id="TEMP_SENSOR__DHT_USE_PULSEIO-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                </div>
+
+                <!-- WH-SP-WS01 settings -->
+                <div id="windspeed-sensor-settings" data-sensor-classname="blinka_wind_speed_sensor_wh_sp_ws01" class="tw:hidden tw:grid tw:grid-cols-1 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">WH-SP-WS01 Cup Anemometer</span>
+                        <span class="tw:text-[0.625rem] tw:text-base-content/40">Choose the anemometer in a sensor slot and set that slot's Pin/Port 1 to its GPIO pin. Use {wind_speed:0.1f} in image-label templates; units follow the global <a href="#camera-WINDSPEED_DISPLAY" class="tw:link tw:text-base-content">Wind Speed Display</a> setting.</span>
                     </div>
                 </div>
 

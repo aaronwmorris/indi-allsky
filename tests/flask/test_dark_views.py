@@ -148,6 +148,7 @@ def test_confirmed_library_deletion_queues_aggregate_storage_size():
     session = FakeSession()
     namespace = {
         '_can_save_standard_configuration': lambda: True,
+        '_dark_request_data': lambda: request_data,
         '_dark_resolve_request_batches': lambda request_data, selector: [batch],
         '_dark_public_selection_batches': lambda batches: [selection],
         '_dark_combined_selection_signature': lambda batches: 'selection-signature',

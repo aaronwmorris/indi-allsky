@@ -275,3 +275,11 @@ def test_selection_of_another_camera_does_not_change_the_coverage_shown(dark_pag
         assert preview['coverage_impact']['level'] == 'other_camera'
         status, answer = dark_page.post(action, mode='preview', **options)
         assert (status, answer['error']) == (400, 'Select at least one library item.')
+
+
+@pytest.mark.parametrize('action', ('plan', 'start', 'flush', 'eligibility'))
+@pytest.mark.parametrize('payload', (['x'], 'text', 123, True, None))
+def test_request_that_is_not_an_object_is_refused(dark_page, action, payload):
+    response = dark_page.client.post(URL + action, json=payload)
+    assert response.status_code == 400
+    assert response.get_json()['error']

@@ -1170,6 +1170,12 @@ def _dark_capture_options(
     }
 
 
+def _dark_request_data():
+    """Return the posted JSON object, or an empty one that the checks then refuse."""
+    request_data = request.get_json(silent=True)
+    return request_data if isinstance(request_data, dict) else {}
+
+
 def _dark_requested_analysis(view, request_data):
     """Check the settings of a plan or start request and compare them with the library."""
     temperature_preferences = camera_temperature_preferences(view.camera)
@@ -1807,7 +1813,7 @@ class AjaxDarkAutomationPlanView(BaseView):
     decorators = [login_required]
 
     def dispatch_request(self):
-        request_data = request.get_json(silent=True) or {}
+        request_data = _dark_request_data()
         try:
             camera_id = int(request_data.get('camera_id'))
             frame_count = int(request_data.get('frame_count', 10))
@@ -1868,7 +1874,7 @@ class AjaxDarkAutomationStartView(BaseView):
         if not _can_save_standard_configuration():
             return jsonify({'error': 'Administrator access is required to start dark capture.'}), 403
 
-        request_data = request.get_json(silent=True) or {}
+        request_data = _dark_request_data()
         if request_data.get('camera_covered') is not True:
             return jsonify({'error': 'Confirm that the camera is fully covered before starting.'}), 400
 
@@ -2097,7 +2103,7 @@ class AjaxDarkLibraryFlushView(BaseView):
         if not _can_save_standard_configuration():
             return jsonify({'error': 'Administrator access is required to delete a dark library.'}), 403
 
-        request_data = request.get_json(silent=True) or {}
+        request_data = _dark_request_data()
         try:
             batches = _dark_resolve_request_batches(
                 request_data,
@@ -2224,7 +2230,7 @@ class AjaxDarkLibraryEligibilityView(BaseView):
                 'error': 'Administrator access is required to activate or deactivate dark master sets.',
             }), 403
 
-        request_data = request.get_json(silent=True) or {}
+        request_data = _dark_request_data()
         active = request_data.get('active')
         if not isinstance(active, bool):
             return jsonify({'error': 'Choose whether to activate or deactivate the selected master sets.'}), 400
@@ -4066,6 +4072,7 @@ class ConfigView(FormView):
             'LOCATION_LATITUDE'              : '{0:0.3f}'.format(self.indi_allsky_config.get('LOCATION_LATITUDE', 0.0)),
             'LOCATION_LONGITUDE'             : '{0:0.3f}'.format(self.indi_allsky_config.get('LOCATION_LONGITUDE', 0.0)),
             'LOCATION_ELEVATION'             : self.indi_allsky_config.get('LOCATION_ELEVATION', 0),
+            'SMOKE_ENABLE'                   : self.indi_allsky_config.get('SMOKE_ENABLE', True),
             'TIMELAPSE_ENABLE'               : self.indi_allsky_config.get('TIMELAPSE_ENABLE', True),
             'TIMELAPSE_SKIP_FRAMES'          : self.indi_allsky_config.get('TIMELAPSE_SKIP_FRAMES', 4),
             'TIMELAPSE__PRE_PROCESSOR'       : self.indi_allsky_config.get('TIMELAPSE', {}).get('PRE_PROCESSOR', 'standard'),
@@ -5138,6 +5145,7 @@ class AjaxConfigView(BaseView):
         self.indi_allsky_config['LOCATION_LATITUDE']                    = float(round(float(request.json['LOCATION_LATITUDE']), 3))
         self.indi_allsky_config['LOCATION_LONGITUDE']                   = float(round(float(request.json['LOCATION_LONGITUDE']), 3))
         self.indi_allsky_config['LOCATION_ELEVATION']                   = int(request.json['LOCATION_ELEVATION'])
+        self.indi_allsky_config['SMOKE_ENABLE']                         = bool(request.json.get('SMOKE_ENABLE', False))
         self.indi_allsky_config['TIMELAPSE_ENABLE']                     = bool(request.json['TIMELAPSE_ENABLE'])
         self.indi_allsky_config['TIMELAPSE_SKIP_FRAMES']                = int(request.json['TIMELAPSE_SKIP_FRAMES'])
         self.indi_allsky_config['TIMELAPSE']['PRE_PROCESSOR']           = str(request.json['TIMELAPSE__PRE_PROCESSOR'])
@@ -6876,6 +6884,7 @@ class VideoViewerView(FormView):
             camera_id=self.camera.id,
             s3_prefix=self.s3_prefix,
             local=local,
+            smoke_enable=self.indi_allsky_config.get('SMOKE_ENABLE', True),
         )
 
         return context
@@ -6912,6 +6921,7 @@ class AjaxVideoViewerView(BaseView):
             camera_id=camera_id,
             s3_prefix=self.s3_prefix,
             local=local,
+            smoke_enable=self.indi_allsky_config.get('SMOKE_ENABLE', True),
         )
 
 
@@ -6976,6 +6986,7 @@ class MiniVideoViewerView(FormView):
             camera_id=self.camera.id,
             s3_prefix=self.s3_prefix,
             local=local,
+            smoke_enable=self.indi_allsky_config.get('SMOKE_ENABLE', True),
         )
 
         return context
@@ -7009,6 +7020,7 @@ class AjaxMiniVideoViewerView(BaseView):
             camera_id=camera_id,
             s3_prefix=self.s3_prefix,
             local=local,
+            smoke_enable=self.indi_allsky_config.get('SMOKE_ENABLE', True),
         )
 
 

@@ -95,7 +95,7 @@ def _usable_calibration_frame(query, model, shape, origin):
 
         path = Path(entry.getFilesystemPath())
         try:
-            with fits.open(path) as hdulist:
+            with fits.open(path, memmap=False) as hdulist:
                 data = hdulist[0].data
         except (OSError, TypeError, ValueError) as e:
             skipped.append('{0:s} ({1:s})'.format(str(path), str(e)))
@@ -3138,6 +3138,9 @@ class ImageProcessor(object):
         # gain is int, gain_f is float
         image_label_tmpl = self.config.get('IMAGE_LABEL_TEMPLATE', '{timestamp:%Y%m%d %H:%M:%S}\nExposure {exposure:0.6f}\nGain {gain_f:0.3f}\nTemp {temp:0.1f}{temp_unit:s}\nStars {stars:d}')
 
+        if not self.config.get('SMOKE_ENABLE', True):
+            image_label_tmpl = '\n'.join([line for line in image_label_tmpl.splitlines() if '{smoke_rating' not in line])
+
         if self.config.get('TEMP_DISPLAY') == 'f':
             temp_unit = 'F'
         elif self.config.get('TEMP_DISPLAY') == 'k':
@@ -3322,6 +3325,10 @@ class ImageProcessor(object):
             rain_sensor_status = 'Error'
 
         label_data['rain_status'] = rain_sensor_status
+        label_data['rain_rate'] = self.sensors_user_av[constants.SENSOR_USER_RAIN_RATE]
+        label_data['rain_24h'] = self.sensors_user_av[constants.SENSOR_USER_RAIN_24H]
+
+        label_data['wind_speed'] = self.sensors_user_av[constants.SENSOR_USER_WIND_SPEED]
 
 
         # dew heater
@@ -4899,4 +4906,3 @@ class ImageData(object):
 
 
         self.detected_bit_depth = detected_bit_depth
-

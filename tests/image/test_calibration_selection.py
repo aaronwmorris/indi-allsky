@@ -1,5 +1,6 @@
 """Selection of darks and bad pixel maps with real library entries."""
 
+import mmap
 from datetime import datetime
 from datetime import timedelta
 from types import SimpleNamespace
@@ -16,6 +17,7 @@ from indi_allsky.flask.models import IndiAllSkyDbBadPixelMapTable
 from indi_allsky.flask.models import IndiAllSkyDbCameraTable
 from indi_allsky.flask.models import IndiAllSkyDbDarkFrameTable
 from indi_allsky.processing import ImageProcessor
+from indi_allsky.processing import _usable_calibration_frame
 
 
 SHAPE = (6, 8)
@@ -166,3 +168,15 @@ def test_master_with_a_fractional_exposure_covers_images_of_that_length(library,
     bad_pixel_map = database.addBadPixelMap(path, library.camera.id, dict(metadata))
     assert (dark.exposure, bad_pixel_map.exposure) == (stored, stored)
     assert _calibrate(library, exposure=light, bpm=True) == 60
+
+
+def test_selected_frame_does_not_depend_on_the_open_file(library, tmp_path):
+    # Astropy maps unscaled data, such as floats, into memory unless told otherwise.
+    path = tmp_path.joinpath('float.fit')
+    fits.writeto(path, numpy.full(SHAPE, 7, dtype=numpy.float32))
+    library.dark(0, content=path.read_bytes())
+    _, data = _usable_calibration_frame(IndiAllSkyDbDarkFrameTable.query, IndiAllSkyDbDarkFrameTable, SHAPE, None)
+    assert (data == 7).all()
+    while data is not None:
+        assert not isinstance(data, (numpy.memmap, mmap.mmap))
+        data = getattr(data, 'base', None)
