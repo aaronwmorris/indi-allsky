@@ -2356,7 +2356,21 @@ class ImageWorker(Process):
                 if not source_size:
                     raise OSError('Cannot archive an empty latest image')
                 shutil.copyfileobj(source_file, archive_tmp)
-                # Flush and sync the completed file before making its final name visible.
+                # Persist the complete staged archive before publishing its final name.
+                archive_tmp.flush()
+                os.fsync(archive_tmp.fileno())
+                if archive_tmp.tell() != source_size:
+                    raise OSError('Archived image size does not match the source')
+
+            # The staging file is in the destination directory, so replacement is atomic.
+            os.replace(str(archive_tmp_path), str(filename))
+            filename.chmod(0o644)
+        finally:
+            # A failed copy or rename must not leave a file that resembles an image.
+            archive_tmp_path.unlink(missing_ok=True)
+
+        return latest_file, filename
+
 
     def write_status_json(self, i_ref, adu, adu_average):
         status = {
