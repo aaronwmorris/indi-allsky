@@ -101,7 +101,7 @@ indi-allsky is software used to manage a Linux-based All Sky Camera using the IN
     * AS3935 (beta)
 * Rain Sensors
     * FC37
-    * MISOL WH-SP-RG tipping bucket
+    * MISOL WH-SP-RG (DO) tipping bucket
 * Wind Sensors
     * WH-SP-WS01 cup anemometer
 * Waveshare Environment Sensor HAT
@@ -550,7 +550,7 @@ INDI Allsky features native integration with Allsky Map:
 
 ## Sensor support
 
-indi-allsky supports reading sensors natively on single board computers like Raspberry Pi, including GPIO pulse-output wind speed (WH-SP-WS01) and tipping-bucket rain (MISOL WH-SP-RG) sensors.
+indi-allsky supports reading sensors natively on single board computers like Raspberry Pi, including GPIO pulse-output wind speed (WH-SP-WS01) and tipping-bucket rain (MISOL WH-SP-RG (DO)) sensors.
 
 https://github.com/aaronwmorris/indi-allsky/wiki/Sensors
 
