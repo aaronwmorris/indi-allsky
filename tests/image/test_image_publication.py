@@ -68,7 +68,7 @@ def test_latest_and_archive_are_published_atomically_with_streaming_copy(capture
     result_latest, result_archive = worker.write_img(image, frame, SimpleNamespace())
 
     assert (result_latest, result_archive) == (latest, expected_archive)
-    assert replacements == [latest, expected_archive]
+    assert replacements == [latest]
     assert len(read_sizes) > 2
     assert latest.read_bytes() == expected_archive.read_bytes()
     assert numpy.array_equal(cv2.imread(str(latest)), image)
@@ -123,18 +123,14 @@ def test_short_archive_copy_never_publishes_partial_file(capture, monkeypatch):
     assert list(archive_dir.iterdir()) == []
 
 
-def test_failed_archive_rename_cleans_temp(capture, monkeypatch):
+def test_failed_archive_link_cleans_temp(capture, monkeypatch):
     worker, archive_dir, frame, image = capture
-    replace = image_module.os.replace
+    def fail_archive_link(source, destination):
+        raise OSError('archive link failed')
 
-    def fail_archive_replace(source, destination):
-        if image_module.Path(destination).parent == archive_dir:
-            raise OSError('archive rename failed')
-        replace(source, destination)
+    monkeypatch.setattr(image_module.os, 'link', fail_archive_link)
 
-    monkeypatch.setattr(image_module.os, 'replace', fail_archive_replace)
-
-    with pytest.raises(OSError, match='archive rename failed'):
+    with pytest.raises(OSError, match='archive link failed'):
         worker.write_img(image, frame, SimpleNamespace())
 
     assert numpy.array_equal(cv2.imread(str(worker.image_dir / 'latest.png')), image)
@@ -157,3 +153,25 @@ def test_failed_latest_rename_preserves_previous_image(capture, monkeypatch):
     assert latest.read_bytes() == b'old image'
     assert list(worker.image_dir.iterdir()) == [latest]
     assert list(archive_dir.iterdir()) == []
+
+
+def test_concurrent_archive_publication_never_overwrites_existing_file(capture, monkeypatch):
+    worker, archive_dir, frame, image = capture
+    expected_archive = archive_dir / 'ccd1_20261227_123000.png'
+    existing_contents = b'archive published by competing writer'
+    link = image_module.os.link
+
+    def publish_competing_archive(source, destination):
+        destination = image_module.Path(destination)
+        destination.write_bytes(existing_contents)
+        # The competing writer wins immediately before our atomic publication.
+        link(source, destination)
+
+    monkeypatch.setattr(image_module.os, 'link', publish_competing_archive)
+
+    result_latest, result_archive = worker.write_img(image, frame, SimpleNamespace())
+
+    assert result_latest == worker.image_dir / 'latest.png'
+    assert result_archive is None
+    assert expected_archive.read_bytes() == existing_contents
+    assert list(archive_dir.iterdir()) == [expected_archive]
