@@ -2247,6 +2247,8 @@ class ImageWorker(Process):
 
 
     def write_img(self, data, i_ref, camera, jpeg_exif=None):
+        # Keep the staging file beside latest: os.replace is atomic only within the same filesystem.
+        # The .tmp- prefix also keeps incomplete files out of normal image discovery.
         f_tmpfile = tempfile.NamedTemporaryFile(mode='w+b', delete=False, dir=str(self.image_dir), prefix='.tmp-', suffix='.{0}'.format(self.config['IMAGE_FILE_TYPE']))
         f_tmpfile.close()
 
@@ -2273,6 +2275,8 @@ class ImageWorker(Process):
             else:
                 raise Exception('Unknown file type: %s', self.config['IMAGE_FILE_TYPE'])
 
+            # Do not replace the published image until encoding has completed and produced data.
+            # Readers therefore see either the previous complete image or the new complete image.
             file_size_bytes = tmpfile_name.stat().st_size
             if not file_size_bytes:
                 raise OSError('Cannot publish an empty image')
@@ -2282,6 +2286,7 @@ class ImageWorker(Process):
                 logger.info('Compressed image file size: %0.2f MB', file_size_bytes / 1024 / 1024)
 
             tmpfile_name.chmod(0o644)
+            # Atomic replacement avoids a window where latest is missing or only partly written.
             os.replace(str(tmpfile_name), str(latest_file))
         finally:
             tmpfile_name.unlink(missing_ok=True)
@@ -2324,6 +2329,8 @@ class ImageWorker(Process):
             return latest_file, None
 
 
+        # Stage the archive in its destination directory for a same-filesystem atomic rename.
+        # Stream from latest_file so large captures do not need to be held in memory.
         archive_tmp = tempfile.NamedTemporaryFile(
             mode='w+b', delete=False, dir=str(folder),
             prefix='.tmp-', suffix='.{0}'.format(self.config['IMAGE_FILE_TYPE']),
@@ -2335,6 +2342,7 @@ class ImageWorker(Process):
                 if not source_size:
                     raise OSError('Cannot archive an empty latest image')
                 shutil.copyfileobj(source_file, archive_tmp)
+                # Flush and sync the completed file before making its final name visible.
                 archive_tmp.flush()
                 os.fsync(archive_tmp.fileno())
                 if archive_tmp.tell() != source_size:
