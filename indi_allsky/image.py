@@ -2246,6 +2246,15 @@ class ImageWorker(Process):
         tmpfile_p.unlink()
 
 
+
+        shutil.copy2(str(tmpfile_p), str(focus_png_p))
+        focus_png_p.chmod(0o644)
+
+
+        # cleanup
+        tmpfile_p.unlink()
+
+
     def write_img(self, data, i_ref, camera, jpeg_exif=None):
         # Keep the staging file beside latest: os.replace is atomic only within the same filesystem.
         # The .tmp- prefix also keeps incomplete files out of normal image discovery.
@@ -2286,6 +2295,11 @@ class ImageWorker(Process):
                 logger.info('Compressed image file size: %0.2f MB', file_size_bytes / 1024 / 1024)
 
             tmpfile_name.chmod(0o644)
+            # Flush the completed image data to storage before publishing its final name.
+            with tmpfile_name.open('rb+') as latest_tmp:
+                latest_tmp.flush()
+                os.fsync(latest_tmp.fileno())
+
             # Atomic replacement avoids a window where latest is missing or only partly written.
             os.replace(str(tmpfile_name), str(latest_file))
         finally:
@@ -2343,23 +2357,6 @@ class ImageWorker(Process):
                     raise OSError('Cannot archive an empty latest image')
                 shutil.copyfileobj(source_file, archive_tmp)
                 # Flush and sync the completed file before making its final name visible.
-                archive_tmp.flush()
-                os.fsync(archive_tmp.fileno())
-                if archive_tmp.tell() != source_size:
-                    raise OSError('Incomplete archive image copy')
-            archive_tmp_path.chmod(0o644)
-            os.replace(str(archive_tmp_path), str(filename))
-        finally:
-            archive_tmp_path.unlink(missing_ok=True)
-
-
-        # set mtime to original exposure time
-        #os.utime(str(filename), (i_ref.exp_date.timestamp(), i_ref.exp_date.timestamp()))
-
-        #logger.info('Finished writing files')
-
-        return latest_file, filename
-
 
     def write_status_json(self, i_ref, adu, adu_average):
         status = {
