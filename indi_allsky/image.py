@@ -2247,7 +2247,7 @@ class ImageWorker(Process):
 
 
     def write_img(self, data, i_ref, camera, jpeg_exif=None):
-        f_tmpfile = tempfile.NamedTemporaryFile(mode='w+b', delete=False, dir=str(self.image_dir), suffix='.{0}'.format(self.config['IMAGE_FILE_TYPE']))
+        f_tmpfile = tempfile.NamedTemporaryFile(mode='w+b', delete=False, dir=str(self.image_dir), prefix='.tmp-', suffix='.{0}'.format(self.config['IMAGE_FILE_TYPE']))
         f_tmpfile.close()
 
         tmpfile_name = Path(f_tmpfile.name)
@@ -2326,7 +2326,7 @@ class ImageWorker(Process):
 
         archive_tmp = tempfile.NamedTemporaryFile(
             mode='w+b', delete=False, dir=str(folder),
-            suffix='.{0}'.format(self.config['IMAGE_FILE_TYPE']),
+            prefix='.tmp-', suffix='.{0}'.format(self.config['IMAGE_FILE_TYPE']),
         )
         archive_tmp_path = Path(archive_tmp.name)
         try:
