@@ -13,7 +13,7 @@ from indi_allsky.charts import BUILTIN_CHARTS, chart_definitions, chart_value, c
 from indi_allsky.charts import chart_configuration, validate_chart_configuration
 from indi_allsky.charts import chart_editor_context, chart_overlay_context, chart_page_context
 from indi_allsky.charts import migrate_chart_configuration, chart_metadata
-from indi_allsky.charts import build_chart_data, capture_chart_metadata, render_saved_charts
+from indi_allsky.charts import build_chart_data, capture_chart_metadata, render_saved_charts, _build_saved_chart_values
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -287,6 +287,36 @@ def test_chart_timestamps_preserve_dates_values_gaps_and_legacy_format(include_t
     else:
         assert all(set(point) == {'x', 'y'} for point in points)
 
+
+
+@pytest.mark.parametrize('temperature_display', ['c', 'f', 'k'])
+def test_saved_chart_values_match_shared_chart_data_without_point_overhead(temperature_display):
+    readings = [
+        SimpleNamespace(
+            createDate=datetime(2026, 10, 4, 23, 59, 10), jsqm=19.2, stars_rolling=4.9,
+            temp=20.5, exposure=2.5, gain=100, detections=2,
+            data={'sensor_user_0': 12.3, 'kpindex': 3.5},
+        ),
+        SimpleNamespace(
+            createDate=datetime(2026, 10, 5, 0, 0, 5), jsqm=float('nan'), stars_rolling=None,
+            temp=None, exposure=1.0, gain=50, detections=None,
+            data={'sensor_user_0': None, 'kpindex': float('inf')},
+        ),
+    ]
+    definitions = [
+        {'id': 'jsqm', 'source': 'jsqm'},
+        {'id': 'stars', 'source': 'stars'},
+        {'id': 'temp', 'source': 'temp'},
+        {'id': 'exp', 'source': 'exp'},
+        {'id': 'gain', 'source': 'gain'},
+        {'id': 'detection', 'source': 'detection'},
+        {'id': 'sky', 'source': 'sensor_user_0'},
+        {'id': 'kp', 'source': 'kpindex'},
+    ]
+    expected = build_chart_data(readings, definitions, temperature_display)
+    actual = _build_saved_chart_values(readings, definitions, temperature_display)
+    assert actual == {identifier: [point['y'] for point in points]
+                      for identifier, points in expected.items()}
 
 def test_legacy_aurora_sources_are_preserved():
     assert validate_custom_charts([{'id': 'aurora', 'source': 'kpindex'}])[0]['source'] == 'kpindex'
