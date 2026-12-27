@@ -359,6 +359,38 @@ def build_chart_data(readings, definitions, temperature_display='c', selected_id
     return result
 
 
+
+def _build_saved_chart_values(readings, definitions, temperature_display='c'):
+    """Build Y values for saved-image charts without unused timestamps or point dictionaries."""
+    result = {definition['id']: [] for definition in definitions}
+    for reading in readings:
+        metadata = reading.data or {}
+        for definition in definitions:
+            source = definition['source']
+            if source == 'jsqm':
+                value = reading.jsqm
+            elif source == 'stars':
+                value = chart_value(reading.stars_rolling)
+                if value is not None:
+                    value = int(value)
+            elif source == 'temp':
+                value = chart_value(reading.temp)
+                if value is not None:
+                    if temperature_display == 'f':
+                        value = value * 9.0 / 5.0 + 32
+                    elif temperature_display == 'k':
+                        value += 273.15
+            elif source == 'exp':
+                value = reading.exposure
+            elif source == 'gain':
+                value = reading.gain
+            elif source == 'detection':
+                value = int(reading.detections > 0) if reading.detections is not None else None
+            else:
+                value = metadata.get(source)
+            result[definition['id']].append(chart_value(value))
+    return result
+
 def capture_chart_metadata(config, i_ref, camera_sqm_raw_mag, sensors_temp, sensors_user):
     """Expose the current capture's values using the same keys as history data.
 
@@ -523,7 +555,7 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
         if definition['id'] in settings['SAVED_IMAGE_IDS']
     ]
     readings = list(readings)
-    data = build_chart_data(readings, definitions, config.get('TEMP_DISPLAY'))
+    data = _build_saved_chart_values(readings, definitions, config.get('TEMP_DISPLAY'))
     history = settings['SAVED_IMAGE_HISTORY_SECONDS']
     end = readings[-1].createDate if readings else datetime.now()
     start = end - timedelta(seconds=history)
@@ -547,9 +579,8 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
                 figure = Figure(figsize=(width / 100, height / 100), dpi=100, facecolor=background)
                 canvas = FigureCanvasAgg(figure)
                 try:
-                    points = data[definition['id']]
-                    values = [point['y'] if point['y'] is not None else numpy.nan for point in points]
-                    latest = points[-1]['y'] if points else None
+                    values = [value if value is not None else numpy.nan for value in data[definition['id']]]
+                    latest = data[definition['id']][-1] if data[definition['id']] else None
                     latest_text = format(latest, '.4g') if latest is not None else '---'
                     value_text = figure.text(
                         .96, .95, latest_text, color='#f4f7f6', fontsize=16, ha='right', va='top',
@@ -600,7 +631,7 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
                         spine.set_visible(name in ('left', 'bottom'))
                         spine.set_color('#536564')
                         spine.set_linewidth(.4)
-                    if not any(point['y'] is not None for point in points):
+                    if not any(value is not None for value in data[definition['id']]):
                         axes.text(.5, .5, 'No data', transform=axes.transAxes, ha='center', va='center',
                                   fontsize=12, color='#b9c4c4')
                     canvas.draw()
