@@ -1631,6 +1631,8 @@ class IndiAllSkyConfigUtil(IndiAllSkyConfig):
 
         self._config.update(config_entry.data)
 
+        self._config = self._decrypt_passwords()
+
         logger.info('Updating config level')
         self.save('system', 'Update config level: {0:s}'.format(__config_level__))
 
@@ -1716,6 +1718,8 @@ class IndiAllSkyConfigUtil(IndiAllSkyConfig):
 
 
         self._config.update(revert_entry.data)
+
+        self._config = self._decrypt_passwords()
 
         logger.info('Reverting configuration')
         self.save('system', 'Revert to config: {0:d}'.format(revert_entry.id))
