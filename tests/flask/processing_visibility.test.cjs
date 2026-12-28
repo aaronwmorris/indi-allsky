@@ -600,3 +600,66 @@ test('night color hides the day parent without changing its bilateral selection'
         assert.equal(page.$('#bilateral-settings-day').visible, dayMethod === 'bilateral');
     }
 });
+
+
+test('daytime overrides remain visible when capture and saving are enabled', () => {
+    const elements = new Map();
+    const $ = selector => {
+        if (!elements.has(selector)) {
+            elements.set(selector, {
+                checked: false,
+                disabled: false,
+                readonly: false,
+                visible: true,
+                prop(name) { return this[name]; },
+                toggleClass(className, hidden) {
+                    assert.equal(className, 'tw:hidden');
+                    this.visible = !hidden;
+                    return this;
+                },
+                removeAttr() { this.disabled = false; this.readonly = false; return this; },
+                attr() { this.disabled = true; this.readonly = true; return this; },
+            });
+        }
+        return elements.get(selector);
+    };
+    const context = vm.createContext({ $ });
+    for (const name of ['updateDaytimeTimelapseVisibility', 'updateDaytimeTimelapseControlState']) {
+        const match = extractFunction(name);
+        vm.runInContext(`fn = function${match[0].slice(match[0].indexOf('('))}`, context);
+        context[name] = context.fn;
+    }
+
+    const capture = $('#DAYTIME_CAPTURE');
+    const save = $('#DAYTIME_CAPTURE_SAVE');
+    const globalTimelapse = $('#TIMELAPSE_ENABLE');
+    const daytimeTimelapse = $('#DAYTIME_TIMELAPSE');
+
+    capture.checked = true;
+    save.checked = true;
+    globalTimelapse.checked = true;
+    daytimeTimelapse.checked = false;
+    context.updateDaytimeTimelapseVisibility();
+    context.updateDaytimeTimelapseControlState();
+    assert.equal($('#daytime-timelapse-overrides').visible, true);
+    assert.equal(daytimeTimelapse.disabled, false);
+
+    globalTimelapse.checked = false;
+    context.updateDaytimeTimelapseVisibility();
+    context.updateDaytimeTimelapseControlState();
+    assert.equal($('#daytime-timelapse-overrides').visible, true);
+    assert.equal(daytimeTimelapse.disabled, true);
+
+    capture.checked = false;
+    context.updateDaytimeTimelapseVisibility();
+    context.updateDaytimeTimelapseControlState();
+    assert.equal($('#daytime-timelapse-overrides').visible, false);
+    assert.equal(daytimeTimelapse.disabled, true);
+
+    capture.checked = true;
+    save.checked = false;
+    context.updateDaytimeTimelapseVisibility();
+    context.updateDaytimeTimelapseControlState();
+    assert.equal($('#daytime-timelapse-overrides').visible, false);
+    assert.equal(daytimeTimelapse.disabled, true);
+});
