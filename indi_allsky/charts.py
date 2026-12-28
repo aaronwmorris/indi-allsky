@@ -3,10 +3,78 @@
 import math
 import re
 import logging
+from collections import OrderedDict, deque
+from threading import RLock
 
 
 logger = logging.getLogger('indi_allsky')
 _reported_layout_warnings = set()
+
+
+class _CaptureChartHistoryCache:
+    """Keep each camera's complete configured chart window between captures.
+
+    The cache is bounded by camera count and history age, not point count: high
+    cadence captures remain available to the charts rather than being sampled out.
+    """
+    def __init__(self, max_cameras=4):
+        self._entries = OrderedDict()
+        self._max_cameras = max_cameras
+        self._lock = RLock()
+
+    def get(self, camera_id, signature, history_start, capture_date):
+        with self._lock:
+            entry = self._entries.get(camera_id)
+            if entry is None or entry['signature'] != signature:
+                return None
+
+            readings = entry['readings']
+            if readings and capture_date < readings[-1].createDate:
+                # A camera clock reset or out-of-order capture invalidates the
+                # incremental cursor; rebuild from the database on the next call.
+                del self._entries[camera_id]
+                return None
+
+            while readings and readings[0].createDate <= history_start:
+                readings.popleft()
+            if not readings:
+                del self._entries[camera_id]
+                return None
+
+            self._entries.move_to_end(camera_id)
+            return list(readings)
+
+    def update(self, camera_id, signature, history_start, new_readings, current_reading):
+        with self._lock:
+            entry = self._entries.get(camera_id)
+            if entry is None or entry['signature'] != signature:
+                readings = deque()
+            else:
+                readings = entry['readings']
+
+            last_date = readings[-1].createDate if readings else None
+            for reading in new_readings:
+                if last_date is None or reading.createDate > last_date:
+                    readings.append(reading)
+                    last_date = reading.createDate
+
+            if last_date is None or current_reading.createDate > last_date:
+                readings.append(current_reading)
+            elif current_reading.createDate == last_date and readings:
+                # A repeated capture timestamp replaces its cached representation.
+                readings[-1] = current_reading
+
+            while readings and readings[0].createDate <= history_start:
+                readings.popleft()
+
+            self._entries[camera_id] = {'signature': signature, 'readings': readings}
+            self._entries.move_to_end(camera_id)
+            while len(self._entries) > self._max_cameras:
+                self._entries.popitem(last=False)
+            return list(readings)
+
+
+_capture_chart_history_cache = _CaptureChartHistoryCache()
 
 
 MAX_CUSTOM_CHARTS = 64
@@ -487,23 +555,19 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
                           image_model, label_bounds=()):
     """Overlay configured history charts on the current capture when enabled.
 
-    Focus mode and an empty chart selection skip the database/rendering work. If a
-    chart fails, the capture image is retained so an optional overlay cannot stop
-    normal image processing.
+    A per-camera rolling cache avoids rereading the full history window for every
+    capture. Cache misses still load the complete configured window; no chart
+    readings are dropped or downsampled.
     """
     if not config.get('CHARTS', {}).get('SAVED_IMAGE_IDS') or config.get('FOCUS_MODE', False):
         return image_processor.image
     from datetime import timedelta
     from types import SimpleNamespace
-    from sqlalchemy import func
     from . import constants
 
     try:
         settings = chart_configuration(config)
         history_start = i_ref.exp_date - timedelta(seconds=settings['SAVED_IMAGE_HISTORY_SECONDS'])
-        # Project only the JSON values used by selected charts. Loading the complete
-        # per-frame metadata blob for every row makes long (up to 24-hour) histories
-        # needlessly expensive in both database I/O and Python memory.
         builtin_sources = {definition['source'] for definition in BUILTIN_CHARTS}
         data_sources = tuple(dict.fromkeys(
             definition['source']
@@ -511,6 +575,14 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
             if definition['id'] in settings['SAVED_IMAGE_IDS']
             and definition['source'] not in builtin_sources
         ))
+        # A changed window or sensor selection needs a fresh projection. Camera IDs
+        # are the cache keys so one camera's history can never leak into another's.
+        cache_signature = (settings['SAVED_IMAGE_HISTORY_SECONDS'], data_sources)
+        cached_readings = _capture_chart_history_cache.get(
+            i_ref.camera_id, cache_signature, history_start, i_ref.exp_date,
+        )
+        query_start = cached_readings[-1].createDate if cached_readings else history_start
+
         data_columns = [
             (source, 'chart_data_{0}'.format(index),
              image_model.data[source].as_float().label('chart_data_{0}'.format(index)))
@@ -519,9 +591,6 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
         history_query = image_model.query.with_entities(
             image_model.createDate,
             image_model.sqm.label('jsqm'),
-            func.avg(image_model.stars).over(
-                order_by=image_model.createDate, rows=(-5, 0),
-            ).label('stars_rolling'),
             image_model.stars,
             image_model.temp,
             image_model.gain,
@@ -530,29 +599,44 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
             *(column for _, _, column in data_columns),
         ).filter(
             image_model.camera_id == i_ref.camera_id,
-            image_model.createDate > history_start,
+            image_model.createDate > query_start,
             image_model.createDate < i_ref.exp_date,
         ).order_by(image_model.createDate.asc())
-        readings = [
-            SimpleNamespace(
+
+        # Carry the last five star counts forward and calculate the same six-reading
+        # average only for rows fetched since the cache cursor.
+        star_window = deque(
+            (reading.stars for reading in (cached_readings or [])[-5:]),
+            maxlen=5,
+        )
+        new_readings = []
+        for reading in history_query:
+            star_values = [value for value in (*star_window, reading.stars) if value is not None]
+            new_readings.append(SimpleNamespace(
                 createDate=reading.createDate,
                 jsqm=reading.jsqm,
-                stars_rolling=reading.stars_rolling,
+                stars_rolling=sum(star_values) / len(star_values) if star_values else None,
                 stars=reading.stars,
                 temp=reading.temp,
                 gain=reading.gain,
                 exposure=reading.exposure,
                 detections=reading.detections,
                 data={source: getattr(reading, label) for source, label, _ in data_columns},
-            )
-            for reading in history_query
-        ]
-        recent_stars = [reading.stars for reading in readings[-5:] if reading.stars is not None]
-        recent_stars.append(len(i_ref.stars))
-        readings.append(SimpleNamespace(
+            ))
+            star_window.append(reading.stars)
+
+        recent_stars = [reading.stars for reading in (cached_readings or [])[-5:]
+                        if reading.stars is not None]
+        recent_stars.extend(reading.stars for reading in new_readings[-5:]
+                             if reading.stars is not None)
+        recent_stars = recent_stars[-5:]
+        current_stars = len(i_ref.stars)
+        current_star_values = recent_stars + [current_stars]
+        current_reading = SimpleNamespace(
             createDate=i_ref.exp_date,
             jsqm=i_ref.sqm_value,
-            stars_rolling=sum(recent_stars) / len(recent_stars),
+            stars=current_stars,
+            stars_rolling=sum(current_star_values) / len(current_star_values),
             temp=sensors_temp[constants.SENSOR_TEMP_CCD_TEMP],
             gain=i_ref.gain,
             exposure=i_ref.exposure,
@@ -560,7 +644,11 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
             data=capture_chart_metadata(
                 config, i_ref, image_processor.camera_sqm_raw_mag, sensors_temp, sensors_user,
             ),
-        ))
+        )
+        readings = _capture_chart_history_cache.update(
+            i_ref.camera_id, cache_signature, history_start, new_readings, current_reading,
+        )
+
         # Render into a working copy: a later chart can fail after earlier charts
         # have been composited, and the capture must remain untouched on that path.
         image = render_saved_charts(
@@ -574,7 +662,6 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
                              '(further errors suppressed until rendering recovers)')
             image_processor._chart_render_error_logged = True
         return image_processor.image
-
 
 def _saved_chart_layout(image_shape, settings, chart_count, label_bounds):
     """Calculate the chart grid and its vertical space around image labels."""
