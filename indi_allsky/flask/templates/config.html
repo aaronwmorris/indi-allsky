@@ -1158,11 +1158,7 @@ function updateDaytimeTimelapseControlState() {
 $('#TIMELAPSE_ENABLE').on('change', updateDaytimeTimelapseControlState);
 
 $('#DAYTIME_CAPTURE').on('change', function() {
-    if ($('#DAYTIME_CAPTURE').prop('checked')) {
-        // Re-enabling daytime capture should restore image saving.
-        $('#DAYTIME_CAPTURE_SAVE').prop('checked', true);
-    }
-
+    // Preserve the user's image-saving preference when capture is toggled.
     updateDaytimeCaptureVisibility();
     updateDaytimeTimelapseControlState();
 });
