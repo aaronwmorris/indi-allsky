@@ -1413,7 +1413,7 @@ def test_production_endpoint_handles_dynamic_series_and_optional_histogram(histo
     assert 'stars' not in response['chart_data']
     assert response['message'] == ''
     assert query.first.call_count == int(histogram)
-    assert query.options.called  # The full JSON metadata column is deferred.
+    assert query.with_entities.called  # Only the scalar chart columns are loaded.
     assert query.data_projection.keys == ['sensor_user_0', 'sensor_user_11']
 
 
