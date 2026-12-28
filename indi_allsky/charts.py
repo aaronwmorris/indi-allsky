@@ -829,8 +829,11 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
     if not config.get('CHARTS', {}).get('SAVED_IMAGE_IDS'):
         return image
 
+    import os
+    import tempfile
     import numpy
     from datetime import datetime, timedelta
+    os.environ.setdefault('MPLCONFIGDIR', os.path.join(tempfile.gettempdir(), 'indi-allsky-matplotlib'))
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.collections import PolyCollection
     from matplotlib.figure import Figure
