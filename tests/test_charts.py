@@ -104,6 +104,9 @@ def test_render_capture_charts_queries_only_rows_after_cached_capture(monkeypatc
         def __lt__(self, value):
             return (self.name, 'lt', value)
 
+        def asc(self):
+            return self
+
     class Query:
         def __init__(self, rows):
             self.rows = rows
@@ -221,7 +224,10 @@ def test_capture_chart_history_cache_retains_all_points_and_expires_by_time():
     ]
     current = SimpleNamespace(createDate=start + timedelta(seconds=1005), stars=1005)
 
-    cached = cache.update('camera-1', signature, start, history, current)
+    cached = cache.update(
+        'camera-1', signature, start, history, current,
+        last_database_date=history[-1].createDate,
+    )
     assert len(cached) == 1006
     assert [reading.createDate for reading in cached] == sorted(
         reading.createDate for reading in cached
