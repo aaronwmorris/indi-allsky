@@ -8,17 +8,39 @@
             if (parts[0] > 23 || parts[1] > 59 || parts[2] > 59) return NaN;
             return parts.reduce((seconds, part) => seconds * 60 + part, 0);
         };
+        // New history data uses epoch seconds for x; retain clock-string support
+        // for cached/older responses while both formats may be in circulation.
+        const timestamp = point => Number.isFinite(point?.timestamp)
+            ? point.timestamp
+            : Number.isFinite(point?.x) ? point.x : NaN;
         const validPoints = points.filter(point =>
-            Number.isFinite(point?.timestamp) && Number.isFinite(clock(point.x)));
+            Number.isFinite(timestamp(point))
+            && (Number.isFinite(point?.x) || Number.isFinite(clock(point?.x))));
         const latest = validPoints.at(-1);
         if (!latest) return {historyClock: 0, points: []};
+        const latestTimestamp = timestamp(latest);
         return {
-            historyClock: clock(latest.x) * 1000,
+            historyClock: latestTimestamp * 1000,
             points: validPoints.map(point => ({
-                x: historySeconds - (latest.timestamp - point.timestamp),
+                x: historySeconds - (latestTimestamp - timestamp(point)),
                 y: point.y,
             })),
         };
+    }
+    function needsSelectedSeriesRefresh(previousIds, selectedIds, chartData) {
+        return selectedIds.some(identifier =>
+            !previousIds.includes(identifier)
+            && (identifier === 'histogram' || !Object.prototype.hasOwnProperty.call(chartData, identifier)));
+    }
+    function formatChartTimestamp(value, chart, compact) {
+        const timestamp = compact
+            ? chart.$historyClock / 1000 - (chart.scales.x.max - value)
+            : value;
+        return Number.isFinite(timestamp)
+            ? new Date(timestamp * 1000).toLocaleTimeString([], {
+                hour: '2-digit', minute: '2-digit', second: '2-digit',
+            })
+            : '';
     }
     class ChartStream {
         constructor(root, options) {
@@ -282,6 +304,15 @@
                             display: identifier === 'histogram',
                             labels: {color: foreground, boxWidth: 10},
                         },
+                        tooltip: {
+                            callbacks: {
+                                // Linear X values are epoch seconds, not display labels.
+                                title: items => {
+                                    const item = items[0];
+                                    return item ? formatChartTimestamp(item.parsed.x, item.chart, compact) : '';
+                                },
+                            },
+                        },
                     },
                     scales: {
                         x: {
@@ -480,12 +511,16 @@
             const selectedIds = this.options.compact
                 ? data.chart_settings?.OVERLAY_IDS
                 : data.chart_settings?.VISIBLE_IDS;
+            const previousIds = this.options.ids;
+            const selectionChanged = Array.isArray(selectedIds)
+                && needsSelectedSeriesRefresh(previousIds, selectedIds, data.chart_data || {});
             if (Array.isArray(selectedIds)) this.options.ids = [...selectedIds];
             if (data.chart_settings?.AXIS_LIMITS) {
                 this.options.axisLimits = data.chart_settings.AXIS_LIMITS;
             }
             this.reconcile(data.chart_definitions || this.options.definitions);
             this.panels.forEach((panel, identifier) => this.updatePanel(panel, identifier, data.chart_data, historySeconds));
+            return selectionChanged;
         }
         async refresh() {
             clearTimeout(this.timer);
@@ -499,9 +534,15 @@
             try {
                 const data = await this.fetchChartData(parameters, this.controller.signal);
                 if (generation !== this.generation) return;
-                this.renderChartData(data, Number(parameters.get('limit_s')));
+                const selectionNeedsRefresh = this.renderChartData(data, Number(parameters.get('limit_s')));
                 this.status.textContent = data.message || (this.options.compact ? '' : 'Updated ' + new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}));
                 this.root.dataset.state = 'ready';
+                // The response may predate a newly selected series. Fetch it now
+                // rather than leaving the panel empty until the next polling cycle.
+                if (selectionNeedsRefresh) {
+                    this.refresh();
+                    return;
+                }
             } catch (error) {
                 if (error.name !== 'AbortError') {
                     this.status.textContent = 'Charts unavailable';
