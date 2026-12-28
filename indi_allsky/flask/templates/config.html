@@ -1164,6 +1164,7 @@ $('#DAYTIME_CAPTURE_SAVE').on('change', function() {
     } else {
         $('#DAYTIME_TIMELAPSE').attr({'readonly': true, 'disabled': true});
     }
+    updateDaytimeTimelapseVisibility();
 });
 
 
@@ -1298,7 +1299,7 @@ $('#IMAGE_DENOISE_DAY').on('change', updateDayDenoiseVisibility);
 
 // Daytime timelapse overrides
 function updateDaytimeTimelapseVisibility() {
-    var enabled = $('#TIMELAPSE_ENABLE').prop('checked') && $('#DAYTIME_TIMELAPSE').prop('checked');
+    var enabled = $('#TIMELAPSE_ENABLE').prop('checked') && $('#DAYTIME_CAPTURE').prop('checked') && $('#DAYTIME_CAPTURE_SAVE').prop('checked') && $('#DAYTIME_TIMELAPSE').prop('checked');
     $('#daytime-timelapse-overrides').toggleClass('tw:hidden', !enabled);
 }
 
