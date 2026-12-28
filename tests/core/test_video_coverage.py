@@ -175,7 +175,8 @@ def test_worker_process_task_unknown_action(test_worker, app):
 
         worker.processTask({'task_id': task.id})
         db.session.refresh(task)
-        assert task.state == TaskQueueState.RUNNING
+        assert task.state == TaskQueueState.FAILED
+        assert task.result == 'Unknown action: non_existent_action_xyz'
 
 
 # --------------------------------------------------------------------------

@@ -69,7 +69,7 @@ class TestUpload(object):
         }]
 
 
-        # not actually used but needed to initilize miscUpload
+        # not actually used but needed to initialize miscUpload
         self.night_av = Array('i', [
             -1,  # night, bogus initial value
             -1,  # moonmode, bogus initial value

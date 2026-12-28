@@ -511,6 +511,12 @@ def test_capture_worker_ccd_temperature_display_units(capture_worker_setup):
         t_fallback = worker.getCcdTemperature()
         assert t_fallback == 25.0
 
+    # A configured script replaces every camera value
+    with patch.object(worker, 'getExternalTemperature', return_value=4.5):
+        for reading in (25.0, -273.15, float('nan')):
+            worker.indiclient.getCcdTemperature.return_value = reading
+            assert worker.getCcdTemperature() == 4.5
+
 
 def test_capture_worker_capture_pre_hook(capture_worker_setup, tmp_path):
     worker = capture_worker_setup
@@ -754,7 +760,9 @@ def test_capture_worker_sensor_labels_errors_and_temps(capture_worker_setup):
 
     # Valid sensor class with labels and psutil temps with and without label
     mock_sensor_cls = MagicMock()
-    mock_sensor_cls.METADATA = {'count': 1, 'name': 'MockSensor'}
+    mock_sensor_cls.METADATA = {
+        'count': 1, 'name': 'MockSensor', 'labels': ['Probe A'], 'types': [0],
+    }
     mock_sensor_cls.get_labels.return_value = ['Probe A']
 
     mock_temp_item1 = MagicMock(label='Core 0')

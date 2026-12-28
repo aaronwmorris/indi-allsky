@@ -16,8 +16,8 @@
 1. Rotate
     1. 90 degree
     1. Angle
-1. Flip verticle
-1. Flip hoizontal
+1. Flip vertical
+1. Flip horizontal
 1. Crop
     *  Image Circle or ROI
 1. White balance

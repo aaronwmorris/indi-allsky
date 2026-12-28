@@ -255,6 +255,7 @@ class FakeIndiClient(object):
             'max'     : self._ccd_device.max_gain,
             'step'    : None,
             'format'  : None,
+            'values'  : [],
         }
 
         return ccdinfo
@@ -380,7 +381,7 @@ class FakeIndiClient(object):
 
         self._ccd_bin = int(bin_value)
 
-        # Update shared gain value
+        # Update shared binning value
         self._expUtils.BINNING_CURRENT = bin_value
 
 
