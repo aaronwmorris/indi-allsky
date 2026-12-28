@@ -1,13 +1,29 @@
 """Run chart editor JavaScript DOM regressions through pytest."""
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
+
 
 def test_chart_editor_javascript():
+    if os.environ.get("SKIP_CHART_EDITOR_TESTS") == "1":
+        pytest.skip("Browser regressions run once in the Python 3.11 CI job")
+
     node = shutil.which("node")
-    assert node is not None, "Node.js is required to run the chart editor tests"
+    if node is None:
+        pytest.skip("Node.js is not installed")
+
+    browser = subprocess.run(
+        [node, "-e", "const fs = require('fs'); const p = require('playwright'); process.exit(fs.existsSync(p.chromium.executablePath()) ? 0 : 1);"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    if browser.returncode:
+        pytest.skip("Playwright Chromium is not installed")
 
     result = subprocess.run(
         [node, "--test", str(Path(__file__).with_name("chart_editor.test.cjs"))],
