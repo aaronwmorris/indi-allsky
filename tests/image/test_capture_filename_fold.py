@@ -1,4 +1,5 @@
 import ast
+import fcntl
 from datetime import date, datetime, timezone
 import logging
 import os
@@ -21,7 +22,7 @@ def test_regular_images_survive_the_repeated_local_second(tmp_path, monkeypatch)
                         if isinstance(node, ast.ClassDef) and node.name == 'ImageWorker')
     methods = [node for node in worker_class.body
                if isinstance(node, ast.FunctionDef) and node.name in ('write_img', '_getImageFolder')]
-    scope = dict(Path=Path, cv2=cv2, os=os, time=time, tempfile=tempfile, shutil=shutil, constants=constants,
+    scope = dict(Path=Path, cv2=cv2, os=os, fcntl=fcntl, time=time, tempfile=tempfile, shutil=shutil, constants=constants,
                  logger=logging.getLogger('indi_allsky'))
     exec(compile(ast.Module(body=methods, type_ignores=[]), str(path), 'exec'), scope)
     worker = type('Worker', (), {method.name: scope[method.name] for method in methods})()
