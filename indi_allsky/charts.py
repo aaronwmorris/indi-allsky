@@ -67,7 +67,9 @@ def custom_charts(config, camera_data=None):
         published = _published_chart_definitions(metadata['chart_definitions'])
         if published is not None:
             return published
-    definitions = settings.get('CUSTOM')
+        definitions = None
+    else:
+        definitions = settings.get('CUSTOM')
     if 'chart_definitions' not in metadata and any(
         'custom_chart_{0}_key'.format(index) in metadata for index in range(1, 10)
     ):
@@ -114,6 +116,10 @@ def _published_chart_definitions(published):
             or identifier in identifiers or identifier == 'histogram'
         ):
             identifier = 'custom_{0}'.format(index)
+            suffix = 2
+            while identifier in identifiers:
+                identifier = 'custom_{0}_{1}'.format(index, suffix)
+                suffix += 1
             _warn_once('Replacing invalid camera chart id at position %d with %s', index, identifier)
         identifiers.add(identifier)
 
