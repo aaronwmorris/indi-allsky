@@ -254,7 +254,7 @@
                     spanGaps: false,
                 }];
             const foreground = compact ? '#b9c4c4' : getComputedStyle(document.body).color;
-            const temporal = compact && identifier !== 'histogram';
+            const temporal = identifier !== 'histogram';
             const axisFont = compact ? {size: 11 * pixelsPerPoint} : undefined;
             return {
                 type: identifier === 'detection' ? 'bar' : 'line',
@@ -287,12 +287,18 @@
                         x: {
                             display: true,
                             type: temporal ? 'linear' : 'category',
-                            min: temporal ? 0 : undefined,
-                            max: temporal ? (this.options.historySeconds || 900) : undefined,
+                            min: temporal && compact ? 0 : undefined,
+                            max: temporal && compact ? (this.options.historySeconds || 900) : undefined,
                             afterBuildTicks: temporal ? axis => {
-                                const scale = parseFloat(this.root.style.getPropertyValue('--chart-overlay-scale')) || 1;
+                                const scale = compact
+                                    ? (parseFloat(this.root.style.getPropertyValue('--chart-overlay-scale')) || 1)
+                                    : 1;
                                 const count = Math.max(2, Math.floor(axis.width / (80 * scale)) + 1);
-                                axis.ticks = Array.from({length: count}, (_, index) => ({value: index * axis.max / (count - 1)}));
+                                const minimum = compact ? 0 : axis.min;
+                                const maximum = compact ? axis.max : axis.max;
+                                axis.ticks = Array.from({length: count}, (_, index) => ({
+                                    value: minimum + (maximum - minimum) * index / (count - 1),
+                                }));
                             } : undefined,
                             border: compact ? {color: '#536564', width: .4 * pixelsPerPoint} : undefined,
                             grid: {
@@ -306,8 +312,13 @@
                                 minRotation: compact ? 0 : undefined,
                                 maxRotation: compact ? 0 : undefined,
                                 callback: temporal ? function(value) {
-                                    if (!this.chart.$historyClock) return '';
-                                    return new Date(this.chart.$historyClock - (this.max - value) * 1000).toISOString().slice(11, 16);
+                                    if (compact) {
+                                        if (!this.chart.$historyClock) return '';
+                                        return new Date(this.chart.$historyClock - (this.max - value) * 1000).toISOString().slice(11, 16);
+                                    }
+                                    return new Date(value * 1000).toLocaleTimeString([], {
+                                        hour: '2-digit', minute: '2-digit', second: '2-digit',
+                                    });
                                 } : function(value) {
                                     const label = this.getLabelForValue(value);
                                     return identifier === 'histogram' ? label : String(label).slice(0, 5);
@@ -385,7 +396,10 @@
         }
         reconcile(definitions) {
             this.options.definitions = definitions;
-            const wanted = [...definitions.map(definition => definition.id), 'histogram'].filter(identifier => this.options.ids.includes(identifier));
+            const availableIds = new Set(definitions.map(definition => definition.id));
+            const wanted = this.options.ids.filter(identifier =>
+                identifier === 'histogram' || availableIds.has(identifier)
+            );
             if (this.options.compact) this.root.style.setProperty('--chart-overlay-columns', wanted.length > 1 ? '2' : '1');
             this.panels.forEach((panel, identifier) => {
                 if (!wanted.includes(identifier)) {
@@ -452,7 +466,6 @@
                     panel.chart.options.scales.x.max = historySeconds;
                     panel.chart.data.datasets[0].data = series.points;
                 } else {
-                    panel.chart.data.labels = points.map(point => point.x);
                     panel.chart.data.datasets[0].data = points;
                 }
                 const reading = points.at(-1)?.y;
@@ -468,6 +481,9 @@
                 ? data.chart_settings?.OVERLAY_IDS
                 : data.chart_settings?.VISIBLE_IDS;
             if (Array.isArray(selectedIds)) this.options.ids = [...selectedIds];
+            if (data.chart_settings?.AXIS_LIMITS) {
+                this.options.axisLimits = data.chart_settings.AXIS_LIMITS;
+            }
             this.reconcile(data.chart_definitions || this.options.definitions);
             this.panels.forEach((panel, identifier) => this.updatePanel(panel, identifier, data.chart_data, historySeconds));
         }
