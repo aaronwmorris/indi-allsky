@@ -248,8 +248,12 @@ def test_loops_and_charts_coverage(flask_app, system_db):
              patch('io.open', MagicMock()), \
              patch('simplejpeg.decode_jpeg', return_value=dummy_arr):
             mock_row = MagicMock()  # query rows are (image, stars_rolling, ...)
-            mock_row.__getitem__.return_value = mock_img
+            mock_row.createDate = now
+            mock_row.jsqm = mock_img.jsqm
             mock_row.stars_rolling = 5
+            mock_row.temp = mock_img.temp
+            mock_row.gain = mock_img.gain
+            mock_row.exposure = mock_img.exposure
             mock_row.detections = 0
             for index in range(9):
                 setattr(mock_row, 'chart_data_{0}'.format(index), None)
