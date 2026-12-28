@@ -42,7 +42,11 @@ class _CaptureChartHistoryCache:
                 return None
 
             self._entries.move_to_end(camera_id)
-            return list(readings)
+            return {
+                'last_date': readings[-1].createDate,
+                'recent_stars': [reading.stars for reading in list(readings)[-5:]],
+                'point_count': len(readings),
+            }
 
     def update(self, camera_id, signature, history_start, new_readings, current_reading):
         with self._lock:
@@ -581,7 +585,7 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
         cached_readings = _capture_chart_history_cache.get(
             i_ref.camera_id, cache_signature, history_start, i_ref.exp_date,
         )
-        query_start = cached_readings[-1].createDate if cached_readings else history_start
+        query_start = cached_readings['last_date'] if cached_readings else history_start
 
         data_columns = [
             (source, 'chart_data_{0}'.format(index),
@@ -606,7 +610,7 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
         # Carry the last five star counts forward and calculate the same six-reading
         # average only for rows fetched since the cache cursor.
         star_window = deque(
-            (reading.stars for reading in (cached_readings or [])[-5:]),
+            (cached_readings['recent_stars'] if cached_readings else ()),
             maxlen=5,
         )
         new_readings = []
@@ -625,9 +629,11 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
             ))
             star_window.append(reading.stars)
 
-        recent_rows = (cached_readings or []) + new_readings
-        recent_stars = [reading.stars for reading in recent_rows[-5:]
-                        if reading.stars is not None]
+        recent_stars = (
+            (cached_readings['recent_stars'] if cached_readings else [])
+            + [reading.stars for reading in new_readings]
+        )[-5:]
+        recent_stars = [value for value in recent_stars if value is not None]
         current_stars = len(i_ref.stars)
         current_star_values = recent_stars + [current_stars]
         current_reading = SimpleNamespace(
