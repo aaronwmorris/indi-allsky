@@ -1,4 +1,3 @@
-from collections.abc import Mapping
 import os
 from datetime import datetime
 from datetime import timedelta
@@ -3290,30 +3289,16 @@ class JsonChartView(JsonView):
 
         readings = []
         for row in chart_query:
-            row_mapping = getattr(row, '_mapping', None)
-            if isinstance(row_mapping, Mapping):
-                # SQLAlchemy RowMapping is keyed by column, but Row supports the
-                # positional access used by this query's selected columns.
-                image = row[0]
-                metadata = {
-                    source: row[index + 2]
-                    for index, (source, _, _) in enumerate(data_columns)
-                }
-            else:
-                # Keeps lightweight callers/tests that supply already-materialized
-                # readings compatible with the shared chart-data builder.
-                image = row
-                metadata = image.data or {}
+            image = row[0]
             readings.append(SimpleNamespace(
                 createDate=image.createDate,
-                jsqm=getattr(image, 'sqm', getattr(image, 'jsqm', None)),
-                stars_rolling=(row[1] if isinstance(row_mapping, Mapping) else getattr(image, 'stars_rolling', None)),
-                stars=getattr(image, 'stars', None),
+                jsqm=image.sqm,
+                stars_rolling=row.stars_rolling,
                 temp=image.temp,
                 gain=image.gain,
                 exposure=image.exposure,
                 detections=image.detections,
-                data=metadata,
+                data={source: getattr(row, label) for source, label, _ in data_columns},
             ))
 
         chart_data = build_chart_data(

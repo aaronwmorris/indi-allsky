@@ -247,7 +247,12 @@ def test_loops_and_charts_coverage(flask_app, system_db):
         with patch.object(IndiAllSkyDbImageTable, 'query') as mock_q, \
              patch('io.open', MagicMock()), \
              patch('simplejpeg.decode_jpeg', return_value=dummy_arr):
-            mock_q.options.return_value.add_columns.return_value.join.return_value.filter.return_value.order_by.return_value = [mock_img]
+            mock_row = MagicMock()  # query rows are (image, stars_rolling, ...)
+            mock_row.__getitem__.return_value = mock_img
+            mock_row.stars_rolling = 5
+            for index in range(9):
+                setattr(mock_row, 'chart_data_{0}'.format(index), None)
+            mock_q.options.return_value.add_columns.return_value.join.return_value.filter.return_value.order_by.return_value = [mock_row]
             mock_q.join.return_value.filter.return_value.order_by.return_value.first.return_value = mock_img
             res_f = cview.getChartData(cam.id, now, 900)
             assert res_f['temp'][0]['y'] == ((20.0 * 9.0) / 5.0) + 32

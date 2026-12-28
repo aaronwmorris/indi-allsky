@@ -63,7 +63,9 @@ def validate_custom_charts(definitions):
 def custom_charts(config, camera_data=None):
     settings = config.get('CHARTS', {})
     metadata = camera_data or {}
-    definitions = metadata.get('chart_definitions', settings.get('CUSTOM'))
+    if metadata.get('chart_definitions') is not None:
+        return _published_chart_definitions(metadata['chart_definitions'])
+    definitions = settings.get('CUSTOM')
     if 'chart_definitions' not in metadata and any(
         'custom_chart_{0}_key'.format(index) in metadata for index in range(1, 10)
     ):
@@ -86,17 +88,36 @@ def custom_charts(config, camera_data=None):
     return definitions
 
 
+def _published_chart_definitions(published):
+    """Keep the usable definitions published by a camera.
+
+    A synced camera may run another version with sources this install does not
+    know, so one bad entry is skipped instead of failing every page view.
+    """
+    result = []
+    for definition in published if isinstance(published, list) else []:
+        try:
+            result = validate_custom_charts(result + [definition])
+        except ValueError as error:
+            _warn_once('Skipping unusable camera chart definition %r: %s', definition, str(error))
+    return result
+
+
 _reported_legacy_problems = set()
 
 
-def _warn_legacy_once(message, *args):
+def _warn_once(message, *args):
     # The web server reloads configuration on every request; the stored legacy value
     # stays until the next configuration save, so report each problem once per process.
     key = (message,) + tuple(repr(arg) for arg in args)
     if key in _reported_legacy_problems:
         return
     _reported_legacy_problems.add(key)
-    logger.warning(message + '; save the configuration to store the replacement', *args)
+    logger.warning(message, *args)
+
+
+def _warn_legacy_once(message, *args):
+    _warn_once(message + '; save the configuration to store the replacement', *args)
 
 
 def _legacy_chart_definition(index, definition):
@@ -597,6 +618,7 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
     import numpy
     from datetime import datetime, timedelta
     from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.collections import PolyCollection
     from matplotlib.figure import Figure
 
     settings = chart_configuration(config)
@@ -653,7 +675,13 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
                         ]
                         # A single closely spaced pair should not make every bar sub-pixel.
                         interval = float(numpy.median(intervals)) if intervals else 1
-                        axes.bar(positions, values, color='#38bdf8', width=interval * .8)
+                        # One collection draws far faster than a patch per frame with axes.bar.
+                        half_width = interval * .4
+                        axes.add_collection(PolyCollection([
+                            ((x - half_width, 0), (x - half_width, y), (x + half_width, y), (x + half_width, 0))
+                            for x, y in zip(positions, values) if numpy.isfinite(y)
+                        ], facecolors='#38bdf8', linewidths=0))
+                        axes.autoscale_view()
                     else:
                         axes.plot(positions, values, color='#38bdf8', linewidth=1.8,
                                   marker='o', markersize=2.7)

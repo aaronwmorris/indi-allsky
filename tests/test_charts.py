@@ -19,6 +19,21 @@ from indi_allsky.charts import build_chart_data, capture_chart_metadata, render_
 ROOT = Path(__file__).resolve().parents[1]
 
 
+class ChartRow:
+    """Shaped like a query row: (image, stars_rolling, chart_data_0, ...)."""
+
+    def __init__(self, reading, sources):
+        values = vars(reading)
+        self.image = SimpleNamespace(**values, sqm=values.get('jsqm'))
+        self.stars_rolling = values.get('stars_rolling')
+        for index, source in enumerate(sources):
+            setattr(self, 'chart_data_{0}'.format(index), (values.get('data') or {}).get(source))
+
+    def __getitem__(self, index):
+        assert index == 0
+        return self.image
+
+
 def production_chart_handler(config, readings, args, camera=None, latest_image=None, detection_mask=None):
     from sqlalchemy import and_, column, func
 
@@ -28,7 +43,7 @@ def production_chart_handler(config, readings, args, camera=None, latest_image=N
     query = MagicMock()
     for name in ('options', 'add_columns', 'join', 'filter', 'order_by'):
         getattr(query, name).return_value = query
-    query.__iter__.side_effect = lambda: iter(readings)
+    query.__iter__.side_effect = lambda: (ChartRow(reading, query.data_projection.keys) for reading in readings)
     query.first.return_value = latest_image
     query.camera_setup = MagicMock()
 
@@ -54,7 +69,7 @@ def production_chart_handler(config, readings, args, camera=None, latest_image=N
     chart_logger = MagicMock()
     namespace = {'request': SimpleNamespace(args=args), 'datetime': datetime, 'timedelta': timedelta,
                  'IndiAllSkyDbImageTable': image, 'IndiAllSkyDbCameraTable': SimpleNamespace(id=column('camera_id')),
-                 'and_': and_, 'func': func, 'defer': lambda column: None, 'Mapping': __import__('collections.abc', fromlist=['Mapping']).Mapping, 'BUILTIN_CHARTS': BUILTIN_CHARTS,
+                 'and_': and_, 'func': func, 'defer': lambda column: None, 'BUILTIN_CHARTS': BUILTIN_CHARTS,
                  'build_chart_data': build_chart_data, 'chart_definitions': chart_definitions,
                  'app': SimpleNamespace(logger=chart_logger)}
     exec(compile(ast.Module(body=methods, type_ignores=[]), 'production-chart-handler', 'exec'), namespace)
@@ -291,6 +306,14 @@ def test_remote_visibility_is_mapped_by_source():
 def test_invalid_chart_definitions_are_rejected(definition):
     with pytest.raises(ValueError):
         validate_custom_charts([definition])
+
+
+def test_unusable_published_camera_charts_are_skipped():
+    good = {'id': 'sky', 'source': 'sensor_user_12'}
+    metadata = {'chart_definitions': [{'id': 'new', 'source': 'sensor_user_999'}, good, good, None]}
+    assert [item['id'] for item in custom_charts({}, metadata)] == ['sky']
+    assert chart_configuration({}, metadata, is_local=False)['CUSTOM'][0]['id'] == 'sky'
+    assert custom_charts({}, {'chart_definitions': 'bad'}) == []
 
 
 def test_duplicate_chart_identifiers_are_rejected():
@@ -576,13 +599,14 @@ def test_detection_bars_use_typical_frame_interval_not_single_outlier(monkeypatc
     from matplotlib.axes import Axes
 
     widths = []
-    original_bar = Axes.bar
+    original_add_collection = Axes.add_collection
 
-    def record_bar(axes, x, height, *args, **kwargs):
-        widths.append(kwargs['width'])
-        return original_bar(axes, x, height, *args, **kwargs)
+    def record_collection(axes, collection, *args, **kwargs):
+        for path in collection.get_paths():
+            widths.append(round(float(numpy.ptp(path.vertices[:, 0])), 6))
+        return original_add_collection(axes, collection, *args, **kwargs)
 
-    monkeypatch.setattr(Axes, 'bar', record_bar)
+    monkeypatch.setattr(Axes, 'add_collection', record_collection)
     start = datetime(2026, 10, 4, 20, 30)
     offsets = (0, 60, 120, 121, 181)
     readings = [
@@ -598,7 +622,7 @@ def test_detection_bars_use_typical_frame_interval_not_single_outlier(monkeypatc
         readings,
     )
 
-    assert widths == [48.0]
+    assert widths == [48.0] * len(offsets)
 
 
 def test_saved_charts_that_cannot_fit_do_not_overwrite_labels_or_resize_image():
