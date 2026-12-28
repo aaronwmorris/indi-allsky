@@ -162,25 +162,24 @@ def test_spi_and_dht_sensor_validation_requires_pin(flask_app, monkeypatch):
 
 
 @pytest.mark.parametrize('letter', ['A', 'G', 'Z'])
-def test_sensor_labels_render_in_control_and_chart_choices(flask_app, letter):
+def test_sensor_labels_render_in_control_choices(flask_app, letter):
     with flask_app.test_request_context():
         data = _get_dummy_form_data()
         data[f'TEMP_SENSOR__{letter}_CLASSNAME'] = 'kernel_temp_sensor_ds18x20_w1'
         data[f'TEMP_SENSOR__{letter}_LABEL'] = 'Roof probe'
         data[f'TEMP_SENSOR__{letter}_USER_VAR_SLOT'] = 'sensor_user_59'
         data['FAN__TEMP_USER_VAR_SLOT'] = 'sensor_user_59'
-        data['CHARTS__CUSTOM_SLOT_1'] = 'sensor_user_59'
 
         form = IndiAllskyConfigForm(data=data)
 
         assert not getattr(form, f'TEMP_SENSOR__{letter}_CLASSNAME').process_errors
         assert isinstance(form.SENSOR_SLOT_choices['User Sensors'][59], tuple)
-        for field in (form.FAN__TEMP_USER_VAR_SLOT, form.CHARTS__CUSTOM_SLOT_1):
-            assert 'Roof probe' in field.choices['User Sensors'][59][1]
-            assert field.validate(form)
-            rendered = field()
-            assert 'Roof probe' in rendered
-            assert 'value="sensor_user_59"' in rendered
+        field = form.FAN__TEMP_USER_VAR_SLOT
+        assert 'Roof probe' in field.choices['User Sensors'][59][1]
+        assert field.validate(form)
+        rendered = field()
+        assert 'Roof probe' in rendered
+        assert 'value="sensor_user_59"' in rendered
 
 
 def test_slot_choices_instance_isolation(flask_app):

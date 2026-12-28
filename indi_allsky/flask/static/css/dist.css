@@ -3776,6 +3776,19 @@
     mask-size: 100% 100%;
     --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'%3E%3Cpath fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M12 22v-5m3-9V2m2 6a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1zM9 8V2'/%3E%3C/svg%3E");
   }
+  .tw\:icon-\[lucide--plus\] {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    background-color: currentColor;
+    -webkit-mask-image: var(--svg);
+    mask-image: var(--svg);
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
+    --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'%3E%3Cpath fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M5 12h14m-7-7v14'/%3E%3C/svg%3E");
+  }
   .tw\:icon-\[lucide--power\] {
     display: inline-block;
     width: 1em;
@@ -4922,10 +4935,6 @@
     border-left-style: var(--tw-border-style);
     border-left-width: 1px;
   }
-  .tw\:border-l-4 {
-    border-left-style: var(--tw-border-style);
-    border-left-width: 4px;
-  }
   .tw\:border-dashed {
     --tw-border-style: dashed;
     border-style: dashed;
@@ -5033,9 +5042,6 @@
     @supports (color: color-mix(in lab, red, red)) {
       border-color: color-mix(in oklab, var(--color-error) 20%, transparent);
     }
-  }
-  .tw\:border-info {
-    border-color: var(--color-info);
   }
   .tw\:border-primary\/30 {
     border-color: var(--color-primary);
@@ -5718,9 +5724,6 @@
   .tw\:text-accent {
     color: var(--color-accent);
   }
-  .tw\:text-base-200 {
-    color: var(--color-base-200);
-  }
   .tw\:text-base-content {
     color: var(--color-base-content);
   }
@@ -6123,6 +6126,9 @@
   @layer daisyui.l1.l2 {
     :is(.tw\:input-error), .tw\:input-error:focus, .tw\:input-error:focus-within {
       --input-color: var(--color-error);
+    }
+    .tw\:range-sm {
+      --range-thumb-size: calc(var(--size-selector, 0.25rem) * 5);
     }
     :is(.tw\:select-error), .tw\:select-error:focus, .tw\:select-error:focus-within, .tw\:select-error:open {
       --input-color: var(--color-error);

@@ -432,6 +432,7 @@ def test_configured_zero_reading_simulator_does_not_overwrite_other_sensor(monke
 
 def test_capture_and_named_labels_include_z(monkeypatch):
     import psutil
+    from indi_allsky.charts import chart_editor_context
     from indi_allsky.sensors_mapping import build_slot_label_map
 
     monkeypatch.setattr(psutil, 'sensors_temperatures', lambda: {}, raising=False)
@@ -448,6 +449,9 @@ def test_capture_and_named_labels_include_z(monkeypatch):
     assert label.startswith('Roof:')
     assert build_slot_label_map(config)[59]['name'] == label
     assert build_slot_label_map(config)[59]['key'].startswith('sensor_z_')
+    editor = chart_editor_context(config, dict(worker.SENSOR_SLOTS),
+                                  {'User Sensors': [('sensor_user_59', 'User Slot 59')]})
+    assert editor['chart_source_choices']['User Sensors'] == [('sensor_user_59', label)]
 
 
 @pytest.fixture

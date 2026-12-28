@@ -62,9 +62,11 @@ def config_endpoint(monkeypatch, tmp_path):
         logger=logging.getLogger('sensor-tests'), __config_level__=__config_level__,
     )
     config = tree('indi_allsky/config.py')
+    config_namespace = dict(namespace, __package__='indi_allsky')
     execute([node for node in config.body if isinstance(node, ast.ClassDef)
              and node.name in ('IndiAllSkyConfigBase', 'IndiAllSkyConfig')],
-            namespace)
+            config_namespace)
+    namespace.update({name: config_namespace[name] for name in ('IndiAllSkyConfigBase', 'IndiAllSkyConfig')})
 
     class FormView:
         def get_context(self):
@@ -129,7 +131,16 @@ def config_endpoint(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize('encrypted', [False, True])
 def test_all_letters_survive_production_save_reload_and_remove(config_endpoint, encrypted):
+    from indi_allsky.charts import chart_configuration
+
     client, Config, _, _ = config_endpoint
+    charts = chart_configuration({'CHARTS': {
+        'CUSTOM': [{'id': 'roof', 'source': 'sensor_user_35', 'label': 'Roof'}],
+        'SAVED_IMAGE_IDS': ['roof'],
+    }})
+    initial = Config()
+    initial.config['CHARTS'] = charts
+    initial.save('system', 'chart settings')
     payload = client.get('/config').get_json()
     payload['ENCRYPT_PASSWORDS'] = encrypted
     for index, letter in enumerate(sensor_slots.SENSOR_LETTERS):
@@ -142,6 +153,7 @@ def test_all_letters_survive_production_save_reload_and_remove(config_endpoint, 
     assert response.status_code == 200, response.get_json()
     config = Config().config
     assert config['ENCRYPT_PASSWORDS'] is encrypted
+    assert config['CHARTS'] == charts
     saved = config['TEMP_SENSOR']
     assert all(saved[letter + '_LABEL'] == 'Roof ' + letter for letter in sensor_slots.SENSOR_LETTERS)
     reloaded = client.get('/config').get_json()
@@ -150,6 +162,7 @@ def test_all_letters_survive_production_save_reload_and_remove(config_endpoint, 
     response = client.post('/config', json=reloaded)
     assert response.status_code == 200, response.get_json()
     assert Config().config['TEMP_SENSOR']['G_CLASSNAME'] == ''
+    assert Config().config['CHARTS'] == charts
     assert client.get('/config').get_json()['TEMP_SENSOR__G_CLASSNAME'] == ''
 
 
@@ -375,8 +388,8 @@ def test_removed_sensor_does_not_leak_labels_into_next_form(config_endpoint):
         removed_form = context()['form_config']
         assert 'Roof probe' not in removed_form.SENSOR_SLOT_choices['User Sensors'][59][1]
         assert 'Roof probe' in configured_form.SENSOR_SLOT_choices['User Sensors'][59][1]
-        assert 'Roof probe' not in removed_form.CHARTS__CUSTOM_SLOT_1.choices['User Sensors'][59][1]
-        assert 'Roof probe' in configured_form.CHARTS__CUSTOM_SLOT_1.choices['User Sensors'][59][1]
+        assert 'Roof probe' not in removed_form.FAN__TEMP_USER_VAR_SLOT.choices['User Sensors'][59][1]
+        assert 'Roof probe' in configured_form.FAN__TEMP_USER_VAR_SLOT.choices['User Sensors'][59][1]
 
 
 @pytest.mark.parametrize('letter', sensor_slots.SENSOR_LETTERS)
