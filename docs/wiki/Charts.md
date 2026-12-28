@@ -114,27 +114,27 @@ charts. Existing files, raw/FITS images, keograms, panoramas and circular-displa
 outputs are not changed, and measurements occur before chart compositing.
 The chart subsystem owns the capture adapter and its camera-history query.
 
-### Matplotlib dependency
+### Optional Matplotlib dependency
 
-Saved-image charts need `matplotlib>=3.5.3` in the capture virtual environment.
-It is listed in every supported requirements file, so new installs and the
-normal dependency setup install it. Existing installations can rerun that setup
-or `pip install "matplotlib>=3.5.3"` in the virtual environment. Matplotlib is
-imported only while a saved-image chart is drawn. With no saved-image charts
-selected (the default), or in focus mode, capture neither loads Matplotlib
-nor queries chart history. Web-only installations do not need it.
+Saved-image charts are optional and do not add Matplotlib to the standard runtime
+requirements. During `setup.sh`, choose **Saved-image Chart Rendering** to install
+Matplotlib and its compiled dependencies. This avoids imposing a large scientific
+package and potentially lengthy native build on installations that do not use
+the feature, especially older 32-bit Raspberry Pi systems. Existing installations
+can install it in the capture virtual environment with
+`pip install -r requirements/requirements_charts.txt`. If it is not installed,
+capture continues normally and logs the missing optional renderer when a saved-image
+chart is selected. Browser charts and the Charts history page do not require
+Matplotlib.
 
-On Raspberry Pi, Matplotlib and its compiled dependencies (`kiwisolver`,
-`contourpy`, `fonttools`) are normally installed from prebuilt
-[piwheels](https://www.piwheels.org/project/matplotlib/) wheels for 32-bit
-armv6l/armv7l and from PyPI wheels for 64-bit aarch64. That adds a few tens of
-megabytes of installed packages rather than a compile. If no wheel matches
-the system Python, pip builds from source; `setup.sh` already installs the
-FreeType and compiler packages this needs, but on a Pi Zero or Pi 1 the build
-can take a long time. The armv6l + Python 3.13 (Debian 13) combination already
-fails on the existing numpy pin, independently of Matplotlib. Rendering draws one
-small figure per selected chart (at most four) per capture, so leave saved-image
-charts off on very slow boards if capture time matters.
+On Raspberry Pi, Matplotlib and its compiled dependencies (`kiwisolver`, `contourpy`,
+`fonttools`) may be available from prebuilt [piwheels](https://www.piwheels.org/project/matplotlib/)
+wheels, depending on the OS and Python version. Where no compatible wheel exists,
+pip may need to build from source; on a Pi Zero or Pi 1 that can take a long time.
+The armv6l + Python 3.13 (Debian 13) combination already fails on the existing
+numpy pin, independently of Matplotlib. Rendering draws one small figure per
+selected chart (at most four) per capture, so leave saved-image charts off on
+very slow boards if capture time matters.
 
 A missing renderer is logged without stopping capture. Render failures log one
 traceback per consecutive failure sequence while capture keeps retrying; a
