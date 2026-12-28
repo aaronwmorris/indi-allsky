@@ -1,4 +1,5 @@
 import os
+import fcntl
 import errno
 import io
 import json
@@ -2334,12 +2335,7 @@ class ImageWorker(Process):
 
         #logger.info('Image filename: %s', filename)
 
-        if filename.exists():
-            logger.error('File exists: %s (skipping)', filename)
-            return latest_file, None
-
-
-        # Stage the archive in its destination directory for a same-filesystem atomic rename.
+        # Stage the archive in its destination directory for a same-filesystem atomic publish.
         # Stream from latest_file so large captures do not need to be held in memory.
         archive_tmp = tempfile.NamedTemporaryFile(
             mode='w+b', delete=False, dir=str(folder),
@@ -2358,34 +2354,45 @@ class ImageWorker(Process):
                 if archive_tmp.tell() != source_size:
                     raise OSError('Incomplete archive image copy')
 
-            # A hard link publishes the complete file atomically without replacing
-            # an archive another writer may have created since the earlier exists check.
             archive_tmp_path.chmod(0o644)
-            try:
-                os.link(str(archive_tmp_path), str(filename))
-            except FileExistsError:
-                logger.error('File exists: %s (skipping)', filename)
-                return latest_file, None
-            except OSError as e:
-                unsupported_link_errors = {
-                    errno.EPERM,
-                    errno.ENOTSUP,
-                    errno.EOPNOTSUPP,
-                    errno.EXDEV,
-                }
-                if e.errno not in unsupported_link_errors:
-                    raise
 
-                # Some supported image filesystems (notably FAT32) cannot
-                # create hard links. Recheck before the rename so an archive
-                # created since the initial check is not deliberately replaced.
+            # Hard links provide atomic no-overwrite publication where supported.
+            # On filesystems without hard-link support, serialize publishers using
+            # an advisory lock on the archive directory. Every current ImageWorker
+            # uses this lock, so the existence check and fallback rename are one
+            # protected operation rather than a check-then-replace race.
+            folder_fd = os.open(str(folder), os.O_RDONLY)
+            try:
+                fcntl.flock(folder_fd, fcntl.LOCK_EX)
                 if filename.exists():
                     logger.error('File exists: %s (skipping)', filename)
                     return latest_file, None
 
-                # The staged file is in the destination directory, so replace
-                # remains an atomic same-filesystem publication on these mounts.
-                os.replace(str(archive_tmp_path), str(filename))
+                try:
+                    os.link(str(archive_tmp_path), str(filename))
+                except FileExistsError:
+                    logger.error('File exists: %s (skipping)', filename)
+                    return latest_file, None
+                except OSError as e:
+                    unsupported_link_errors = {
+                        errno.EPERM,
+                        errno.ENOTSUP,
+                        errno.EOPNOTSUPP,
+                        errno.EXDEV,
+                    }
+                    if e.errno not in unsupported_link_errors:
+                        raise
+
+                    # The directory lock prevents another current publisher from
+                    # creating this name between the check above and atomic replace.
+                    if filename.exists():
+                        logger.error('File exists: %s (skipping)', filename)
+                        return latest_file, None
+
+                    os.replace(str(archive_tmp_path), str(filename))
+            finally:
+                fcntl.flock(folder_fd, fcntl.LOCK_UN)
+                os.close(folder_fd)
         finally:
             # The final name retains the completed file; remove the staging name.
             archive_tmp_path.unlink(missing_ok=True)
