@@ -590,21 +590,29 @@ def test_valid_zero_and_negative_readings_are_preserved():
 
 
 @pytest.mark.parametrize('include_timestamp', [False, True])
-def test_chart_timestamps_preserve_dates_values_gaps_and_legacy_format(include_timestamp):
-    from datetime import datetime
-    from types import SimpleNamespace
-
-    dates = [datetime(2026, 10, 4, 23, 59, 10), datetime(2026, 10, 5, 0, 0, 5), datetime(2026, 10, 6, 0, 0, 5)]
+def test_chart_timestamps_are_absolute_across_midnight(include_timestamp):
+    dates = [
+        datetime(2026, 10, 4, 23, 59, 10),
+        datetime(2026, 10, 5, 0, 0, 5),
+        datetime(2026, 10, 6, 0, 0, 5),
+    ]
     values = [20.4, None, 20.47]
-    readings = [SimpleNamespace(createDate=date, temp=0, stars_rolling=0, jsqm=0, gain=0, exposure=0,
-                                detections=0, data={'sensor_user_0': value}) for date, value in zip(dates, values)]
-    points = build_chart_data(readings, [{'id': 'sky', 'source': 'sensor_user_0'}],
-                              include_timestamp=include_timestamp)['sky']
+    readings = [
+        SimpleNamespace(createDate=date, temp=0, stars_rolling=0, jsqm=0, gain=0, exposure=0,
+                        detections=0, data={'sensor_user_0': value})
+        for date, value in zip(dates, values)
+    ]
+    points = build_chart_data(
+        readings, [{'id': 'sky', 'source': 'sensor_user_0'}],
+        include_timestamp=include_timestamp,
+    )['sky']
+    expected_timestamps = [date.timestamp() for date in dates]
     assert [point['y'] for point in points] == values
-    assert [point['x'] for point in points] == ['23:59:10', '00:00:05', '00:00:05']
+    assert [point['x'] for point in points] == expected_timestamps
+    assert points[1]['x'] - points[0]['x'] == 55
+    assert points[2]['x'] - points[1]['x'] == 86400
     if include_timestamp:
-        assert points[1]['timestamp'] - points[0]['timestamp'] == 55
-        assert points[2]['timestamp'] - points[1]['timestamp'] == 86400
+        assert [point['timestamp'] for point in points] == expected_timestamps
     else:
         assert all(set(point) == {'x', 'y'} for point in points)
 
@@ -687,6 +695,24 @@ def test_chart_save_enforces_image_chart_limits_without_overwriting_settings(key
         application.extensions['chart_preview_save'].assert_not_called()
     else:
         assert configuration['CHARTS'][key] == settings[key]
+
+
+def test_saved_charts_follow_configured_selection_order(monkeypatch):
+    import numpy
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    colors = iter([10, 20])
+    monkeypatch.setattr(
+        FigureCanvasAgg, 'buffer_rgba',
+        lambda canvas: numpy.full((336, 585, 4), [next(colors), 0, 0, 255], dtype=numpy.uint8),
+    )
+    image = numpy.full((1000, 1280, 3), 120, dtype=numpy.uint8)
+    render_saved_charts(
+        image, {'CHARTS': {'CUSTOM': [], 'SAVED_IMAGE_IDS': ['temp', 'jsqm']}},
+        [],
+    )
+    assert numpy.all(image[120:456, 16:601, 2] == 10)
+    assert numpy.all(image[120:456, 601:1186, 2] == 20)
 
 
 def test_saved_charts_disabled_leave_pixels_and_readings_untouched():
