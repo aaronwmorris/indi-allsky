@@ -721,6 +721,7 @@ def match_pairs(records, max_pair_seconds, checkpoint_callback=None):
                     key=lambda item: abs(item.timestamp - bad.timestamp),
                 )
             )
+
         if references:
             pairs.append(MatchedPair(bad=bad, references=tuple(references)))
         else:
@@ -1490,6 +1491,7 @@ def infer_detection_populations(
     elif numpy.all(raw_centroids[1] < raw_centroids[0]):
         purple_label = 0
     else:
+
         raise CalibrationError(
             'the possible higher-ratio population is not higher in all three '
             'purple-frame detector ratios'

@@ -38,8 +38,8 @@ const ye = Symbol.for("Atomico.suspense"), Wt = Symbol.for("Atomico.effect"), pe
 }, zt = (e) => $((t = Bt(e)) => t), H = () => $((e = Bt(A.c.host)) => e), Ht = () => A.c.update, ge = (e, t, n = 0) => {
   let s = {}, r = !1;
   const o = () => r, a = (d, i) => {
-    for (const m in s) {
-      const c = s[m];
+    for (const h in s) {
+      const c = s[h];
       c.effect && c.tag === d && (c.value = c.effect(c.value, i));
     }
   };
@@ -48,8 +48,8 @@ const ye = Symbol.for("Atomico.suspense"), Wt = Symbol.for("Atomico.effect"), pe
     let i;
     try {
       r = !1, i = d();
-    } catch (m) {
-      if (m !== ye) throw m;
+    } catch (h) {
+      if (h !== ye) throw h;
       r = !0;
     } finally {
       A.c = null;
@@ -58,7 +58,7 @@ const ye = Symbol.for("Atomico.suspense"), Wt = Symbol.for("Atomico.effect"), pe
   }, cleanEffects: (d) => (a(qt, d), () => (a(pe, d), () => {
     a(Wt, d);
   })), isSuspense: o };
-}, L = Symbol.for;
+}, x = Symbol.for;
 function Kt(e, t) {
   const n = e.length;
   if (n !== t.length) return !1;
@@ -103,7 +103,7 @@ class Gt extends Xt {
 }
 class De extends Xt {
 }
-const q = "Custom", Ce = null, ve = { true: 1, "": 1, 1: 1 };
+const W = "Custom", Ce = null, ve = { true: 1, "": 1, 1: 1 };
 function we(e, t, n, s, r) {
   const {
     type: o,
@@ -111,7 +111,7 @@ function we(e, t, n, s, r) {
     event: l,
     value: u,
     attr: d = Te(t)
-  } = n?.name != q && Y(n) && n != Ce ? n : { type: n }, i = o?.name === q && o.map, m = u != null ? o == Function || !k(u) ? () => u : u : null;
+  } = n?.name != W && Y(n) && n != Ce ? n : { type: n }, i = o?.name === W && o.map, h = u != null ? o == Function || !k(u) ? () => u : u : null;
   Object.defineProperty(e, t, {
     configurable: !0,
     /**
@@ -119,19 +119,19 @@ function we(e, t, n, s, r) {
      * @param {any} newValue
      */
     set(c) {
-      const f = this[t];
-      m && o != Boolean && c == null && (c = m());
-      const { error: g, value: b } = (i ? ke : Pe)(
+      const m = this[t];
+      h && o != Boolean && c == null && (c = h());
+      const { error: y, value: b } = (i ? ke : Pe)(
         o,
         c
       );
-      if (g && b != null)
+      if (y && b != null)
         throw new Gt(
           this,
           `The value defined for prop '${t}' must be of type '${o.name}'`,
           b
         );
-      f != b && (this._props[t] = b ?? void 0, this.update(), l && Qt(this, l), this.updated.then(() => {
+      m != b && (this._props[t] = b ?? void 0, this.update(), l && Qt(this, l), this.updated.then(() => {
         a && (this._ignoreAttr = d, Ee(this, o, d, this[t]), this._ignoreAttr = null);
       }));
     },
@@ -141,12 +141,12 @@ function we(e, t, n, s, r) {
     get() {
       return this._props[t];
     }
-  }), m && (r[t] = m()), s[d] = { prop: t, type: o };
+  }), h && (r[t] = h()), s[d] = { prop: t, type: o };
 }
 const Qt = (e, { type: t, base: n = CustomEvent, ...s }) => e.dispatchEvent(new n(t, s)), Te = (e) => e.replace(/([A-Z])/g, "-$1").toLowerCase(), Ee = (e, t, n, s) => s == null || t == Boolean && !s ? e.removeAttribute(n) : e.setAttribute(
   n,
-  t?.name === q && t?.serialize ? t?.serialize(s) : Y(s) ? JSON.stringify(s) : t == Boolean ? "" : s
-), Se = (e, t) => e == Boolean ? !!ve[t] : e == Number ? Number(t) : e == String ? t : e == Array || e == Object ? JSON.parse(t) : e.name == q ? t : (
+  t?.name === W && t?.serialize ? t?.serialize(s) : Y(s) ? JSON.stringify(s) : t == Boolean ? "" : s
+), Se = (e, t) => e == Boolean ? !!ve[t] : e == Number ? Number(t) : e == String ? t : e == Array || e == Object ? JSON.parse(t) : e.name == W ? t : (
   // TODO: If when defining reflect the prop can also be of type string?
   new e(t)
 ), ke = ({ map: e }, t) => {
@@ -185,14 +185,14 @@ const Ne = (e) => {
     async _setup() {
       if (this._props) return;
       this._props = {};
-      let i, m;
+      let i, h;
       this.mounted = new Promise(
-        (p) => this.mount = () => {
-          p(), i != this.parentNode && (m != i ? this.unmounted.then(this.update) : this.update()), i = this.parentNode;
+        (g) => this.mount = () => {
+          g(), i != this.parentNode && (h != i ? this.unmounted.then(this.update) : this.update()), i = this.parentNode;
         }
       ), this.unmounted = new Promise(
-        (p) => this.unmount = () => {
-          p(), (i != this.parentNode || !this.isConnected) && (c.cleanEffects(!0)()(), m = this.parentNode, i = null);
+        (g) => this.unmount = () => {
+          g(), (i != this.parentNode || !this.isConnected) && (c.cleanEffects(!0)()(), h = this.parentNode, i = null);
         }
       ), this.symbolId = this.symbolId || Symbol(), this.symbolIdParent = Symbol();
       const c = ge(
@@ -200,22 +200,22 @@ const Ne = (e) => {
         this,
         Ne(this)
       );
-      let f, g = !0;
+      let m, y = !0;
       const b = ct(this);
-      this.update = () => (f || (f = !0, this.updated = (this.updated || this.mounted).then(() => {
+      this.update = () => (m || (m = !0, this.updated = (this.updated || this.mounted).then(() => {
         try {
-          const p = c.load(this._render), y = c.cleanEffects();
-          return p && //@ts-ignore
-          p.render(this, this.symbolId, b), f = !1, g && !c.isSuspense() && (g = !1, !b && Oe(this)), y();
+          const g = c.load(this._render), p = c.cleanEffects();
+          return g && //@ts-ignore
+          g.render(this, this.symbolId, b), m = !1, y && !c.isSuspense() && (y = !1, !b && Oe(this)), p();
         } finally {
-          f = !1;
+          m = !1;
         }
       }).then(
         /**
          * @param {import("internal/hooks.js").CleanUseEffects} [cleanUseEffect]
          */
-        (p) => {
-          p && p();
+        (g) => {
+          g && g();
         }
       )), this.updated), this.update();
     }
@@ -231,29 +231,29 @@ const Ne = (e) => {
      * @param {(string|null)} oldValue
      * @param {(string|null)} value
      */
-    attributeChangedCallback(i, m, c) {
+    attributeChangedCallback(i, h, c) {
       if (n[i]) {
-        if (i === this._ignoreAttr || m === c) return;
-        const { prop: f, type: g } = n[i];
+        if (i === this._ignoreAttr || h === c) return;
+        const { prop: m, type: y } = n[i];
         try {
-          this[f] = Se(g, c);
+          this[m] = Se(y, c);
         } catch {
           throw new De(
             this,
-            `The value defined as attr '${i}' cannot be parsed by type '${g.name}'`,
+            `The value defined as attr '${i}' cannot be parsed by type '${y.name}'`,
             c
           );
         }
       } else
-        super.attributeChangedCallback(i, m, c);
+        super.attributeChangedCallback(i, h, c);
     }
     static get props() {
       return { ...super.props, ...a };
     }
     static get observedAttributes() {
       const i = super.observedAttributes || [];
-      for (const m in a)
-        we(this.prototype, m, a[m], n, s);
+      for (const h in a)
+        we(this.prototype, h, a[h], n, s);
       return Object.keys(n).concat(i);
     }
   }
@@ -281,7 +281,7 @@ const Vt = (e) => (t, n) => {
     ([s, r], o) => o ? (k(s) && s(), []) : [s || t(), r],
     e
   );
-}, I = Vt(Wt), Ue = Vt(qt);
+}, q = Vt(Wt), Ue = Vt(qt);
 class te extends Array {
   /**
    *
@@ -342,7 +342,7 @@ const dt = (e) => {
     ...t,
     detail: s
   })), n[e];
-}, it = L("atomico/options");
+}, it = x("atomico/options");
 globalThis[it] = globalThis[it] || {
   sheet: !!document.adoptedStyleSheets
 };
@@ -368,16 +368,16 @@ const K = globalThis[it], Ae = new Promise((e) => {
   cloneNode: 1,
   children: 1,
   key: 1
-}, W = {}, lt = [];
+}, B = {}, lt = [];
 class ut extends Text {
 }
-const Re = L("atomico/id"), R = L("atomico/type"), et = L("atomico/ref"), ee = L("atomico/vnode"), ne = () => {
+const Re = x("atomico/id"), R = x("atomico/type"), et = x("atomico/ref"), ee = x("atomico/vnode"), ne = () => {
 };
 function Ie(e, t, n) {
   return oe(this, e, t, n);
 }
 const se = (e, t, ...n) => {
-  const s = t || W;
+  const s = t || B;
   let { children: r } = s;
   if (r = r ?? (n.length ? n : lt), e === ne)
     return r;
@@ -421,20 +421,20 @@ function oe(e, t, n = Re, s, r) {
     e.type,
     e.is ? { is: e.is } : void 0
   )));
-  const a = t[n] ? t[n] : W, { vnode: l = W, cycle: u = 0 } = a;
+  const a = t[n] ? t[n] : B, { vnode: l = B, cycle: u = 0 } = a;
   let { fragment: d, handlers: i } = a;
-  const { children: m = lt, props: c = W } = l;
+  const { children: h = lt, props: c = B } = l;
   if (i = o ? {} : i || {}, e.static && !o) return t;
   if (e.shadow && !t.shadowRoot && // @ts-ignore
-  t.attachShadow({ mode: "open", ...e.shadow }), e.props != c && _e(t, c, e.props, i, r), e.children !== m) {
-    const f = e.shadow ? t.shadowRoot : t;
+  t.attachShadow({ mode: "open", ...e.shadow }), e.props != c && _e(t, c, e.props, i, r), e.children !== h) {
+    const m = e.shadow ? t.shadowRoot : t;
     d = Le(
       e.children,
       /**
        * @todo for hydration use attribute and send childNodes
        */
       d,
-      f,
+      m,
       n,
       // add support to foreignObject, children will escape from svg
       !u && s,
@@ -466,28 +466,28 @@ function Le(e, t, n, s, r, o) {
   e = e == null ? null : be(e) ? e : [e];
   const a = t || xe(n, r), { markStart: l, markEnd: u, keyes: d } = a;
   let i;
-  const m = d && /* @__PURE__ */ new Set();
+  const h = d && /* @__PURE__ */ new Set();
   let c = l;
-  if (e && Jt(e, (f) => {
-    if (typeof f == "object" && !f[R])
+  if (e && Jt(e, (m) => {
+    if (typeof m == "object" && !m[R])
       return;
-    const g = f[R] && f.key, b = d && g != null && d.get(g);
-    c != u && c === b ? m.delete(c) : c = c == u ? u : c.nextSibling;
-    const p = d ? b : c;
-    let y = p;
-    if (f[R])
-      y = oe(f, p, s, r, o);
+    const y = m[R] && m.key, b = d && y != null && d.get(y);
+    c != u && c === b ? h.delete(c) : c = c == u ? u : c.nextSibling;
+    const g = d ? b : c;
+    let p = g;
+    if (m[R])
+      p = oe(m, g, s, r, o);
     else {
-      const P = f + "";
-      !(y instanceof Text) || y instanceof ut ? y = new Text(P) : y.data != P && (y.data = P);
+      const P = m + "";
+      !(p instanceof Text) || p instanceof ut ? p = new Text(P) : p.data != P && (p.data = P);
     }
-    y != c && (d && m.delete(y), !p || d ? (n.insertBefore(y, c), d && c != u && m.add(c)) : p == u ? n.insertBefore(y, u) : (n.replaceChild(y, p), c = y)), g != null && (i = i || /* @__PURE__ */ new Map(), i.set(g, y));
+    p != c && (d && h.delete(p), !g || d ? (n.insertBefore(p, c), d && c != u && h.add(c)) : g == u ? n.insertBefore(p, u) : (n.replaceChild(p, g), c = p)), y != null && (i = i || /* @__PURE__ */ new Map(), i.set(y, p));
   }), c = c == u ? u : c.nextSibling, t && c != u)
     for (; c != u; ) {
-      const f = c;
-      c = c.nextSibling, f.remove();
+      const m = c;
+      c = c.nextSibling, m.remove();
     }
-  return m && m.forEach((f) => f.remove()), a.keyes = i, a;
+  return h && h.forEach((m) => m.remove()), a.keyes = i, a;
 }
 function _e(e, t, n, s, r) {
   for (const o in t)
@@ -574,14 +574,14 @@ const Be = se("host", { style: "display: contents" }), re = "value", ht = (e, t)
       }
     }), o;
   }), r = Ht();
-  return I(() => {
+  return q(() => {
     Ae.then(
       () => t({
         id: e,
         connect: s
       })
     );
-  }, [e]), I(() => {
+  }, [e]), q(() => {
     if (n)
       return n.on(r);
   }, [n]), n?.current || e[re];
@@ -625,7 +625,7 @@ function We(e) {
     return t.textContent = e, t;
   }
 }
-const h = (e, t, n) => (t == null ? t = { key: n } : t.key = n, se(e, t)), S = h, yt = Z`*,*:before,*:after{box-sizing:border-box}button{padding:0;touch-action:manipulation;cursor:pointer;user-select:none}`, pt = Z`.vh{position:absolute;transform:scale(0)}`;
+const f = (e, t, n) => (t == null ? t = { key: n } : t.key = n, se(e, t)), S = f, yt = Z`*,*:before,*:after{box-sizing:border-box}button{padding:0;touch-action:manipulation;cursor:pointer;user-select:none}`, pt = Z`.vh{position:absolute;transform:scale(0)}`;
 let Ft = !1;
 function qe(e) {
   return e === 0 && !Ft && (Ft = !0, console.warn(
@@ -801,18 +801,18 @@ function tn({ props: e, context: t }) {
     page: u,
     locale: d,
     focusedDate: i,
-    formatWeekday: m
-  } = t, c = l ?? gt(), f = Rt(Ve, s, d), g = T(
-    () => ({ weekday: m }),
-    [m]
-  ), b = Rt(g, s, d), p = Q(Qe, d), y = T(
+    formatWeekday: h
+  } = t, c = l ?? gt(), m = Rt(Ve, s, d), y = T(
+    () => ({ weekday: h }),
+    [h]
+  ), b = Rt(y, s, d), g = Q(Qe, d), p = T(
     () => u.start.add({ months: n }),
     [u, n]
   );
-  ht(G, { type: "date", value: y, locale: d });
+  ht(G, { type: "date", value: p, locale: d });
   const P = T(
-    () => Je(y, s),
-    [y, s]
+    () => Je(p, s),
+    [p, s]
   ), V = E("focusday", st), le = E("selectday", st), ue = E("hoverday", st);
   function Et(D) {
     V(X(D, o, a));
@@ -850,56 +850,56 @@ function tn({ props: e, context: t }) {
     Et(v), D.preventDefault();
   }
   function fe(D) {
-    const v = y.equals(D);
+    const v = p.equals(D);
     if (!t.showOutsideDays && !v)
       return;
-    const he = D.equals(i), St = D.equals(c), j = w(D), B = r?.(j), kt = !It(D, o, a);
+    const he = D.equals(i), St = D.equals(c), _ = w(D), j = r?.(_), kt = !It(D, o, a);
     let Pt = "", U;
     if (t.type === "range") {
       const [F, tt] = t.value, Nt = F?.equals(D), Ot = tt?.equals(D);
       U = F && tt && It(D, F, tt), Pt = `${Nt ? "range-start" : ""} ${Ot ? "range-end" : ""} ${U && !Nt && !Ot ? "range-inner" : ""}`;
     } else t.type === "multi" ? U = t.value.some((F) => F.equals(D)) : U = t.value?.equals(D);
-    const Mt = j.getUTCDay();
+    const Mt = _.getUTCDay();
     return {
       part: `${`button day day-${Mt === 0 ? "0 day-7" : Mt} ${// we don't want outside days to ever be shown as selected
-      v ? U ? "selected" : "" : "outside"} ${B ? "disallowed" : ""} ${St ? "today" : ""} ${t.getDayParts?.(j) ?? ""}`} ${Pt}`,
+      v ? U ? "selected" : "" : "outside"} ${j ? "disallowed" : ""} ${St ? "today" : ""} ${t.getDayParts?.(_) ?? ""}`} ${Pt}`,
       tabindex: v && he ? 0 : -1,
       disabled: kt,
-      "aria-disabled": B ? "true" : void 0,
+      "aria-disabled": j ? "true" : void 0,
       "aria-pressed": v && U,
       "aria-current": St ? "date" : void 0,
-      "aria-label": p.format(j),
+      "aria-label": g.format(_),
       onkeydown: de,
       onclick() {
-        B || le(D), Et(D);
+        j || le(D), Et(D);
       },
       onmouseover() {
-        !B && !kt && ue(D);
+        !j && !kt && ue(D);
       }
     };
   }
   return {
     weeks: P,
-    yearMonth: y,
-    daysLong: f,
+    yearMonth: p,
+    daysLong: m,
     daysVisible: b,
     getDayProps: fe
   };
 }
-const ot = gt(), _ = mt({
+const ot = gt(), L = mt({
   type: "date",
   firstDayOfWeek: 1,
   focusedDate: ot,
   page: { start: ot.toPlainYearMonth(), end: ot.toPlainYearMonth() }
 });
-customElements.define("calendar-ctx", _);
-const x = N(
+customElements.define("calendar-ctx", L);
+const I = N(
   (e) => {
     const t = J(G), n = T(() => {
       const o = {};
       return e.year && (o.year = e.year), e.month && (o.month = e.month), o;
     }, [e.year, e.month]), s = Q(n, t.locale), r = t.type === "range" ? s.formatRange(w(t.value.start), w(t.value.end)) : s.format(w(t.value));
-    return /* @__PURE__ */ h("host", { shadowDom: !0, children: r });
+    return /* @__PURE__ */ f("host", { shadowDom: !0, children: r });
   },
   {
     props: {
@@ -916,31 +916,31 @@ const x = N(
     }
   }
 );
-customElements.define("calendar-heading", x);
+customElements.define("calendar-heading", I);
 const en = (e, t) => (t + e) % 7, nn = N(
   (e) => {
-    const t = J(_), n = zt(), s = tn({ props: e, context: t });
+    const t = J(L), n = zt(), s = tn({ props: e, context: t });
     function r() {
       n.current.querySelector("button[tabindex='0']")?.focus();
     }
     return /* @__PURE__ */ S("host", { shadowDom: !0, focus: r, children: [
-      /* @__PURE__ */ h(x, { month: "long", id: "h", class: "vh" }),
-      /* @__PURE__ */ h("slot", { name: "heading", part: "heading", children: /* @__PURE__ */ h(x, { month: "long", "aria-hidden": "true" }) }),
+      /* @__PURE__ */ f(I, { month: "long", id: "h", class: "vh" }),
+      /* @__PURE__ */ f("slot", { name: "heading", part: "heading", children: /* @__PURE__ */ f(I, { month: "long", "aria-hidden": "true" }) }),
       /* @__PURE__ */ S("table", { ref: n, "aria-labelledby": "h", part: "table", children: [
         /* @__PURE__ */ S("colgroup", { children: [
-          t.showWeekNumbers && /* @__PURE__ */ h("col", { part: "col-weeknumber" }),
-          /* @__PURE__ */ h("col", { part: "col-1" }),
-          /* @__PURE__ */ h("col", { part: "col-2" }),
-          /* @__PURE__ */ h("col", { part: "col-3" }),
-          /* @__PURE__ */ h("col", { part: "col-4" }),
-          /* @__PURE__ */ h("col", { part: "col-5" }),
-          /* @__PURE__ */ h("col", { part: "col-6" }),
-          /* @__PURE__ */ h("col", { part: "col-7" })
+          t.showWeekNumbers && /* @__PURE__ */ f("col", { part: "col-weeknumber" }),
+          /* @__PURE__ */ f("col", { part: "col-1" }),
+          /* @__PURE__ */ f("col", { part: "col-2" }),
+          /* @__PURE__ */ f("col", { part: "col-3" }),
+          /* @__PURE__ */ f("col", { part: "col-4" }),
+          /* @__PURE__ */ f("col", { part: "col-5" }),
+          /* @__PURE__ */ f("col", { part: "col-6" }),
+          /* @__PURE__ */ f("col", { part: "col-7" })
         ] }),
-        /* @__PURE__ */ h("thead", { children: /* @__PURE__ */ S("tr", { part: "tr head", children: [
-          t.showWeekNumbers && /* @__PURE__ */ h("th", { part: "th weeknumber", children: /* @__PURE__ */ S("slot", { name: "weeknumber", children: [
-            /* @__PURE__ */ h("span", { class: "vh", children: "Week" }),
-            /* @__PURE__ */ h("span", { "aria-hidden": "true", children: "#" })
+        /* @__PURE__ */ f("thead", { children: /* @__PURE__ */ S("tr", { part: "tr head", children: [
+          t.showWeekNumbers && /* @__PURE__ */ f("th", { part: "th weeknumber", children: /* @__PURE__ */ S("slot", { name: "weeknumber", children: [
+            /* @__PURE__ */ f("span", { class: "vh", children: "Week" }),
+            /* @__PURE__ */ f("span", { "aria-hidden": "true", children: "#" })
           ] }) }),
           s.daysLong.map((o, a) => {
             const l = en(t.firstDayOfWeek, a);
@@ -950,18 +950,18 @@ const en = (e, t) => (t + e) % 7, nn = N(
                 part: `th day day-${l === 0 ? "0 day-7" : l}`,
                 scope: "col",
                 children: [
-                  /* @__PURE__ */ h("span", { class: "vh", children: o }),
-                  /* @__PURE__ */ h("span", { "aria-hidden": "true", children: s.daysVisible[a] })
+                  /* @__PURE__ */ f("span", { class: "vh", children: o }),
+                  /* @__PURE__ */ f("span", { "aria-hidden": "true", children: s.daysVisible[a] })
                 ]
               }
             );
           })
         ] }) }),
-        /* @__PURE__ */ h("tbody", { children: s.weeks.map((o, a) => /* @__PURE__ */ S("tr", { part: "tr week", children: [
-          t.showWeekNumbers && /* @__PURE__ */ h("th", { class: "num", part: "th weeknumber", scope: "row", children: He(o[0]) }),
+        /* @__PURE__ */ f("tbody", { children: s.weeks.map((o, a) => /* @__PURE__ */ S("tr", { part: "tr week", children: [
+          t.showWeekNumbers && /* @__PURE__ */ f("th", { class: "num", part: "th weeknumber", scope: "row", children: He(o[0]) }),
           o.map((l, u) => {
             const d = s.getDayProps(l);
-            return /* @__PURE__ */ h("td", { part: "td", children: d && /* @__PURE__ */ h("button", { class: "num", ...d, children: l.day }) }, u);
+            return /* @__PURE__ */ f("td", { part: "td", children: d && /* @__PURE__ */ f("button", { class: "num", ...d, children: l.day }) }, u);
           })
         ] }, a)) })
       ] })
@@ -983,19 +983,19 @@ const en = (e, t) => (t + e) % 7, nn = N(
 );
 customElements.define("calendar-month", nn);
 function Lt(e) {
-  return /* @__PURE__ */ h(
+  return /* @__PURE__ */ f(
     "button",
     {
       part: `button ${e.name} ${e.onclick ? "" : "disabled"}`,
       onclick: e.onclick,
       "aria-disabled": e.onclick ? null : "true",
-      children: /* @__PURE__ */ h("slot", { name: e.name, children: e.children })
+      children: /* @__PURE__ */ f("slot", { name: e.name, children: e.children })
     }
   );
 }
 function Ct(e) {
-  return /* @__PURE__ */ h(
-    _,
+  return /* @__PURE__ */ f(
+    L,
     {
       value: {
         ...e,
@@ -1005,8 +1005,8 @@ function Ct(e) {
       onfocusday: e.onFocus,
       onhoverday: e.onHover,
       children: /* @__PURE__ */ S("div", { role: "group", "aria-labelledby": "h", part: "container", children: [
-        /* @__PURE__ */ h(
-          x,
+        /* @__PURE__ */ f(
+          I,
           {
             month: "long",
             year: "numeric",
@@ -1017,11 +1017,11 @@ function Ct(e) {
           }
         ),
         /* @__PURE__ */ S("div", { part: "header", children: [
-          /* @__PURE__ */ h(Lt, { name: "previous", onclick: e.previous, children: "Previous" }),
-          /* @__PURE__ */ h("slot", { part: "heading", name: "heading", children: /* @__PURE__ */ h(x, { year: "numeric", "aria-hidden": "true" }) }),
-          /* @__PURE__ */ h(Lt, { name: "next", onclick: e.next, children: "Next" })
+          /* @__PURE__ */ f(Lt, { name: "previous", onclick: e.previous, children: "Previous" }),
+          /* @__PURE__ */ f("slot", { part: "heading", name: "heading", children: /* @__PURE__ */ f(I, { year: "numeric", "aria-hidden": "true" }) }),
+          /* @__PURE__ */ f(Lt, { name: "next", onclick: e.next, children: "Next" })
         ] }),
-        /* @__PURE__ */ h("slot", { part: "months" })
+        /* @__PURE__ */ f("slot", { part: "months" })
       ] })
     }
   );
@@ -1107,30 +1107,29 @@ function sn({
 }) {
   const a = e === "single" ? 1 : n, [l, u] = dt(
     () => _t(t.toPlainYearMonth(), n, e)
-  ), d = E("pagechange"), i = (c) => {
-    const f = _t(l.start.add({ months: c }), n, e);
-    u(f), d({
-      start: w(f.start),
-      end: w(Dt(f.end))
+  ), d = E("pagechange"), i = (c, m = l.start) => {
+    const y = rt(m, c.toPlainYearMonth());
+    return y >= 0 && y < n;
+  }, h = (c, m = !1) => {
+    const y = _t(l.start.add({ months: c }), n, e);
+    if (u(y), m && !i(t, y.start)) {
+      const b = rt(t.toPlainYearMonth(), y.start);
+      o(t.add({ months: b }));
+    }
+    d({
+      start: w(y.start),
+      end: w(Dt(y.end))
     });
-  }, m = (c) => {
-    const f = rt(l.start, c.toPlainYearMonth());
-    return f >= 0 && f < n;
   };
-  return I(() => {
-    if (m(t))
-      return;
-    const c = rt(t.toPlainYearMonth(), l.start);
-    o(t.add({ months: c }));
-  }, [l.start]), I(() => {
-    if (m(t))
+  return q(() => {
+    if (i(t))
       return;
     const c = rt(l.start, t.toPlainYearMonth());
-    i(c === -1 ? -a : c === n ? a : Math.floor(c / n) * n);
+    h(c === -1 ? -a : c === n ? a : Math.floor(c / n) * n);
   }, [t, a, n]), {
     page: l,
-    previous: !r || !m(r) ? () => i(-a) : void 0,
-    next: !s || !m(s) ? () => i(a) : void 0
+    previous: !r || !i(r) ? () => h(-a, !0) : void 0,
+    next: !s || !i(s) ? () => h(a, !0) : void 0
   };
 }
 function Tt({
@@ -1140,40 +1139,40 @@ function Tt({
   focusedDate: s,
   setFocusedDate: r
 }) {
-  const [o] = M("min"), [a] = M("max"), [l] = M("today"), u = E("focusday"), d = E("change"), i = T(
+  const [o] = M("min"), [a] = M("max"), [l] = M("today"), u = E("focusday"), d = E("change", { bubbles: !0 }), i = T(
     () => X(s ?? l ?? gt(), o, a),
     [s, l, o, a]
   );
-  function m(y) {
-    r(y), u(w(y));
+  function h(p) {
+    r(p), u(w(p));
   }
-  const { next: c, previous: f, page: g } = sn({
+  const { next: c, previous: m, page: y } = sn({
     pageBy: t,
     focusedDate: i,
     months: e,
     min: o,
     max: a,
-    goto: m
+    goto: h
   });
-  ht(G, { type: "range", value: g, locale: n });
+  ht(G, { type: "range", value: y, locale: n });
   const b = H();
-  function p(y) {
-    const P = y?.target ?? "day";
-    P === "day" ? b.current.querySelectorAll("calendar-month").forEach((V) => V.focus(y)) : b.current.shadowRoot.querySelector(`[part~='${P}']`).focus(y);
+  function g(p) {
+    const P = p?.target ?? "day";
+    P === "day" ? b.current.querySelectorAll("calendar-month").forEach((V) => V.focus(p)) : b.current.shadowRoot.querySelector(`[part~='${P}']`).focus(p);
   }
   return {
-    page: g,
+    page: y,
     focusedDate: i,
     dispatch: d,
-    onFocus(y) {
-      y.stopPropagation(), m(y.detail), setTimeout(p);
+    onFocus(p) {
+      p.stopPropagation(), h(p.detail), setTimeout(g);
     },
     min: o,
     max: a,
     today: l,
     next: c,
-    previous: f,
-    focus: p
+    previous: m,
+    focus: g
   };
 }
 const on = N(
@@ -1186,7 +1185,7 @@ const on = N(
     function a(l) {
       n(l.detail), o.dispatch();
     }
-    return /* @__PURE__ */ h("host", { shadowDom: !0, focus: o.focus, children: /* @__PURE__ */ h(
+    return /* @__PURE__ */ f("host", { shadowDom: !0, focus: o.focus, children: /* @__PURE__ */ f(
       Ct,
       {
         ...e,
@@ -1202,8 +1201,8 @@ const on = N(
 customElements.define("calendar-date", on);
 function ce(e) {
   return /* @__PURE__ */ S(ne, { children: [
-    /* @__PURE__ */ h("label", { part: "label", for: "s", children: /* @__PURE__ */ h("slot", { name: "label", children: e.label }) }),
-    /* @__PURE__ */ h("select", { id: "s", part: "select", onchange: e.onChange, children: e.options.map((t) => /* @__PURE__ */ h("option", { part: "option", ...t })) })
+    /* @__PURE__ */ f("label", { part: "label", for: "s", children: /* @__PURE__ */ f("slot", { name: "label", children: e.label }) }),
+    /* @__PURE__ */ f("select", { id: "s", part: "select", onchange: e.onChange, children: e.options.map((t) => /* @__PURE__ */ f("option", { part: "option", ...t })) })
   ] });
 }
 const ie = [yt, pt];
@@ -1211,24 +1210,24 @@ function rn(e, t) {
   return Array.from({ length: e }, (n, s) => t(s));
 }
 function an(e) {
-  const { min: t, max: n, focusedDate: s } = J(_), r = E("focusday", { bubbles: !0 }), o = s.toPlainYearMonth(), a = o.year, l = Math.floor(e.maxYears / 2), u = a - l, d = a + (e.maxYears - l - 1), i = Math.max(u, t?.year ?? -1 / 0), m = Math.min(d, n?.year ?? 1 / 0), c = rn(m - i + 1, (g) => {
-    const b = i + g;
+  const { min: t, max: n, focusedDate: s } = J(L), r = E("focusday", { bubbles: !0 }), o = s.toPlainYearMonth(), a = o.year, l = Math.floor(e.maxYears / 2), u = a - l, d = a + (e.maxYears - l - 1), i = Math.max(u, t?.year ?? -1 / 0), h = Math.min(d, n?.year ?? 1 / 0), c = rn(h - i + 1, (y) => {
+    const b = i + y;
     return {
       label: `${b}`,
       value: `${b}`,
       selected: b === o.year
     };
   });
-  function f(g) {
-    const p = parseInt(g.currentTarget.value) - o.year;
-    r(s.add({ years: p }));
+  function m(y) {
+    const g = parseInt(y.currentTarget.value) - o.year;
+    r(s.add({ years: g }));
   }
-  return { options: c, onChange: f };
+  return { options: c, onChange: m };
 }
 const cn = N(
   (e) => {
     const t = an(e);
-    return /* @__PURE__ */ h("host", { shadowDom: !0, children: /* @__PURE__ */ h(ce, { label: "Year", ...t }) });
+    return /* @__PURE__ */ f("host", { shadowDom: !0, children: /* @__PURE__ */ f(ce, { label: "Year", ...t }) });
   },
   {
     props: {
@@ -1239,36 +1238,36 @@ const cn = N(
 );
 customElements.define("calendar-select-year", cn);
 function ln(e) {
-  const { min: t, max: n, focusedDate: s, locale: r } = J(_), o = E("focusday", { bubbles: !0 }), a = T(
+  const { min: t, max: n, focusedDate: s, locale: r } = J(L), o = E("focusday", { bubbles: !0 }), a = T(
     () => ({ month: e.formatMonth }),
     [e.formatMonth]
   ), l = Q(a, r), u = T(() => {
-    const c = [], f = /* @__PURE__ */ new Date();
-    f.setUTCDate(1);
-    for (var g = 0; g < 12; g++) {
-      const b = (f.getUTCMonth() + 12) % 12;
-      c[b] = l.format(f), f.setUTCMonth(f.getUTCMonth() + 1);
+    const c = [], m = /* @__PURE__ */ new Date();
+    m.setUTCDate(1);
+    for (var y = 0; y < 12; y++) {
+      const b = (m.getUTCMonth() + 12) % 12;
+      c[b] = l.format(m), m.setUTCMonth(m.getUTCMonth() + 1);
     }
     return c;
-  }, [l]), d = s.toPlainYearMonth(), i = u.map((c, f) => {
-    const g = f + 1, b = d.add({ months: g - d.month }), p = t != null && O.compare(b, t) < 0 || n != null && O.compare(b, n) > 0;
+  }, [l]), d = s.toPlainYearMonth(), i = u.map((c, m) => {
+    const y = m + 1, b = d.add({ months: y - d.month }), g = t != null && O.compare(b, t) < 0 || n != null && O.compare(b, n) > 0;
     return {
       label: c,
-      value: `${g}`,
-      disabled: p,
-      selected: g === d.month
+      value: `${y}`,
+      disabled: g,
+      selected: y === d.month
     };
   });
-  function m(c) {
-    const g = parseInt(c.currentTarget.value) - d.month;
-    o(s.add({ months: g }));
+  function h(c) {
+    const y = parseInt(c.currentTarget.value) - d.month;
+    o(s.add({ months: y }));
   }
-  return { options: i, onChange: m };
+  return { options: i, onChange: h };
 }
 const un = N(
   (e) => {
     const t = ln(e);
-    return /* @__PURE__ */ h("host", { shadowDom: !0, children: /* @__PURE__ */ h(ce, { label: "Month", ...t }) });
+    return /* @__PURE__ */ f("host", { shadowDom: !0, children: /* @__PURE__ */ f(ce, { label: "Month", ...t }) });
   },
   {
     props: {
@@ -1289,20 +1288,20 @@ const jt = (e, t) => C.compare(e, t) < 0 ? [e, t] : [t, e], dn = N(
       setFocusedDate: r
     }), a = E("rangestart"), l = E("rangeend"), [u, d] = M(
       "tentative"
-    ), [i, m] = dt();
-    I(() => m(void 0), [u]);
-    function c(p) {
-      o.onFocus(p), f(p);
+    ), [i, h] = dt();
+    q(() => h(void 0), [u]);
+    function c(g) {
+      o.onFocus(g), m(g);
     }
-    function f(p) {
-      p.stopPropagation(), u && m(p.detail);
+    function m(g) {
+      g.stopPropagation(), u && h(g.detail);
     }
-    function g(p) {
-      const y = p.detail;
-      p.stopPropagation(), u ? (n(jt(u, y)), d(void 0), l(w(y)), o.dispatch()) : (d(y), a(w(y)));
+    function y(g) {
+      const p = g.detail;
+      g.stopPropagation(), u ? (n(jt(u, p)), d(void 0), l(w(p)), o.dispatch()) : (d(p), a(w(p)));
     }
     const b = u ? jt(u, i ?? u) : t;
-    return /* @__PURE__ */ h("host", { shadowDom: !0, focus: o.focus, children: /* @__PURE__ */ h(
+    return /* @__PURE__ */ f("host", { shadowDom: !0, focus: o.focus, children: /* @__PURE__ */ f(
       Ct,
       {
         ...e,
@@ -1310,8 +1309,8 @@ const jt = (e, t) => C.compare(e, t) < 0 ? [e, t] : [t, e], dn = N(
         type: "range",
         value: b,
         onFocus: c,
-        onHover: f,
-        onSelect: g
+        onHover: m,
+        onSelect: y
       }
     ) });
   },
@@ -1338,7 +1337,7 @@ const fn = N(
       const u = [...t], d = t.findIndex((i) => i.equals(l.detail));
       d < 0 ? u.push(l.detail) : u.splice(d, 1), n(u), o.dispatch();
     }
-    return /* @__PURE__ */ h("host", { shadowDom: !0, focus: o.focus, children: /* @__PURE__ */ h(
+    return /* @__PURE__ */ f("host", { shadowDom: !0, focus: o.focus, children: /* @__PURE__ */ f(
       Ct,
       {
         ...e,
@@ -1354,7 +1353,7 @@ const fn = N(
 customElements.define("calendar-multi", fn);
 export {
   on as CalendarDate,
-  x as CalendarHeading,
+  I as CalendarHeading,
   nn as CalendarMonth,
   fn as CalendarMulti,
   dn as CalendarRange,

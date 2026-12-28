@@ -75,6 +75,8 @@ def _make_worker(monkeypatch, config, states):
     )
 
     worker._initialize = lambda: None
+    worker._restoreDarkCaptureGeometry = lambda **_kwargs: None
+    worker.camera_ready = SimpleNamespace(set=lambda: None)
     worker._pre_run_tasks = lambda: worker._miscDb.setState('STATUS', constants.STATUS_RUNNING)
     worker.getCcdTemperature = lambda: None
     worker.getTelescopeRaDec = lambda: None
@@ -90,7 +92,16 @@ def _make_worker(monkeypatch, config, states):
         EXPOSURE_CURRENT=1.0,
         EXPOSURE_NEXT=1.0,
         GAIN_NEXT=0,
+        GAIN_MIN_NIGHT=0,
+        GAIN_MAX_NIGHT=100,
+        GAIN_MIN_MOONMODE=0,
+        GAIN_MAX_MOONMODE=100,
+        GAIN_MIN_DAY=0,
+        GAIN_MAX_DAY=100,
         BINNING_NEXT=1,
+        BINNING_NIGHT=1,
+        BINNING_MOONMODE=1,
+        BINNING_DAY=1,
     )
 
     return worker, status_calls

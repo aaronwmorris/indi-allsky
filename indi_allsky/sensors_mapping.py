@@ -6,6 +6,7 @@ import logging
 from typing import Dict, Any, List
 from datetime import datetime
 from . import constants
+from .sensor_slots import SENSOR_DEFAULTS, sensor_reading_count, sensor_slot_index
 
 logger = logging.getLogger('indi_allsky')
 
@@ -32,6 +33,7 @@ TYPE_UNIT_MAP = {
     constants.SENSOR_ATMOSPHERIC_PRESSURE: "hPa",
     constants.SENSOR_WIND_SPEED: "m/s",
     constants.SENSOR_PRECIPITATION: "mm",
+    constants.SENSOR_PRECIPITATION_RATE: "mm/h",
     constants.SENSOR_LIGHT_LUX: "lx",
     constants.SENSOR_FAN_SPEED: "rpm",
     constants.SENSOR_PERCENTAGE: "%",
@@ -64,6 +66,7 @@ TYPE_DEVICE_CLASS_MAP = {
     constants.SENSOR_ATMOSPHERIC_PRESSURE: "pressure",
     constants.SENSOR_WIND_SPEED: "wind_speed",
     constants.SENSOR_PRECIPITATION: "precipitation",
+    constants.SENSOR_PRECIPITATION_RATE: "precipitation_intensity",
     constants.SENSOR_LIGHT_LUX: "illuminance",
 }
 
@@ -88,6 +91,7 @@ def resolve_type_unit_map(config: Dict[str, Any] = None) -> Dict[str, str]:
         constants.SENSOR_ATMOSPHERIC_PRESSURE: PRESSURE_DISPLAY_UNIT_MAP.get(pressure_display, "hPa"),
         constants.SENSOR_WIND_SPEED: WINDSPEED_DISPLAY_UNIT_MAP.get(windspeed_display, "m/s"),
         constants.SENSOR_PRECIPITATION: "in" if temp_display == "f" else "mm",
+        constants.SENSOR_PRECIPITATION_RATE: "mm/h",
         constants.SENSOR_LIGHT_LUX: "lx",
         constants.SENSOR_FAN_SPEED: "rpm",
         constants.SENSOR_PERCENTAGE: "%",
@@ -111,24 +115,30 @@ def build_slot_label_map(config: Dict[str, Any]) -> Dict[int, Dict[str, Any]]:
 
     from .devices import sensors as indi_allsky_sensors
 
-    sensor_letters = ['A', 'B', 'C', 'D', 'E', 'F']
     temp_sensor_cfg = config.get('TEMP_SENSOR', {})
 
-    for letter in sensor_letters:
+    for letter, defaults in SENSOR_DEFAULTS.items():
         classname = temp_sensor_cfg.get(f'{letter}_CLASSNAME')
         if not classname:
             continue
 
-        label = temp_sensor_cfg.get(f'{letter}_LABEL', f'Sensor {letter}')
-        user_var_slot = temp_sensor_cfg.get(f'{letter}_USER_VAR_SLOT', f'sensor_user_{10 if letter=="A" else 20}')
-        title_template = temp_sensor_cfg.get(f'{letter}_TITLE_TEMPLATE', '{label:s} ({probe:s})')
+        label = temp_sensor_cfg.get(f'{letter}_LABEL', defaults['LABEL'])
+        user_var_slot = temp_sensor_cfg.get(f'{letter}_USER_VAR_SLOT', defaults['USER_VAR_SLOT'])
+        title_template = temp_sensor_cfg.get(f'{letter}_TITLE_TEMPLATE', defaults['TITLE_TEMPLATE'])
         pin_1_name = temp_sensor_cfg.get(f'{letter}_PIN_1', '')
 
         try:
+            try:
+                base_index = sensor_slot_index(user_var_slot)
+            except (KeyError, TypeError):
+                # Runtime replaces this driver with a zero-reading simulator,
+                # so do not advertise the configured driver's readings.
+                logger.error('Invalid slot %r for sensor %s; using simulator at %s',
+                             user_var_slot, letter, defaults['USER_VAR_SLOT'])
+                continue
             sensor_cls = getattr(indi_allsky_sensors, classname)
-            base_index = constants.SENSOR_INDEX_MAP.get(str(user_var_slot), 10)
+            count = sensor_reading_count(sensor_cls)
             labels = sensor_cls.get_labels(pin_1_name)
-            count = sensor_cls.METADATA.get('count', 1)
             types = sensor_cls.METADATA.get('types', [constants.SENSOR_TEMPERATURE] * count)
 
             for x in range(count):
@@ -151,6 +161,11 @@ def build_slot_label_map(config: Dict[str, Any]) -> Dict[int, Dict[str, Any]]:
                     "unit": type_unit_map.get(stype, ""),
                     "device_class": TYPE_DEVICE_CLASS_MAP.get(stype),
                 }
+                if classname == 'blinka_rain_sensor_wh_sp_rg':
+                    slot_map[slot_idx]["include_zero"] = True
+                    if stype == constants.SENSOR_PRECIPITATION:
+                        # The gauge always reports millimeters, even when temperature is in Fahrenheit.
+                        slot_map[slot_idx]["unit"] = "mm"
         except Exception as e:
             logger.error("Error building slot label for sensor %s (%s): %s", letter, classname, e)
 
@@ -168,7 +183,10 @@ def format_named_sensors(sensor_temp: List[float], sensor_user: List[float], con
     for idx, val in enumerate(sensor_user):
         if idx in slot_map:
             meta = slot_map[idx]
-            if val != 0.0 or idx in (0, 1, 4):
+            # Configured user sensor slots (>= 10) are only added to slot_map when
+            # explicitly configured, so always expose them even when their value is 0.0
+            # (e.g. idle AS3935 lightning counts, 0 wind/rain/lux, or 0.0 C readings).
+            if val != 0.0 or idx in (0, 1, 4) or idx >= 10 or meta.get("include_zero"):
                 named_sensors[meta["key"]] = {
                     "name": meta["name"],
                     "value": round(val, 2) if isinstance(val, float) else val,

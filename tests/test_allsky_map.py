@@ -131,9 +131,6 @@ def test_ping_oversized_png_transcoded_under_10mb(tmp_path, base_config):
 
     mock_im.convert.return_value.save.side_effect = fake_save
 
-    with patch('builtins.open', patch('builtins.open').__enter__()):
-        pass
-
     original_open = open
 
     def custom_open(path, mode='r', *args, **kwargs):

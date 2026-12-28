@@ -410,7 +410,8 @@ class KeogramGenerator(object):
 
 
     def trimEdges(self, keogram):
-        # if the rotation angle exceeds the diagonal angle of the original image, use the height as the hypotenuse
+        # If the rotation exceeds the image's diagonal angle, use the height
+        # as the hypotenuse.
         switch_angle = 90 - math.degrees(math.atan(self.original_height / self.original_width))
         #logger.info('Switch angle: %0.2f', switch_angle)
 
@@ -566,7 +567,11 @@ class KeogramGenerator(object):
         if self.config['TEXT_PROPERTIES']['PIL_FONT_FILE'] == 'custom':
             pillow_font_file_p = Path(self.config['TEXT_PROPERTIES']['PIL_FONT_CUSTOM'])
         else:
-            pillow_font_file_p = self.font_path.joinpath(self.config['TEXT_PROPERTIES']['PIL_FONT_FILE'])
+            font_filename = self.config['TEXT_PROPERTIES'].get('PIL_FONT_FILE') or 'fonts-freefont-ttf/FreeMonoBold.ttf'
+            pillow_font_file_p = self.font_path.joinpath(font_filename)
+
+        if not pillow_font_file_p.is_file():
+            pillow_font_file_p = self.font_path.joinpath('fonts-freefont-ttf/FreeMonoBold.ttf')
 
 
         pillow_font_size = self.config['TEXT_PROPERTIES']['PIL_FONT_SIZE']

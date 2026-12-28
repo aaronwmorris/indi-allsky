@@ -74,12 +74,15 @@ class BaseView(View):
         self.docker = bool(os.environ.get('INDIALLSKY_DOCKER'))
 
 
-    def cameraSetup(self, camera_id=None):
+    def cameraSetup(self, camera_id=None, *, include_sunset=True):
         if not self.camera:
             self.camera = self.getCameraById(camera_id)
 
         self.local_indi_allsky = self.camera.local
-        self.getSunSetDate()
+        self.sun_set_date = None
+        self.camera_is_night = True
+        if include_sunset:
+            self.getSunSetDate()
 
         self.daytime_capture = self.camera.daytime_capture
         self.daytime_capture_save = self.camera.daytime_capture_save
@@ -142,7 +145,8 @@ class BaseView(View):
     def getCameraPrivacyLatLong(self, camera):
         # reduce precision for privacy
         if self.indi_allsky_config.get('PRIVACY_MODE'):
-            return float(round(camera.latitude)), float(round(camera.longitude))
+            return tuple(float(round(value)) if value is not None else None
+                         for value in (camera.latitude, camera.longitude))
 
         return camera.latitude, camera.longitude
 
@@ -198,6 +202,9 @@ class BaseView(View):
         longitude = self.camera.longitude
         latitude = self.camera.latitude
         elevation = self.camera.elevation
+        if longitude is None or latitude is None or self.camera.nightSunAlt is None:
+            self.sun_set_date = None
+            return
 
         # this can be eventually removed
         if isinstance(elevation, type(None)):
@@ -218,17 +225,17 @@ class BaseView(View):
         obs.date = utcnow
 
         obs.horizon = math.radians(self.camera.nightSunAlt)
-        sun.compute(obs)
-
         try:
             self.sun_set_date = obs.next_setting(sun, use_center=True).datetime()
+            sun.compute(obs)
+            self.camera_is_night = sun.alt <= obs.horizon
             #app.logger.info('Sun set date: %s', self.sun_set_date)
         except ephem.AlwaysUpError:
-            # northern hemisphere
             self.sun_set_date = None
+            self.camera_is_night = False
         except ephem.NeverUpError:
-            # southern hemisphere
             self.sun_set_date = None
+            self.camera_is_night = True
 
 
     def get_indi_allsky_status(self):
@@ -683,6 +690,8 @@ class BaseView(View):
             'smoke_rating_status' : '',
         }
 
+        if not self.indi_allsky_config.get('SMOKE_ENABLE', True):
+            return data
 
         if not self.camera_data:
             data['smoke_rating'] = 'No data'
@@ -746,6 +755,7 @@ class BaseView(View):
 
     def get_image_data(self):
         if self.latest_image_entry:
+            image_metadata = self.latest_image_entry.data or dict()
             data = {
                 'exposure'        : self.latest_image_entry.exposure,
                 'exp_elapsed'     : self.latest_image_entry.exp_elapsed,
@@ -757,10 +767,8 @@ class BaseView(View):
                 'stars'           : self.latest_image_entry.stars,
                 'detections'      : self.latest_image_entry.detections,
                 'process_elapsed' : self.latest_image_entry.process_elapsed,
-                'camera_sqm_raw_mag' : self.latest_image_entry.data.get('camera_sqm_raw_mag', 0.0),
+                'camera_sqm_raw_mag' : image_metadata.get('camera_sqm_raw_mag', 0.0),
             }
-
-            image_metadata = self.latest_image_entry.data
         else:
             data = {
                 'exposure'        : 0.0,
@@ -790,6 +798,10 @@ class BaseView(View):
 
         for x in range(100, 110):
             data['sensor_user_{0:d}'.format(x)] = image_metadata.get('sensor_user_{0:d}'.format(x), 0.0)
+
+        data['wind_speed'] = data['sensor_user_{0:d}'.format(constants.SENSOR_USER_WIND_SPEED)]
+        data['rain_rate'] = data['sensor_user_{0:d}'.format(constants.SENSOR_USER_RAIN_RATE)]
+        data['rain_24h'] = data['sensor_user_{0:d}'.format(constants.SENSOR_USER_RAIN_24H)]
 
 
         # Only populate if there is valid data
@@ -848,8 +860,11 @@ class BaseView(View):
 
 
     def get_status_text(self, data):
+        smoke_enabled = self.indi_allsky_config.get('SMOKE_ENABLE', True)
         status_lines = list()
         for line in self.indi_allsky_config.get('WEB_STATUS_TEMPLATE', 'Status: {status:s}').splitlines():
+            if not smoke_enabled and '{smoke_rating' in line:
+                continue
             # encapsulate each line in a div
             status_lines.append('<div>{0:s}</div>'.format(line))
 
@@ -1211,6 +1226,7 @@ class TemplateView(BaseView):
             'username_text'      : self.get_user_info(),
             'login_disabled'     : self.login_disabled,
             'docker'             : self.docker,
+            'smoke__enable'      : int(bool(self.indi_allsky_config.get('SMOKE_ENABLE', True))),
         }
 
         # Expose the tool exactly where the server-side decorator will allow

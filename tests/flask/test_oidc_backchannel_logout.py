@@ -41,7 +41,8 @@ class MockImporter:
     def exec_module(self, module):
         pass
 
-sys.meta_path.insert(0, MockImporter())
+_mock_importer = MockImporter()
+sys.meta_path.append(_mock_importer)
 
 import os
 import time
@@ -51,9 +52,12 @@ from flask import Flask
 from flask_login import LoginManager
 
 template_config = Path(__file__).resolve().parents[2] / 'flask.json_template'
-os.environ['INDI_ALLSKY_FLASK_CONFIG'] = str(template_config)
+os.environ.setdefault('INDI_ALLSKY_FLASK_CONFIG', str(template_config))
 
 from indi_allsky.flask.auth_views import OIDCBackchannelLogoutView
+
+if _mock_importer in sys.meta_path:
+    sys.meta_path.remove(_mock_importer)
 
 
 class DummyInvalidKeyIdError(Exception):

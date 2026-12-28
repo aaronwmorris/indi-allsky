@@ -120,7 +120,7 @@ class IndiClientLibCameraGeneric(IndiClient):
             return
 
 
-        # Update shared gin value
+        # Update shared binning value
         self._expUtils.BINNING_CURRENT = bin_value
 
 
@@ -661,6 +661,7 @@ class IndiClientLibCameraGeneric(IndiClient):
             'max'     : self.ccd_device.max_gain,
             'step'    : None,
             'format'  : None,
+            'values'  : [],
         }
 
         ccdinfo['BINNING_INFO'] = {
