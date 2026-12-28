@@ -156,7 +156,10 @@ def custom_charts(config, camera_data=None):
         definitions = _normalize_structured_chart_definitions(metadata['chart_definitions'])
         if definitions is not None:
             return definitions
-        definitions = None
+        # Older camera records may still have the nine legacy slots. Without
+        # those keys, an unusable structured payload means there are no custom charts.
+        if not any('custom_chart_{0}_key'.format(index) in metadata for index in range(1, 10)):
+            return []
     else:
         has_legacy_metadata = any(
             'custom_chart_{0}_key'.format(index) in metadata for index in range(1, 10)
@@ -199,6 +202,20 @@ def _normalize_structured_chart_definitions(published):
             _warn_once('Skipping non-object chart definition at position %d', index)
             continue
 
+        source = definition.get('source')
+        # A syntactically plausible but out-of-range sensor index is stale
+        # camera metadata, not a usable chart to silently remap to another sensor.
+        if isinstance(source, str) and (
+            source.startswith('sensor_user_') or source.startswith('sensor_temp_')
+        ) and source not in SENSOR_SOURCES:
+            _warn_once('Skipping chart definition with unavailable source %r', source)
+            continue
+
+        minimum = definition.get('min')
+        if isinstance(minimum, (int, float)) and not isinstance(minimum, bool) and not math.isfinite(minimum):
+            _warn_once('Ignoring structured chart definitions because a minimum is non-finite')
+            return None
+
         identifier = definition.get('id')
         if (
             not isinstance(identifier, str)
@@ -210,12 +227,15 @@ def _normalize_structured_chart_definitions(published):
             while identifier in identifiers:
                 identifier = 'custom_{0}_{1}'.format(index, suffix)
                 suffix += 1
-            _warn_once('Replacing invalid chart id at position %d with %s', index, identifier)
+            _warn_once('Replacing invalid camera chart id at position %d with %s', index, identifier)
+        if identifier in identifiers:
+            _warn_once('Skipping duplicate chart id %r at position %d', identifier, index)
+            continue
         identifiers.add(identifier)
 
         result.append(_legacy_chart_definition(index, {
             'id': identifier,
-            'source': definition.get('source', 'sensor_user_{0}'.format(index + 9)),
+            'source': source if source is not None else 'sensor_user_{0}'.format(index + 9),
             'label': definition.get('label', ''),
             'min': definition.get('min', 0.0),
         }))
@@ -835,7 +855,7 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
                         median_interval = float(numpy.median(intervals)) if intervals else 1
                         visible_span = (positions[-1] - positions[0]) if len(positions) > 1 else 1
                         visible_span = visible_span or 1
-                        interval = max(visible_span / 80, min(median_interval, visible_span / 20))
+                        interval = max(visible_span / 80, min(median_interval, visible_span * .8))
                         # One collection draws far faster than a patch per frame with axes.bar.
                         half_width = interval * .4
                         axes.add_collection(PolyCollection([
