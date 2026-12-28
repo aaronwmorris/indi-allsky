@@ -222,6 +222,27 @@ def test_remote_legacy_metadata_overrides_migrated_local_definitions():
     assert custom_charts(config, dict(metadata, chart_definitions=[])) == []
     assert chart_definitions(config, metadata, is_local=True)[6]['id'] == 'sky'
 
+@pytest.mark.parametrize('source, minimum, expected_source, expected_minimum', [
+    ('unknown_sensor', -20, 'sensor_user_10', -20.0),
+    ('sensor_user_25', 'not-a-number', 'sensor_user_25', 0.0),
+    ('sensor_user_25', 'nan', 'sensor_user_25', 0.0),
+    ('sensor_user_25', float('inf'), 'sensor_user_25', 0.0),
+])
+def test_remote_legacy_chart_metadata_normalizes_unusable_values(
+        source, minimum, expected_source, expected_minimum, caplog):
+    metadata = {
+        'custom_chart_1_key': source,
+        'custom_chart_1_min': minimum,
+    }
+
+    with caplog.at_level(logging.WARNING, logger='indi_allsky'):
+        definitions = custom_charts({'CHARTS': {'CUSTOM': []}}, metadata)
+
+    assert definitions[0]['source'] == expected_source
+    assert definitions[0]['min'] == expected_minimum
+    assert 'Legacy chart slot 1' in caplog.text
+
+
 
 def test_local_definitions_override_stale_published_metadata():
     config = {'CHARTS': {'CUSTOM': [{'id': 'sky', 'source': 'sensor_user_12'}]}}
@@ -798,6 +819,24 @@ def test_capture_saved_history_selection_controls_database_window(saved_chart_wo
     assert [reading.data['sensor_user_0'] for reading in readings[:-1]] == [
         20 + age / 3600 for age in ages if age < history]
     worker.logger.exception.assert_not_called()
+
+
+def test_capture_discards_partial_chart_composition_when_later_chart_fails(saved_chart_worker):
+    import numpy
+
+    worker = saved_chart_worker
+    worker.config = {'CHARTS': {'CUSTOM': [], 'SAVED_IMAGE_IDS': ['temp']}}
+    original = worker.image_processor.image.copy()
+
+    def partially_render_then_fail(image, *args, **kwargs):
+        image[200:220, 20:40] = 0
+        raise RuntimeError('second chart failed')
+
+    worker.renderer.side_effect = partially_render_then_fail
+    worker.apply_saved_charts()
+
+    assert numpy.array_equal(worker.image_processor.image, original)
+    assert worker.logger.exception.call_count == 1
 
 
 def test_capture_keeps_saving_when_optional_raster_renderer_is_unavailable(saved_chart_worker):
