@@ -24,15 +24,13 @@ class ChartRow:
 
     def __init__(self, reading, sources):
         values = vars(reading)
-        self.image = SimpleNamespace(**values, sqm=values.get('jsqm'))
+        self.createDate = values.get('createDate')
+        self.jsqm = values.get('jsqm')
         self.stars_rolling = values.get('stars_rolling')
+        for name in ('temp', 'gain', 'exposure', 'detections'):
+            setattr(self, name, values.get(name))
         for index, source in enumerate(sources):
             setattr(self, 'chart_data_{0}'.format(index), (values.get('data') or {}).get(source))
-
-    def __getitem__(self, index):
-        assert index == 0
-        return self.image
-
 
 def production_chart_handler(config, readings, args, camera=None, latest_image=None, detection_mask=None):
     from sqlalchemy import and_, column, func
@@ -41,7 +39,7 @@ def production_chart_handler(config, readings, args, camera=None, latest_image=N
     owner = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'JsonChartView')
     methods = [node for node in owner.body if isinstance(node, ast.FunctionDef) and node.name in ('getChartData', 'get_objects')]
     query = MagicMock()
-    for name in ('options', 'add_columns', 'join', 'filter', 'order_by'):
+    for name in ('options', 'add_columns', 'with_entities', 'join', 'filter', 'order_by'):
         getattr(query, name).return_value = query
     query.__iter__.side_effect = lambda: (ChartRow(reading, query.data_projection.keys) for reading in readings)
     query.first.return_value = latest_image
@@ -69,7 +67,7 @@ def production_chart_handler(config, readings, args, camera=None, latest_image=N
     chart_logger = MagicMock()
     namespace = {'request': SimpleNamespace(args=args), 'datetime': datetime, 'timedelta': timedelta,
                  'IndiAllSkyDbImageTable': image, 'IndiAllSkyDbCameraTable': SimpleNamespace(id=column('camera_id')),
-                 'and_': and_, 'func': func, 'defer': lambda column: None, 'BUILTIN_CHARTS': BUILTIN_CHARTS,
+                 'and_': and_, 'func': func, 'BUILTIN_CHARTS': BUILTIN_CHARTS,
                  'build_chart_data': build_chart_data, 'chart_definitions': chart_definitions,
                  'app': SimpleNamespace(logger=chart_logger)}
     exec(compile(ast.Module(body=methods, type_ignores=[]), 'production-chart-handler', 'exec'), namespace)
@@ -185,10 +183,14 @@ def test_render_capture_charts_queries_only_rows_after_cached_capture(monkeypatc
         database_rows[0].createDate, database_rows[1].createDate, first.exp_date,
     ]
 
-    database_rows.append(SimpleNamespace(
-        createDate=start + timedelta(seconds=110), jsqm=3, stars=40,
-        temp=12, gain=1, exposure=1, detections=0,
-    ))
+    # The first capture's database row is committed after the first chart
+    # query. Its timestamp must still be picked up on the next incremental read.
+    database_rows.extend([
+        SimpleNamespace(createDate=start + timedelta(seconds=100), jsqm=1, stars=30,
+                        temp=10, gain=1, exposure=1, detections=0),
+        SimpleNamespace(createDate=start + timedelta(seconds=110), jsqm=3, stars=40,
+                        temp=12, gain=1, exposure=1, detections=0),
+    ])
     ImageModel.query = Query(database_rows)
     second = capture(start + timedelta(seconds=115), 50)
     charts_module.render_capture_charts(
@@ -198,7 +200,7 @@ def test_render_capture_charts_queries_only_rows_after_cached_capture(monkeypatc
         value for name, operation, value in ImageModel.query.filters
         if name == 'createDate' and operation == 'gt'
     )
-    assert second_query_start == first.exp_date
+    assert second_query_start == database_rows[1].createDate
     assert [reading.createDate for reading in rendered[-1]] == [
         database_rows[0].createDate, database_rows[1].createDate,
         first.exp_date, database_rows[-1].createDate, second.exp_date,
@@ -229,6 +231,7 @@ def test_capture_chart_history_cache_retains_all_points_and_expires_by_time():
     )
     assert retained['point_count'] == 505
     assert retained['last_date'] == start + timedelta(seconds=1005)
+    assert retained['database_cursor'] == start + timedelta(seconds=1004)
     assert retained['recent_stars'] == [1001, 1002, 1003, 1004, 1005]
 
 
