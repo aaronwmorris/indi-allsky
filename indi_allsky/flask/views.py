@@ -3273,7 +3273,7 @@ class JsonChartView(JsonView):
         # Select only the scalar values used by the chart renderer. Returning ORM
         # image objects here allocates and populates every mapped column for every
         # historical frame, even though the chart path needs only this projection.
-        chart_query = IndiAllSkyDbImageTable.query\\
+        chart_query = IndiAllSkyDbImageTable.query\
             .with_entities(
                 IndiAllSkyDbImageTable.createDate,
                 IndiAllSkyDbImageTable.sqm.label('jsqm'),
@@ -3285,15 +3285,15 @@ class JsonChartView(JsonView):
                 IndiAllSkyDbImageTable.exposure,
                 IndiAllSkyDbImageTable.detections,
                 *(column for _, _, column in data_columns),
-            )\\
-            .join(IndiAllSkyDbCameraTable)\\
+            )\
+            .join(IndiAllSkyDbCameraTable)\
             .filter(
                 and_(
                     IndiAllSkyDbCameraTable.id == camera_id,
                     IndiAllSkyDbImageTable.createDate > ts_minus_seconds,
                     IndiAllSkyDbImageTable.createDate < ts_dt,
                 )
-            )\\
+            )\
             .order_by(IndiAllSkyDbImageTable.createDate.asc())
 
         readings = []
