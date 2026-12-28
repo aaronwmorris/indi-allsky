@@ -565,7 +565,7 @@ def test_detection_bars_use_typical_frame_interval_not_single_outlier(monkeypatc
 
     monkeypatch.setattr(Axes, 'bar', record_bar)
     start = datetime(2026, 10, 4, 20, 30)
-    offsets = (0, 60, 120, 121, 180)
+    offsets = (0, 60, 120, 121, 181)
     readings = [
         SimpleNamespace(createDate=start + timedelta(seconds=offset), temp=None,
                         stars_rolling=None, jsqm=None, exposure=None, gain=None,
