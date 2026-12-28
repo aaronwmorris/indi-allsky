@@ -301,6 +301,17 @@ def test_migration_normalizes_null_saved_image_history_to_overlay_history():
     assert migrated['SAVED_IMAGE_HISTORY_SECONDS'] == 1800
 
 
+def test_migration_replaces_invalid_stored_custom_definitions():
+    migrated = migrate_chart_configuration({'CHARTS': {
+        'CUSTOM': {'invalid': 'shape'},
+        'CUSTOM_SLOT_1': 'sensor_user_25',
+        'CUSTOM_SLOT_1_MIN': -20,
+    }})
+    assert migrated['CUSTOM'][0] == {
+        'id': 'custom_1', 'source': 'sensor_user_25', 'label': '', 'min': -20.0,
+    }
+
+
 
 def test_remote_legacy_metadata_overrides_migrated_local_definitions():
     config = {'CHARTS': {'CUSTOM': [{'id': 'sky', 'source': 'sensor_user_25'}],
