@@ -24,7 +24,7 @@ class IndiAllskyScnr(object):
 
         self._night = None
 
-        self.amount = self.config.get('SCNR_AMOUNT', 0.50)  # not currently used
+        self.amount = self.config.get('SCNR_AMOUNT', 0.50)  # not used by selectable SCNR algorithms
 
         self._mtf_lut = None
 

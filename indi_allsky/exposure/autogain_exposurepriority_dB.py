@@ -73,7 +73,7 @@ class IndiAllSky_Exposure_AutoGain_ExposurePriority_dB_Base(IndiAllSky_Exposure_
         #logger.warning('Next calculated exposure: %0.6f', next_exposure)
 
         # the next exposure may be higher than the maximum exposure
-        # this exposure will be used to calulate a gain adjustment instead
+        # this exposure will be used to calculate a gain adjustment instead
 
         current_gain_dB = self.gain2dB(current_gain)
 
@@ -215,7 +215,7 @@ class IndiAllSky_Exposure_AutoGain_ExposurePriority_dB_Base(IndiAllSky_Exposure_
 
         if self.dB2gain(next_gain_dB) < self.gain_min:
             # reduce gain, then reduce exposure
-            next_exposure = current_exposure * (10 ** ((self.gain2dB(self.gain_min) + next_gain_dB) / 20))  # next_gain_dB is negative
+            next_exposure = current_exposure * (10 ** ((next_gain_dB - self.gain2dB(self.gain_min)) / 20))  # remainder below minimum gain is negative
 
             if next_exposure < self.exposure_min:
                 next_exposure = self.exposure_min
@@ -246,10 +246,12 @@ class IndiAllSky_Exposure_AutoGain_ExposurePriority_dB_1_10(IndiAllSky_Exposure_
     ### ZWO, PlayerOne
 
 
-    def gain2dB(self, gain) -> float:
+    @staticmethod
+    def gain2dB(gain) -> float:
         return gain / 10.0
 
-    def dB2gain(self, dB) -> float:
+    @staticmethod
+    def dB2gain(dB) -> float:
         return dB * 10.0
 
 
@@ -258,10 +260,12 @@ class IndiAllSky_Exposure_AutoGain_ExposurePriority_dB(IndiAllSky_Exposure_AutoG
     ### QHY
 
 
-    def gain2dB(self, gain) -> float:
+    @staticmethod
+    def gain2dB(gain) -> float:
         return gain
 
-    def dB2gain(self, dB) -> float:
+    @staticmethod
+    def dB2gain(dB) -> float:
         return dB
 
 
@@ -270,10 +274,12 @@ class IndiAllSky_Exposure_AutoGain_ExposurePriority_ISO(IndiAllSky_Exposure_Auto
     ### ToupTek, Altair, QHY, etc
 
 
-    def gain2dB(self, gain) -> float:
+    @staticmethod
+    def gain2dB(gain) -> float:
         return 20 * math.log10(gain / 100)
 
-    def dB2gain(self, dB) -> float:
+    @staticmethod
+    def dB2gain(dB) -> float:
         return 100 * (10 ** (dB / 20))
 
 
@@ -282,8 +288,10 @@ class IndiAllSky_Exposure_AutoGain_ExposurePriority_ISO_1_100(IndiAllSky_Exposur
     ### libcamera
 
 
-    def gain2dB(self, gain) -> float:
+    @staticmethod
+    def gain2dB(gain) -> float:
         return 20 * math.log10(gain)
 
-    def dB2gain(self, dB) -> float:
+    @staticmethod
+    def dB2gain(dB) -> float:
         return 10 ** (dB / 20)

@@ -1,4 +1,6 @@
 import os
+import fcntl
+import errno
 import io
 import json
 import re
@@ -32,6 +34,8 @@ from fractions import Fraction
 
 from . import constants
 from . import asi676mc
+
+from .capture_state import CameraCapabilities
 
 from .worker_init import configure_worker_logging
 from .flask import create_app
@@ -286,6 +290,12 @@ class ImageWorker(Process):
 
 
     def processImage(self, i_dict):
+        """Process one captured frame using its capture-time metadata.
+
+        The capture worker passes a dictionary rather than a database task to
+        avoid task-queue database traffic. Missing and empty files are not
+        processed. SQM-only exposures take a separate, shorter path.
+        """
         import piexif
 
         ### Not using DB task queue for image processing to reduce database I/O
@@ -365,6 +375,8 @@ class ImageWorker(Process):
             .filter(IndiAllSkyDbCameraTable.id == camera_id)\
             .one()
 
+
+        self.exposure_o._dark_gain = CameraCapabilities.from_camera(camera).snap_gain
 
         ### Special function: image is for SQM calculations only
         if sqm_exposure:
@@ -653,7 +665,7 @@ class ImageWorker(Process):
 
 
         # generate a new mask base once the target ADU is found
-        # this should only only fire once per restart
+        # this should only fire once per restart
         if (
             self.generate_mask_base
             and self.exposure_o.target_adu_found
@@ -683,7 +695,7 @@ class ImageWorker(Process):
         self.image_processor.rotate_angle()
 
 
-        # verticle flip
+        # vertical flip
         self.image_processor.flip_v()
 
         # horizontal flip
@@ -1325,6 +1337,11 @@ class ImageWorker(Process):
 
 
     def getSqmData(self, camera_id):
+        """Return max, min and average SQM for a camera's recent images.
+
+        Covers the last sqm_history_minutes. All three values are None if there
+        are no images in that window.
+        """
         now_minus_minutes = datetime.now() - timedelta(minutes=self.sqm_history_minutes)
 
         sqm_images = IndiAllSkyDbImageTable.query\
@@ -1349,6 +1366,11 @@ class ImageWorker(Process):
 
 
     def getStarsData(self, camera_id):
+        """Return max, min and average star count for a camera's recent images.
+
+        Covers the last stars_history_minutes. All three values are None if there
+        are no images in that window.
+        """
         now_minus_minutes = datetime.now() - timedelta(minutes=self.stars_history_minutes)
 
         stars_images = IndiAllSkyDbImageTable.query\
@@ -2242,55 +2264,54 @@ class ImageWorker(Process):
 
 
     def write_img(self, data, i_ref, camera, jpeg_exif=None):
-        f_tmpfile = tempfile.NamedTemporaryFile(mode='w+b', delete=False, suffix='.{0}'.format(self.config['IMAGE_FILE_TYPE']))
+        # Keep the staging file beside latest: os.replace is atomic only within the same filesystem.
+        # The .tmp- prefix also keeps incomplete files out of normal image discovery.
+        f_tmpfile = tempfile.NamedTemporaryFile(mode='w+b', delete=False, dir=str(self.image_dir), prefix='.tmp-', suffix='.{0}'.format(self.config['IMAGE_FILE_TYPE']))
         f_tmpfile.close()
 
         tmpfile_name = Path(f_tmpfile.name)
-
-
-        #write_img_start = time.time()
-
-        # write to temporary file
-        if self.config['IMAGE_FILE_TYPE'] in ('jpg', 'jpeg'):
-            # opencv is faster but we have exif data
-            img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
-            img_rgb.save(str(tmpfile_name), quality=self.config['IMAGE_FILE_COMPRESSION']['jpg'], exif=jpeg_exif or b"")
-        elif self.config['IMAGE_FILE_TYPE'] in ('png',):
-            # exif does not appear to work with png
-            #img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
-            #img_rgb.save(str(tmpfile_name), compress_level=self.config['IMAGE_FILE_COMPRESSION']['png'])
-
-            # opencv is faster than Pillow with PNG
-            cv2.imwrite(str(tmpfile_name), data, [cv2.IMWRITE_PNG_COMPRESSION, self.config['IMAGE_FILE_COMPRESSION']['png']])
-        elif self.config['IMAGE_FILE_TYPE'] in ('webp',):
-            img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
-            img_rgb.save(str(tmpfile_name), quality=90, lossless=False, exif=jpeg_exif or b"")
-        elif self.config['IMAGE_FILE_TYPE'] in ('tif', 'tiff'):
-            # exif does not appear to work with tiff
-            img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
-            img_rgb.save(str(tmpfile_name), compression='tiff_lzw')
-        else:
-            tmpfile_name.unlink()
-            raise Exception('Unknown file type: %s', self.config['IMAGE_FILE_TYPE'])
-
-        #write_img_elapsed_s = time.time() - write_img_start
-        #logger.info('Image compressed in %0.4f s', write_img_elapsed_s)
-
-
-        file_size_bytes = tmpfile_name.stat().st_size
-        if file_size_bytes < 1024000:
-            logger.info('Compressed image file size: %0.2f KB', file_size_bytes / 1024)
-        else:
-            logger.info('Compressed image file size: %0.2f MB', file_size_bytes / 1024 / 1024)
-
-
-        ### Always write the latest file for web access
         latest_file = self.image_dir.joinpath('latest.{0:s}'.format(self.config['IMAGE_FILE_TYPE']))
 
         try:
-            latest_file.unlink()
-        except FileNotFoundError:
-            pass
+            # write to temporary file
+            if self.config['IMAGE_FILE_TYPE'] in ('jpg', 'jpeg'):
+                # opencv is faster but we have exif data
+                img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
+                img_rgb.save(str(tmpfile_name), quality=self.config['IMAGE_FILE_COMPRESSION']['jpg'], exif=jpeg_exif or b"")
+            elif self.config['IMAGE_FILE_TYPE'] in ('png',):
+                # opencv is faster than Pillow with PNG
+                if not cv2.imwrite(str(tmpfile_name), data, [cv2.IMWRITE_PNG_COMPRESSION, self.config['IMAGE_FILE_COMPRESSION']['png']]):
+                    raise OSError('Failed to write PNG image: {0}'.format(tmpfile_name))
+            elif self.config['IMAGE_FILE_TYPE'] in ('webp',):
+                img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
+                img_rgb.save(str(tmpfile_name), quality=90, lossless=False, exif=jpeg_exif or b"")
+            elif self.config['IMAGE_FILE_TYPE'] in ('tif', 'tiff'):
+                # exif does not appear to work with tiff
+                img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
+                img_rgb.save(str(tmpfile_name), compression='tiff_lzw')
+            else:
+                raise Exception('Unknown file type: %s', self.config['IMAGE_FILE_TYPE'])
+
+            # Do not replace the published image until encoding has completed and produced data.
+            # Readers therefore see either the previous complete image or the new complete image.
+            file_size_bytes = tmpfile_name.stat().st_size
+            if not file_size_bytes:
+                raise OSError('Cannot publish an empty image')
+            if file_size_bytes < 1024000:
+                logger.info('Compressed image file size: %0.2f KB', file_size_bytes / 1024)
+            else:
+                logger.info('Compressed image file size: %0.2f MB', file_size_bytes / 1024 / 1024)
+
+            tmpfile_name.chmod(0o644)
+            # Flush the completed image data to storage before publishing its final name.
+            with tmpfile_name.open('rb+') as latest_tmp:
+                latest_tmp.flush()
+                os.fsync(latest_tmp.fileno())
+
+            # Atomic replacement avoids a window where latest is missing or only partly written.
+            os.replace(str(tmpfile_name), str(latest_file))
+        finally:
+            tmpfile_name.unlink(missing_ok=True)
 
         # Remove stale latest files with other extensions
         for old_ext in ('jpg', 'jpeg', 'png', 'webp', 'tif', 'tiff'):
@@ -2300,23 +2321,17 @@ class ImageWorker(Process):
                 except FileNotFoundError:
                     pass
 
-        shutil.copy2(str(tmpfile_name), str(latest_file))
-        latest_file.chmod(0o644)
-
-
         ### disable timelapse images in focus mode
         if self.config.get('FOCUS_MODE', False):
             logger.warning('Focus mode enabled, not saving timelapse image')
             #self.write_focus_fit(data)
             #self.write_focus_png(data)
-            tmpfile_name.unlink()
             return None, None
 
 
         ### Do not write daytime image files if daytime capture is disabled
         if not self.night_av[constants.NIGHT_NIGHT] and self.config['DAYTIME_CAPTURE'] and not self.config.get('DAYTIME_CAPTURE_SAVE', True):
             logger.info('Daytime image save is disabled')
-            tmpfile_name.unlink()
             return latest_file, None
 
 
@@ -2324,26 +2339,74 @@ class ImageWorker(Process):
         folder = self._getImageFolder(i_ref.exp_date, i_ref.day_date, camera, 'exposures')
 
         date_str = i_ref.exp_date.strftime('%Y%m%d_%H%M%S')
+        if i_ref.exp_date.fold:
+            # Local wall time occurs twice when the clocks go back.
+            date_str += '_{0:d}'.format(int(i_ref.exp_date.timestamp()))
         filename = folder.joinpath(self.filename_t.format(i_ref.camera_id, date_str, self.config['IMAGE_FILE_TYPE']))
 
         #logger.info('Image filename: %s', filename)
 
-        if filename.exists():
-            logger.error('File exists: %s (skipping)', filename)
-            tmpfile_name.unlink()
-            return latest_file, None
+        # Stage the archive in its destination directory for a same-filesystem atomic publish.
+        # Stream from latest_file so large captures do not need to be held in memory.
+        archive_tmp = tempfile.NamedTemporaryFile(
+            mode='w+b', delete=False, dir=str(folder),
+            prefix='.tmp-', suffix='.{0}'.format(self.config['IMAGE_FILE_TYPE']),
+        )
+        archive_tmp_path = Path(archive_tmp.name)
+        try:
+            with archive_tmp, latest_file.open('rb') as source_file:
+                source_size = os.fstat(source_file.fileno()).st_size
+                if not source_size:
+                    raise OSError('Cannot archive an empty latest image')
+                shutil.copyfileobj(source_file, archive_tmp)
+                # Persist the complete staged archive before publishing its final name.
+                archive_tmp.flush()
+                os.fsync(archive_tmp.fileno())
+                if archive_tmp.tell() != source_size:
+                    raise OSError('Incomplete archive image copy')
 
+            archive_tmp_path.chmod(0o644)
 
-        shutil.copy2(str(tmpfile_name), str(filename))
-        filename.chmod(0o644)
+            # Hard links provide atomic no-overwrite publication where supported.
+            # On filesystems without hard-link support, serialize publishers using
+            # an advisory lock on the archive directory. Every current ImageWorker
+            # uses this lock, so the existence check and fallback rename are one
+            # protected operation rather than a check-then-replace race.
+            folder_fd = os.open(str(folder), os.O_RDONLY)
+            try:
+                fcntl.flock(folder_fd, fcntl.LOCK_EX)
+                if filename.exists():
+                    logger.error('File exists: %s (skipping)', filename)
+                    return latest_file, None
 
-        tmpfile_name.unlink()
+                try:
+                    os.link(str(archive_tmp_path), str(filename))
+                except FileExistsError:
+                    logger.error('File exists: %s (skipping)', filename)
+                    return latest_file, None
+                except OSError as e:
+                    unsupported_link_errors = {
+                        errno.EPERM,
+                        errno.ENOTSUP,
+                        errno.EOPNOTSUPP,
+                        errno.EXDEV,
+                    }
+                    if e.errno not in unsupported_link_errors:
+                        raise
 
+                    # The directory lock prevents another current publisher from
+                    # creating this name between the check above and atomic replace.
+                    if filename.exists():
+                        logger.error('File exists: %s (skipping)', filename)
+                        return latest_file, None
 
-        # set mtime to original exposure time
-        #os.utime(str(filename), (i_ref.exp_date.timestamp(), i_ref.exp_date.timestamp()))
-
-        #logger.info('Finished writing files')
+                    os.replace(str(archive_tmp_path), str(filename))
+            finally:
+                fcntl.flock(folder_fd, fcntl.LOCK_UN)
+                os.close(folder_fd)
+        finally:
+            # The final name retains the completed file; remove the staging name.
+            archive_tmp_path.unlink(missing_ok=True)
 
         return latest_file, filename
 
@@ -2351,6 +2414,7 @@ class ImageWorker(Process):
     def write_status_json(self, i_ref, adu, adu_average):
         status = {
             'name'                : 'indi_json',
+            'camera_uuid'         : i_ref.camera_uuid,
             'class'               : 'ccd',
             'device'              : i_ref.camera_name,
             'night'               : self.night_av[constants.NIGHT_NIGHT],

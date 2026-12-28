@@ -69,6 +69,7 @@ Welcome to the indi-allsky wiki!
 
 # Sensors & Environmental Control
 * [Sensors](Sensors)
+* [Sensor Slots Details](Sensor-Slots-Details)
 * [External Temperature Sensor](External-Temperature-Sensor)
 * [Dew Heater Support](Dew-Heater-Support)
 * [Fan Control](Fan-Control)
