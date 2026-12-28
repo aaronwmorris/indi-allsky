@@ -33,6 +33,8 @@ from fractions import Fraction
 from . import constants
 from . import asi676mc
 
+from .capture_state import CameraCapabilities
+
 from .worker_init import configure_worker_logging
 from .flask import create_app
 from .flask import db
@@ -360,6 +362,8 @@ class ImageWorker(Process):
             .filter(IndiAllSkyDbCameraTable.id == camera_id)\
             .one()
 
+
+        self.exposure_o._dark_gain = CameraCapabilities.from_camera(camera).snap_gain
 
         ### Special function: image is for SQM calculations only
         if sqm_exposure:
