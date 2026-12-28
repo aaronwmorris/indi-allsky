@@ -3302,9 +3302,9 @@ class JsonChartView(JsonView):
                 metadata = image.data or {}
             readings.append(SimpleNamespace(
                 createDate=image.createDate,
-                jsqm=image.sqm,
-                stars_rolling=(row[1] if hasattr(row, '_mapping') else image.stars_rolling),
-                stars=image.stars,
+                jsqm=getattr(image, 'sqm', getattr(image, 'jsqm', None)),
+                stars_rolling=(row[1] if hasattr(row, '_mapping') else getattr(image, 'stars_rolling', None)),
+                stars=getattr(image, 'stars', None),
                 temp=image.temp,
                 gain=image.gain,
                 exposure=image.exposure,
