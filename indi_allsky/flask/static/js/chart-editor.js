@@ -96,7 +96,9 @@
                 input.addEventListener('input', () => {
                     if (input.validity.badInput) return;
                     const bounds = settings.AXIS_LIMITS[identifier] || {min: null, max: null};
-                    bounds[key] = input.value === '' ? null : input.valueAsNumber;
+                    const value = input.value === '' ? null : input.valueAsNumber;
+                    if (value !== null && !Number.isFinite(value)) return;
+                    bounds[key] = value;
                     if (bounds.min === null && bounds.max === null) {
                         delete settings.AXIS_LIMITS[identifier];
                     } else {
@@ -153,7 +155,12 @@
                     window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
                 }
             };
-            closeSettings();
+            if (window.location.hash === '#chart-settings') {
+                form.hidden = false;
+                manage?.setAttribute('aria-expanded', 'true');
+            } else {
+                closeSettings();
+            }
             manage?.addEventListener('click', () => {
                 form.hidden = !form.hidden;
                 manage.setAttribute('aria-expanded', String(!form.hidden));
@@ -179,8 +186,12 @@
                         window.location.assign(response.url);
                         return;
                     }
-                    const result = await response.json();
-                    if (!response.ok) throw new Error(Object.values(result).flat().join(' '));
+                    const result = await response.json().catch(() => null);
+                    if (!response.ok) {
+                        const messages = result && typeof result === 'object' ? Object.values(result).flat() : [];
+                        throw new Error(messages.join(' ') || 'Chart settings save failed (HTTP ' + response.status + ').');
+                    }
+                    if (!result || typeof result !== 'object') throw new Error('The server returned an invalid chart settings response.');
                     window.location.reload();
                 } catch (failure) {
                     error.textContent = failure.message || 'Unable to save chart settings.';
