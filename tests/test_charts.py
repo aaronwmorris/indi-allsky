@@ -672,7 +672,8 @@ def saved_chart_worker():
     namespace = {'IndiAllSkyDbImageTable': image_table, 'func': func, 'timedelta': timedelta,
                  '__package__': 'indi_allsky', 'capture_chart_metadata': capture_chart_metadata,
                  'constants': constants, 'logger': MagicMock(),
-                 'chart_configuration': chart_configuration, 'render_saved_charts': renderer,
+                 'chart_configuration': chart_configuration, 'chart_definitions': chart_definitions,
+                 'render_saved_charts': renderer,
                  'cv2': cv2, 'errno': errno, 'fcntl': fcntl, 'tempfile': tempfile, 'shutil': shutil,
                  'os': __import__('os'), 'Path': Path, 'Image': Image}
     tree = ast.parse((ROOT / 'indi_allsky/image.py').read_text(encoding='utf-8'))
