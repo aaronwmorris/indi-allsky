@@ -196,6 +196,10 @@ def test_unsupported_archive_hard_links_fall_back_to_atomic_replace(capture, mon
         source = image_module.Path(source)
         destination = image_module.Path(destination)
         assert source.parent == destination.parent
+        if destination == worker.image_dir / 'latest.png':
+            replace(str(source), str(destination))
+            return
+
         assert destination == expected_archive
         assert not destination.exists()
         assert source.read_bytes() == (worker.image_dir / 'latest.png').read_bytes()
