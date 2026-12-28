@@ -6,6 +6,7 @@ import logging
 
 
 logger = logging.getLogger('indi_allsky')
+_reported_layout_warnings = set()
 
 
 MAX_CUSTOM_CHARTS = 64
@@ -645,18 +646,22 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
                     plot_left = max(.17, 66 / width)
                     axes = figure.add_axes((plot_left, .17, .96 - plot_left, .55), facecolor='none')
                     if definition['id'] == 'detection':
-                        intervals = (
+                        intervals = [
                             second - first for first, second in zip(positions, positions[1:])
                             if second > first
-                        )
-                        interval = min(intervals, default=1)
+                        ]
+                        # A single closely spaced pair should not make every bar sub-pixel.
+                        interval = float(numpy.median(intervals)) if intervals else 1
                         axes.bar(positions, values, color='#38bdf8', width=interval * .8)
                     else:
                         axes.plot(positions, values, color='#38bdf8', linewidth=1.8,
                                   marker='o', markersize=2.7)
                     bounds = settings['AXIS_LIMITS'].get(definition['id'], {})
                     _format_saved_chart_y_axis(axes, definition['id'], bounds)
-                    axis_label_width = max(text.get_window_extent(renderer).width for text in axes.get_yticklabels())
+                    axis_label_width = max(
+                        (text.get_window_extent(renderer).width for text in axes.get_yticklabels()),
+                        default=0,
+                    )
                     plot_left = max(plot_left, (axis_label_width + 14) / width)
                     axes.set_xlim(0, history)
                     tick_count = max(2, int(width * (.96 - plot_left) // 72))
@@ -671,10 +676,10 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
                         axes.get_xticklabels()[-1].set_horizontalalignment('right')
                     label_depth = max((text.get_window_extent(renderer).height for text in axes.get_xticklabels()),
                                       default=0)
-                    plot_bottom = max(.17, (label_depth + 14) / height)
+                    plot_bottom = min(max(.17, (label_depth + 14) / height), .80)
                     header_bottom = min(title_text.get_window_extent(renderer).y0,
                                         value_text.get_window_extent(renderer).y0)
-                    plot_top = (header_bottom - 26) / height
+                    plot_top = min(.92, max((header_bottom - 26) / height, plot_bottom + .08))
                     axes.set_position((plot_left, plot_bottom, .96 - plot_left, plot_top - plot_bottom))
                     axes.set_axisbelow(True)
                     axes.grid(axis='y', color='#cbd5d3', alpha=.17, linewidth=.5)
@@ -699,5 +704,8 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
             if definition is None:
                 break
     if definition is not None:
-        logger.warning('Not all saved-image charts fit; reduce chart width or top offset')
+        warning_key = (image.shape[:2], width, height, settings['OVERLAY_TOP'], len(definitions))
+        if warning_key not in _reported_layout_warnings:
+            _reported_layout_warnings.add(warning_key)
+            logger.warning('Not all saved-image charts fit; reduce chart width or top offset')
     return image
