@@ -16,15 +16,18 @@ import traceback
 
 import ephem
 
+from multiprocessing import Event
 from multiprocessing import Process
 #from threading import Thread
-import queue
 
 from . import constants
 from . import camera as camera_module
 
 from .utils import IndiAllSkyDateCalcs
 from .utils import IndiAllSkyExposureUtils
+from .capture_state import CameraCapabilities
+from .capture_state import restore_camera_geometry
+from .capture_control import drain_worker_control_queue
 
 from .flask.models import TaskQueueQueue
 from .flask.models import TaskQueueState
@@ -45,6 +48,7 @@ from .flask import db
 from .flask.miscDb import miscDb
 
 from sqlalchemy.orm.exc import MultipleResultsFound
+from sqlalchemy.orm.exc import NoResultFound
 
 
 app = create_app()
@@ -226,6 +230,8 @@ class CaptureWorker(Process):
 
         self.name = 'Capture-{0:d}'.format(idx)
 
+        self.camera_ready = Event()  # set when the camera is initialized
+
         self.config = config
         self.error_q = error_q
         self.capture_q = capture_q
@@ -324,6 +330,18 @@ class CaptureWorker(Process):
         raise TimeOutException()
 
 
+    def _processCaptureControlQueue(self):
+        stop_requested, time_offset, unknown_actions = drain_worker_control_queue(
+            self.capture_q,
+        )
+        if stop_requested:
+            self._shutdown = True
+        if time_offset is not None:
+            self.update_time_offset = time_offset
+        for action in unknown_actions:
+            logger.error('Unknown action: %s', str(action))
+
+
     def run(self):
         configure_worker_logging()
 
@@ -364,6 +382,11 @@ class CaptureWorker(Process):
             self._initialize()
 
             self._pre_run_tasks()
+
+            # initial exposures and settings can change the frame again
+            self._restoreDarkCaptureGeometry(finished=True)
+
+            self.camera_ready.set()
 
 
         next_frame_time = time.time()  # start immediately
@@ -413,18 +436,7 @@ class CaptureWorker(Process):
                 return
 
 
-            try:
-                c_dict = self.capture_q.get(False)
-
-                if c_dict.get('stop'):
-                    self._shutdown = True
-                elif c_dict.get('settime'):
-                    self.update_time_offset = int(c_dict['settime'])
-                else:
-                    logger.error('Unknown action: %s', str(c_dict))
-
-            except queue.Empty:
-                pass
+            self._processCaptureControlQueue()
 
 
             self.detectNight()
@@ -615,6 +627,11 @@ class CaptureWorker(Process):
                 while True:
                     time.sleep(0.05)
 
+                    # A maintenance handoff may be accepted while the current
+                    # exposure is still running.  Latch that request now and
+                    # drain only after the camera reports ready.
+                    self._processCaptureControlQueue()
+
                     now_time = time.time()
                     if now_time >= loop_end:
                         break
@@ -747,6 +764,13 @@ class CaptureWorker(Process):
 
 
                         self.capture_pre_hook()
+
+                        # The pre-hook may take long enough for maintenance to
+                        # be accepted.  Never start another exposure after the
+                        # stop request has reached this worker.
+                        self._processCaptureControlQueue()
+                        if self._shutdown:
+                            continue
 
 
                         frame_start_time = now_time
@@ -1018,6 +1042,8 @@ class CaptureWorker(Process):
         # configuration needs to be performed before getting CCD_INFO
         self.indiclient.configureCcdDevice(self.indi_config)  # night config by default
 
+        self._restoreDarkCaptureGeometry()
+
 
         # Get Properties
         #ccd_properties = self.indiclient.getCcdDeviceProperties()
@@ -1112,6 +1138,10 @@ class CaptureWorker(Process):
                 'detected_name': self.camera_name,
             },
         }
+
+
+        camera_capabilities = CameraCapabilities.from_ccd_info(ccd_info)
+        camera_metadata['data']['camera_capabilities'] = camera_capabilities.to_dict()
 
 
         # virtualsky
@@ -1328,7 +1358,8 @@ class CaptureWorker(Process):
 
         config_night_gain = math.floor(float(self.config['CCD_CONFIG']['NIGHT']['GAIN']) * 1000) / 1000
         config_moonmode_gain = math.floor(float(self.config['CCD_CONFIG']['MOONMODE']['GAIN']) * 1000) / 1000
-        config_day_gain = math.ceil(float(self.config['CCD_CONFIG']['DAY']['GAIN']) * 1000) / 1000
+        # 16.1 * 1000 is 16100.000000000002, which must not become 16.101
+        config_day_gain = math.ceil(round(float(self.config['CCD_CONFIG']['DAY']['GAIN']) * 1000, 6)) / 1000
         config_sqm_gain = math.floor(float(self.config.get('CAMERA_SQM', {}).get('GAIN', 10.0)) * 1000) / 1000
 
 
@@ -1379,6 +1410,11 @@ class CaptureWorker(Process):
         else:
             gain_sqm = config_sqm_gain
 
+
+        gain_normalizer = CameraCapabilities.from_ccd_info(ccd_info).snap_gain
+        gain_night, gain_moonmode, gain_day, gain_sqm = map(
+            gain_normalizer, (gain_night, gain_moonmode, gain_day, gain_sqm),
+        )
 
         # Validate binning settings
         ccd_min_binning = int(ccd_info['BINNING_INFO']['min'])
@@ -1477,7 +1513,11 @@ class CaptureWorker(Process):
                 last_camera_sqm_adu = last_image.data.get('sensor_user_9', 0.0)
 
 
-                if not isinstance(last_image.temp, type(None)):
+                if (
+                        last_image.temp is not None
+                        and math.isfinite(float(last_image.temp))
+                        and -100.0 <= float(last_image.temp) <= 100.0
+                ):
                     # some cameras only report temperature after taking an exposure
                     # seed the temperature before an exposure is taken
                     self.indiclient.ccd_temp = last_image.temp
@@ -1545,6 +1585,7 @@ class CaptureWorker(Process):
         logger.info('Default CCD exposure: %0.6f', ccd_exposure_default)
 
 
+        ccd_gain_default = gain_normalizer(ccd_gain_default)
         self._expUtils.GAIN_CURRENT = ccd_gain_default
         self._expUtils.GAIN_NEXT = ccd_gain_default
 
@@ -1617,10 +1658,40 @@ class CaptureWorker(Process):
         self.upload_q.put({'task_id' : upload_task.id})
 
 
+    def _restoreDarkCaptureGeometry(self, finished=False):
+        """Undo the frame and binning of a dark capture that could not do so itself."""
+        try:
+            restore = json.loads(self._miscDb.getState('DARK_CAPTURE_RESTORE'))
+        except (NoResultFound, TypeError, ValueError):
+            return
+
+        if restore.get('camera_name') != self.camera_name:
+            return  # keep it for the camera it belongs to
+
+        try:
+            restore_camera_geometry(self.indiclient, restore['geometry'])
+        except Exception as e:
+            # Images with a wrong frame are visible and can be fixed. A worker
+            # that never starts again cannot.
+            logger.error('Unable to restore the camera frame after dark capture: %s', str(e))
+            self._miscDb.addNotification(
+                NotificationCategory.CAMERA,
+                'dark_capture_restore',
+                'The camera frame could not be restored after dark capture. Restart the camera and check the image size.',
+                expire=timedelta(hours=24),
+            )
+
+        if finished:
+            self._miscDb.removeState('DARK_CAPTURE_RESTORE')
+
+
     def _pre_run_tasks(self):
         # Tasks that need to be run before the main program loop
 
-        # Update status
+        # Publish a fresh heartbeat with the running state.  A restarted capture
+        # worker may otherwise inherit a watchdog timestamp that expired while a
+        # supervised maintenance task had the camera stopped.
+        self._miscDb.setState('WATCHDOG', int(time.time()))
         self._miscDb.setState('STATUS', constants.STATUS_RUNNING)
 
         if self.camera_server in ['indi_rpicam']:
