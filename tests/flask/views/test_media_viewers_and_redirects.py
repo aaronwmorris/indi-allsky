@@ -250,6 +250,7 @@ def test_loops_and_charts_coverage(flask_app, system_db):
             mock_row = MagicMock()  # query rows are (image, stars_rolling, ...)
             mock_row.__getitem__.return_value = mock_img
             mock_row.stars_rolling = 5
+            mock_row.detections = 0
             for index in range(9):
                 setattr(mock_row, 'chart_data_{0}'.format(index), None)
             mock_q.with_entities.return_value.join.return_value.filter.return_value.order_by.return_value = [mock_row]
