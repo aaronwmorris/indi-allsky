@@ -2,11 +2,19 @@
     const colors = ['#27baa5', '#e2ac52', '#df827b', '#84b96b', '#69addb', '#d283ac'];
     const pixelsPerPoint = 100 / 72;
     function prepareOverlaySeries(points, historySeconds) {
-        const latest = points.at(-1);
-        const clock = value => value.split(':').map(Number).reduce((seconds, part) => seconds * 60 + part, 0);
+        const clock = value => {
+            if (typeof value !== 'string' || !/^\\d{2}:\\d{2}:\\d{2}$/.test(value)) return NaN;
+            const parts = value.split(':').map(Number);
+            if (parts[0] > 23 || parts[1] > 59 || parts[2] > 59) return NaN;
+            return parts.reduce((seconds, part) => seconds * 60 + part, 0);
+        };
+        const validPoints = points.filter(point =>
+            Number.isFinite(point?.timestamp) && Number.isFinite(clock(point.x)));
+        const latest = validPoints.at(-1);
+        if (!latest) return {historyClock: 0, points: []};
         return {
-            historyClock: latest ? clock(latest.x) * 1000 : 0,
-            points: points.map(point => ({
+            historyClock: clock(latest.x) * 1000,
+            points: validPoints.map(point => ({
                 x: historySeconds - (latest.timestamp - point.timestamp),
                 y: point.y,
             })),
