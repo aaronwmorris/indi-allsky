@@ -219,10 +219,10 @@ def test_capture_chart_history_cache_retains_all_points_and_expires_by_time():
     start = datetime(2026, 12, 28, 0, 0)
     signature = (86400, ('sensor_user_1',))
     history = [
-        SimpleNamespace(createDate=start + timedelta(seconds=index), stars=index)
+        SimpleNamespace(createDate=start + timedelta(seconds=index + 1), stars=index)
         for index in range(1005)
     ]
-    current = SimpleNamespace(createDate=start + timedelta(seconds=1005), stars=1005)
+    current = SimpleNamespace(createDate=start + timedelta(seconds=1006), stars=1005)
 
     cached = cache.update(
         'camera-1', signature, start, history, current,
@@ -238,9 +238,9 @@ def test_capture_chart_history_cache_retains_all_points_and_expires_by_time():
         start + timedelta(seconds=1006),
     )
     assert retained['point_count'] == 505
-    assert retained['last_date'] == start + timedelta(seconds=1005)
-    assert retained['database_cursor'] == start + timedelta(seconds=1004)
-    assert retained['recent_stars'] == [1001, 1002, 1003, 1004, 1005]
+    assert retained['last_date'] == start + timedelta(seconds=1006)
+    assert retained['database_cursor'] == start + timedelta(seconds=1005)
+    assert retained['recent_stars'] == [1000, 1001, 1002, 1003, 1004]
 
 
 def test_capture_chart_history_cache_invalidates_changed_settings_and_clock_reversal():
@@ -957,7 +957,9 @@ def saved_chart_worker():
     import numpy
     import tempfile
     import shutil
+    from collections import deque
     from PIL import Image
+    from indi_allsky.charts import _CaptureChartHistoryCache
     from sqlalchemy import create_engine, Table, MetaData, Column, DateTime, Float, Integer, JSON, func
     from sqlalchemy.orm import Session
     from indi_allsky import constants
@@ -973,6 +975,7 @@ def saved_chart_worker():
     namespace = {'IndiAllSkyDbImageTable': image_table, 'func': func, 'timedelta': timedelta,
                  '__package__': 'indi_allsky', 'capture_chart_metadata': capture_chart_metadata,
                  'constants': constants, 'logger': MagicMock(),
+                 'deque': deque, '_capture_chart_history_cache': _CaptureChartHistoryCache(),
                  'chart_configuration': chart_configuration, 'chart_definitions': chart_definitions,
                  'BUILTIN_CHARTS': BUILTIN_CHARTS,
                  'render_saved_charts': renderer,
