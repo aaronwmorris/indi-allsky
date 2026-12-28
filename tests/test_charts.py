@@ -54,7 +54,7 @@ def production_chart_handler(config, readings, args, camera=None, latest_image=N
     chart_logger = MagicMock()
     namespace = {'request': SimpleNamespace(args=args), 'datetime': datetime, 'timedelta': timedelta,
                  'IndiAllSkyDbImageTable': image, 'IndiAllSkyDbCameraTable': SimpleNamespace(id=column('camera_id')),
-                 'and_': and_, 'func': func, 'defer': lambda column: None, 'BUILTIN_CHARTS': BUILTIN_CHARTS,
+                 'and_': and_, 'func': func, 'defer': lambda column: None, 'Mapping': __import__('collections.abc', fromlist=['Mapping']).Mapping, 'BUILTIN_CHARTS': BUILTIN_CHARTS,
                  'build_chart_data': build_chart_data, 'chart_definitions': chart_definitions,
                  'app': SimpleNamespace(logger=chart_logger)}
     exec(compile(ast.Module(body=methods, type_ignores=[]), 'production-chart-handler', 'exec'), namespace)
