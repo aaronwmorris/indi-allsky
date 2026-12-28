@@ -335,6 +335,40 @@ def chart_editor_context(config, camera_data, source_choices):
     }
 
 
+def _iter_chart_source_values(reading, sources, temperature_display):
+    """Yield shared source values for browser and saved-image chart renderers.
+
+    Resolve each requested source once per reading so both renderers use identical
+    built-in conversions while retaining their own lightweight output formats.
+    Built-in sources take precedence over same-named metadata, matching the
+    historical browser-chart lookup behaviour.
+    """
+    metadata = reading.data or {}
+    for source in sources:
+        if source == 'jsqm':
+            value = reading.jsqm
+        elif source == 'stars':
+            value = chart_value(reading.stars_rolling)
+            if value is not None:
+                value = int(value)
+        elif source == 'temp':
+            value = chart_value(reading.temp)
+            if value is not None:
+                if temperature_display == 'f':
+                    value = value * 9.0 / 5.0 + 32
+                elif temperature_display == 'k':
+                    value += 273.15
+        elif source == 'exp':
+            value = reading.exposure
+        elif source == 'gain':
+            value = reading.gain
+        elif source == 'detection':
+            value = int(reading.detections > 0) if reading.detections is not None else None
+        else:
+            value = metadata.get(source)
+        yield source, value
+
+
 def build_chart_data(readings, definitions, temperature_display='c', selected_ids=None, include_timestamp=False):
     """Build renderer-ready series from database readings and selected definitions.
 
@@ -346,27 +380,12 @@ def build_chart_data(readings, definitions, temperature_display='c', selected_id
         if selected_ids is None or definition['id'] in selected_ids
     ]
     result = {definition['id']: [] for definition in definitions}
+    sources = tuple(dict.fromkeys(definition['source'] for definition in definitions))
     for reading in readings:
         timestamp = reading.createDate.strftime('%H:%M:%S')
-        temperature = chart_value(reading.temp)
-        if temperature is not None:
-            if temperature_display == 'f':
-                temperature = temperature * 9.0 / 5.0 + 32
-            elif temperature_display == 'k':
-                temperature += 273.15
-        stars = chart_value(reading.stars_rolling)
-        values = {
-            'jsqm': reading.jsqm,
-            'stars': int(stars) if stars is not None else None,
-            'temp': temperature,
-            'exp': reading.exposure,
-            'gain': reading.gain,
-            'detection': int(reading.detections > 0) if reading.detections is not None else None,
-        }
-        metadata = reading.data or {}
+        values = dict(_iter_chart_source_values(reading, sources, temperature_display))
         for definition in definitions:
-            source = definition['source']
-            value = values.get(source) if source in values else metadata.get(source)
+            value = values[definition['source']]
             point = {'x': timestamp, 'y': chart_value(value)}
             if include_timestamp:
                 point['timestamp'] = reading.createDate.timestamp()
@@ -380,35 +399,14 @@ def _build_saved_chart_values(readings, definitions, temperature_display='c'):
     # Saved-image rendering consumes only Y values; avoid allocating the timestamp
     # strings and per-point dictionaries required by the browser/history chart API.
     # Keep source conversion here equivalent to build_chart_data() so both views agree.
+    sources = tuple(dict.fromkeys(definition['source'] for definition in definitions))
     result = {definition['id']: [] for definition in definitions}
     for reading in readings:
-        metadata = reading.data or {}
+        values = dict(_iter_chart_source_values(reading, sources, temperature_display))
         for definition in definitions:
-            source = definition['source']
-            if source == 'jsqm':
-                value = reading.jsqm
-            elif source == 'stars':
-                value = chart_value(reading.stars_rolling)
-                if value is not None:
-                    value = int(value)
-            elif source == 'temp':
-                value = chart_value(reading.temp)
-                if value is not None:
-                    if temperature_display == 'f':
-                        value = value * 9.0 / 5.0 + 32
-                    elif temperature_display == 'k':
-                        value += 273.15
-            elif source == 'exp':
-                value = reading.exposure
-            elif source == 'gain':
-                value = reading.gain
-            elif source == 'detection':
-                value = int(reading.detections > 0) if reading.detections is not None else None
-            else:
-                value = metadata.get(source)
             # Preserve invalid/missing readings as None; the renderer turns them into NaN
             # so Matplotlib leaves a visible gap instead of implying an interpolated value.
-            result[definition['id']].append(chart_value(value))
+            result[definition['id']].append(chart_value(values[definition['source']]))
     return result
 
 def capture_chart_metadata(config, i_ref, camera_sqm_raw_mag, sensors_temp, sensors_user):
