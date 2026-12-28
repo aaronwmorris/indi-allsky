@@ -1,4 +1,5 @@
 from datetime import datetime
+import errno
 from types import SimpleNamespace
 
 import cv2
@@ -168,6 +169,61 @@ def test_concurrent_archive_publication_never_overwrites_existing_file(capture, 
         link(source, destination)
 
     monkeypatch.setattr(image_module.os, 'link', publish_competing_archive)
+
+    result_latest, result_archive = worker.write_img(image, frame, SimpleNamespace())
+
+    assert result_latest == worker.image_dir / 'latest.png'
+    assert result_archive is None
+    assert expected_archive.read_bytes() == existing_contents
+    assert list(archive_dir.iterdir()) == [expected_archive]
+
+
+@pytest.mark.parametrize('error_number', [
+    errno.EPERM,
+    errno.ENOTSUP,
+    errno.EXDEV,
+])
+def test_unsupported_archive_hard_links_fall_back_to_atomic_replace(capture, monkeypatch, error_number):
+    worker, archive_dir, frame, image = capture
+    expected_archive = archive_dir / 'ccd1_20261227_123000.png'
+    replace = image_module.os.replace
+    replacements = []
+
+    def unsupported_link(source, destination):
+        raise OSError(error_number, 'hard links are not supported')
+
+    def observe_replace(source, destination):
+        source = image_module.Path(source)
+        destination = image_module.Path(destination)
+        assert source.parent == destination.parent
+        assert destination == expected_archive
+        assert not destination.exists()
+        assert source.read_bytes() == (worker.image_dir / 'latest.png').read_bytes()
+        replacements.append(destination)
+        replace(str(source), str(destination))
+
+    monkeypatch.setattr(image_module.os, 'link', unsupported_link)
+    monkeypatch.setattr(image_module.os, 'replace', observe_replace)
+
+    result_latest, result_archive = worker.write_img(image, frame, SimpleNamespace())
+
+    assert result_latest == worker.image_dir / 'latest.png'
+    assert result_archive == expected_archive
+    assert replacements == [expected_archive]
+    assert expected_archive.read_bytes() == result_latest.read_bytes()
+    assert list(archive_dir.iterdir()) == [expected_archive]
+
+
+def test_unsupported_hard_link_fallback_does_not_replace_racing_archive(capture, monkeypatch):
+    worker, archive_dir, frame, image = capture
+    expected_archive = archive_dir / 'ccd1_20261227_123000.png'
+    existing_contents = b'archive published by competing writer'
+
+    def competing_link(source, destination):
+        image_module.Path(destination).write_bytes(existing_contents)
+        raise OSError(errno.EPERM, 'hard links are not supported')
+
+    monkeypatch.setattr(image_module.os, 'link', competing_link)
 
     result_latest, result_archive = worker.write_img(image, frame, SimpleNamespace())
 
