@@ -218,6 +218,33 @@ def test_unsupported_archive_hard_links_fall_back_to_atomic_replace(capture, mon
     assert list(archive_dir.iterdir()) == [expected_archive]
 
 
+def test_unsupported_hard_link_fallback_serializes_concurrent_publishers(capture, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    worker, archive_dir, frame, image = capture
+    second_worker = image_module.ImageWorker.__new__(image_module.ImageWorker)
+    second_worker.__dict__.update(worker.__dict__)
+
+    def unsupported_link(source, destination):
+        raise OSError(errno.EPERM, 'hard links are not supported')
+
+    monkeypatch.setattr(image_module.os, 'link', unsupported_link)
+
+    # Both writers target the same archive name. The directory lock must let
+    # only one fallback rename publish it; the other writer must skip it.
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(
+            lambda item: item.write_img(image, frame, SimpleNamespace()),
+            (worker, second_worker),
+        ))
+
+    assert sum(archive is not None for _, archive in results) == 1
+    archives = list(archive_dir.iterdir())
+    assert len(archives) == 1
+    assert archives[0].read_bytes() == (worker.image_dir / 'latest.png').read_bytes()
+    assert numpy.array_equal(cv2.imread(str(archives[0])), image)
+
+
 def test_unsupported_hard_link_fallback_does_not_replace_racing_archive(capture, monkeypatch):
     worker, archive_dir, frame, image = capture
     expected_archive = archive_dir / 'ccd1_20261227_123000.png'
