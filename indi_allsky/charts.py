@@ -43,7 +43,10 @@ class _CaptureChartHistoryCache:
 
             self._entries.move_to_end(camera_id)
             return {
+                # The live capture is cached before its image row is necessarily
+                # committed. Keep its timestamp out of the database query cursor.
                 'last_date': readings[-1].createDate,
+                'database_cursor': entry.get('database_cursor'),
                 'recent_stars': [reading.stars for reading in list(readings)[-5:]],
                 'point_count': len(readings),
             }
@@ -53,11 +56,15 @@ class _CaptureChartHistoryCache:
             entry = self._entries.get(camera_id)
             if entry is None or entry['signature'] != signature:
                 readings = deque()
+                database_cursor = None
             else:
                 readings = entry['readings']
+                database_cursor = entry.get('database_cursor')
 
             last_date = readings[-1].createDate if readings else None
             for reading in new_readings:
+                if database_cursor is None or reading.createDate > database_cursor:
+                    database_cursor = reading.createDate
                 if last_date is None or reading.createDate > last_date:
                     readings.append(reading)
                     last_date = reading.createDate
@@ -71,7 +78,11 @@ class _CaptureChartHistoryCache:
             while readings and readings[0].createDate <= history_start:
                 readings.popleft()
 
-            self._entries[camera_id] = {'signature': signature, 'readings': readings}
+            self._entries[camera_id] = {
+                'signature': signature,
+                'readings': readings,
+                'database_cursor': database_cursor,
+            }
             self._entries.move_to_end(camera_id)
             while len(self._entries) > self._max_cameras:
                 self._entries.popitem(last=False)
@@ -585,7 +596,12 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
         cached_readings = _capture_chart_history_cache.get(
             i_ref.camera_id, cache_signature, history_start, i_ref.exp_date,
         )
-        query_start = cached_readings['last_date'] if cached_readings else history_start
+        # Only advance from rows confirmed in the database. The current capture
+        # is cached immediately but may not be committed until after this query.
+        query_start = (
+            cached_readings['database_cursor']
+            if cached_readings and cached_readings['database_cursor'] else history_start
+        )
 
         data_columns = [
             (source, 'chart_data_{0}'.format(index),
