@@ -217,18 +217,14 @@ def _normalize_structured_chart_definitions(published):
             continue
 
         identifier = definition.get('id')
-        if (
-            not isinstance(identifier, str)
-            or not re.fullmatch(r'[a-z][a-z0-9_]{0,63}', identifier)
-            or identifier in identifiers or identifier == 'histogram'
-        ):
+        if not isinstance(identifier, str) or not re.fullmatch(r'[a-z][a-z0-9_]{0,63}', identifier) or identifier == 'histogram':
             identifier = 'custom_{0}'.format(index)
             suffix = 2
             while identifier in identifiers:
                 identifier = 'custom_{0}_{1}'.format(index, suffix)
                 suffix += 1
             _warn_once('Replacing invalid camera chart id at position %d with %s', index, identifier)
-        if identifier in identifiers:
+        elif identifier in identifiers:
             _warn_once('Skipping duplicate chart id %r at position %d', identifier, index)
             continue
         identifiers.add(identifier)
