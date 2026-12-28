@@ -631,7 +631,7 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
 
         recent_stars = (
             (cached_readings['recent_stars'] if cached_readings else [])
-            + [reading.stars for reading in new_readings]
+            + [reading.stars for reading in new_readings[-5:]]
         )[-5:]
         recent_stars = [value for value in recent_stars if value is not None]
         current_stars = len(i_ref.stars)
@@ -751,7 +751,8 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
         definition for definition in chart_definitions(config, camera_data, is_local=True)
         if definition['id'] in settings['SAVED_IMAGE_IDS']
     ]
-    readings = list(readings)
+    if not isinstance(readings, list):
+        readings = list(readings)
     # X positions still come from the original reading timestamps below; only the
     # unused timestamp strings and point wrappers are omitted from the Y-series data.
     data = _build_saved_chart_values(readings, definitions, config.get('TEMP_DISPLAY'))
