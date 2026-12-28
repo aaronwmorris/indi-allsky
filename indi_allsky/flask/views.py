@@ -31,7 +31,7 @@ from ..version import __version__
 from .. import constants
 from .. import asi676mc
 from .. import asi676mc_calibration
-from ..charts import build_chart_data, chart_definitions, chart_editor_context, chart_overlay_context, chart_page_context, validate_chart_configuration
+from ..charts import BUILTIN_CHARTS, build_chart_data, chart_definitions, chart_editor_context, chart_overlay_context, chart_page_context, validate_chart_configuration
 from ..sensor_slots import SENSOR_LETTERS, SENSOR_FIELDS, sensor_form_data
 from .. import dark_automation
 from ..lens_solver import IndiAllSkyLensSolver
@@ -3292,7 +3292,7 @@ class JsonChartView(JsonView):
             if hasattr(row, '_mapping'):
                 image = row[0]
                 metadata = {
-                    source: row[index + 1]
+                    source: row[index + 2]
                     for index, (source, _, _) in enumerate(data_columns)
                 }
             else:
