@@ -1167,7 +1167,10 @@ $('#DAYTIME_CAPTURE').on('change', function() {
     updateDaytimeTimelapseControlState();
 });
 
-$('#DAYTIME_CAPTURE_SAVE').on('change', updateDaytimeTimelapseControlState);
+$('#DAYTIME_CAPTURE_SAVE').on('change', function() {
+    updateDaytimeTimelapseVisibility();
+    updateDaytimeTimelapseControlState();
+});
 
 
 function updateFocusVisibility() {
