@@ -611,7 +611,10 @@ test('daytime overrides remain visible when capture and saving are enabled', () 
                 disabled: false,
                 readonly: false,
                 visible: true,
-                prop(name) { return this[name]; },
+                prop(name, value) {
+                    if (arguments.length > 1) { this[name] = value; return this; }
+                    return this[name];
+                },
                 toggleClass(className, hidden) {
                     assert.equal(className, 'tw:hidden');
                     this.visible = !hidden;
