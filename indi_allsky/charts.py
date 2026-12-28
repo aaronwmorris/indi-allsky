@@ -398,7 +398,7 @@ def _build_saved_chart_values(readings, definitions, temperature_display='c'):
     """Build Y values for saved-image charts without unused timestamps or point dictionaries."""
     # Saved-image rendering consumes only Y values; avoid allocating the timestamp
     # strings and per-point dictionaries required by the browser/history chart API.
-    # Keep source conversion here equivalent to build_chart_data() so both views agree.
+    # Source conversion is shared; only the renderer-specific output differs.
     sources = tuple(dict.fromkeys(definition['source'] for definition in definitions))
     result = {definition['id']: [] for definition in definitions}
     for reading in readings:
