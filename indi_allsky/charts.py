@@ -667,6 +667,7 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
             image_processor._chart_render_error_logged = True
         return image_processor.image
 
+
 def _saved_chart_layout(image_shape, settings, chart_count, label_bounds):
     """Calculate the chart grid and its vertical space around image labels."""
     image_height, image_width = image_shape[:2]
