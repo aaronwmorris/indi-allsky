@@ -19,6 +19,9 @@ __pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
+.pytest-tmp/
+.pytest-temp-*/
+.tmp/
 .ruff_cache/
 
 # Virtual environments

@@ -85,6 +85,7 @@ services:
         condition: service_started
       gunicorn.indi.allsky:
         condition: service_healthy
+    stop_grace_period: 90s  # time to finish the exposure and restore the camera after dark capture
     # Uncomment for Raspberry Pi CSI/MIPI camera (libcamera / rpicam-still) support:
     # privileged: true
     volumes:
