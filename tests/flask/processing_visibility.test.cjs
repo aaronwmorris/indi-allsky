@@ -639,12 +639,15 @@ test('daytime capture toggles preserve the image-saving preference and dependenc
     const daytimeTimelapse = $('#DAYTIME_TIMELAPSE');
     const overrides = $('#daytime-timelapse-overrides');
 
-    const captureHandler = source.match(
-        /\\$\\('#DAYTIME_CAPTURE'\\)\\.on\\('change', function\\(\\) \\{([\\s\\S]*?)\\n\\}\\);/,
+    const captureHandlerStart = source.indexOf(
+        "$('#DAYTIME_CAPTURE').on('change', function() {",
     );
-    assert.ok(captureHandler, 'daytime capture change handler must exist');
+    const captureHandlerBodyStart = source.indexOf('{', captureHandlerStart) + 1;
+    const captureHandlerEnd = source.indexOf('\n});', captureHandlerBodyStart);
+    assert.ok(captureHandlerStart >= 0 && captureHandlerEnd > captureHandlerBodyStart);
+    const captureHandlerBody = source.slice(captureHandlerBodyStart, captureHandlerEnd);
     const onCaptureChange = vm.runInNewContext(
-        `(function() {${captureHandler[1]}\\n})`,
+        `(function() {${captureHandlerBody}\n})`,
         {
             $,
             updateDaytimeCaptureVisibility() {},
