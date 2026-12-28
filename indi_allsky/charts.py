@@ -445,7 +445,22 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
     try:
         settings = chart_configuration(config)
         history_start = i_ref.exp_date - timedelta(seconds=settings['SAVED_IMAGE_HISTORY_SECONDS'])
-        readings = list(image_model.query.with_entities(
+        # Project only the JSON values used by selected charts. Loading the complete
+        # per-frame metadata blob for every row makes long (up to 24-hour) histories
+        # needlessly expensive in both database I/O and Python memory.
+        builtin_sources = {definition['source'] for definition in BUILTIN_CHARTS}
+        data_sources = tuple(dict.fromkeys(
+            definition['source']
+            for definition in chart_definitions(config, camera_data, is_local=True)
+            if definition['id'] in settings['SAVED_IMAGE_IDS']
+            and definition['source'] not in builtin_sources
+        ))
+        data_columns = [
+            (source, 'chart_data_{0}'.format(index),
+             image_model.data[source].as_float().label('chart_data_{0}'.format(index)))
+            for index, source in enumerate(data_sources)
+        ]
+        history_rows = list(image_model.query.with_entities(
             image_model.createDate,
             image_model.sqm.label('jsqm'),
             func.avg(image_model.stars).over(
@@ -456,12 +471,26 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
             image_model.gain,
             image_model.exposure,
             image_model.detections,
-            image_model.data,
+            *(column for _, _, column in data_columns),
         ).filter(
             image_model.camera_id == i_ref.camera_id,
             image_model.createDate > history_start,
             image_model.createDate < i_ref.exp_date,
         ).order_by(image_model.createDate.asc()))
+        readings = [
+            SimpleNamespace(
+                createDate=reading.createDate,
+                jsqm=reading.jsqm,
+                stars_rolling=reading.stars_rolling,
+                stars=reading.stars,
+                temp=reading.temp,
+                gain=reading.gain,
+                exposure=reading.exposure,
+                detections=reading.detections,
+                data={source: getattr(reading, label) for source, label, _ in data_columns},
+            )
+            for reading in history_rows
+        ]
         recent_stars = [reading.stars for reading in readings[-5:] if reading.stars is not None]
         recent_stars.append(len(i_ref.stars))
         readings.append(SimpleNamespace(
