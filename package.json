@@ -15,7 +15,10 @@
     "test:devices": ".venv/bin/python -m pytest tests/devices/",
     "test:flask": ".venv/bin/python -m pytest tests/flask/",
     "test:image": ".venv/bin/python -m pytest tests/image/",
-    "test:lens_solver": ".venv/bin/python -m pytest tests/lens_solver/"
+    "test:lens_solver": ".venv/bin/python -m pytest tests/lens_solver/",
+    "postinstall": "python3 -m playwright install chromium || true",
+    "download-seeds": "python3 misc/download_seed_images.py",
+    "screenshots": "python3 misc/generate_screenshots.py"
   },
   "devDependencies": {
     "@iconify-json/lucide": "^1.2.167",
