@@ -641,6 +641,26 @@ test('daytime overrides remain visible when capture and saving are enabled', () 
     daytimeTimelapse.checked = false;
     context.updateDaytimeTimelapseControlState();
     assert.equal(save.disabled, false);
+
+    const captureHandler = source.match(
+        /\\$\\('#DAYTIME_CAPTURE'\\)\\.on\\('change', function\\(\\) \\{([\\s\\S]*?)\\n\\}\\);/,
+    );
+    assert.ok(captureHandler, 'daytime capture change handler must exist');
+    const onCaptureChange = vm.runInNewContext(
+        `(function() {${captureHandler[1]}\\n})`,
+        {
+            $,
+            updateDaytimeCaptureVisibility() {},
+            updateDaytimeTimelapseControlState: context.updateDaytimeTimelapseControlState,
+        },
+    );
+    capture.checked = false;
+    save.checked = false;
+    onCaptureChange();
+    assert.equal(save.checked, false);
+    capture.checked = true;
+    onCaptureChange();
+    assert.equal(save.checked, true);
     context.updateDaytimeTimelapseVisibility();
     context.updateDaytimeTimelapseControlState();
     assert.equal($('#daytime-timelapse-overrides').visible, true);
