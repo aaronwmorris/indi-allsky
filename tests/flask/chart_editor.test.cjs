@@ -109,6 +109,43 @@ test('chart preferences update serialized values and opacity accessibility text'
     assert.equal(config.OVERLAY_HISTORY_SECONDS, 900);
 });
 
+
+test('detection bars keep a visible width when timestamps are closely spaced', async () => {
+    const chartsScript = path.resolve(__dirname, '../../indi_allsky/flask/static/js/allsky-charts.js');
+    const chartJs = path.resolve(__dirname, '../../indi_allsky/flask/static/js/chart.umd.js');
+    const source = fs.readFileSync(chartsScript, 'utf8').replace(
+        '    function init() {',
+        '    globalThis.ChartStream = ChartStream;\\n    function init() {',
+    );
+
+    await page.setContent('<canvas id="detection" width="900" height="300"></canvas>');
+    await page.addScriptTag({path: chartJs});
+    await page.addScriptTag({content: source});
+
+    const widths = await page.evaluate(() => {
+        const stream = Object.create(ChartStream.prototype);
+        stream.options = {compact: false, axisLimits: {}};
+        const options = stream.chartOptions({id: 'detection', label: 'Detection', min: 0}, 0);
+        options.options.responsive = false;
+        options.options.maintainAspectRatio = false;
+        const chart = new Chart(document.getElementById('detection'), options);
+        const start = 1_800_000_000;
+        chart.data.datasets[0].data = [
+            {x: start, y: 1},
+            {x: start + 3600, y: 1},
+            {x: start + 3601, y: 1},
+        ];
+        chart.update();
+        const widths = chart.getDatasetMeta(0).data.map(bar => bar.width);
+        chart.destroy();
+        return widths;
+    });
+
+    assert.equal(widths.length, 3);
+    assert.ok(widths.every(width => width >= 2),
+        `Expected every detection bar to be at least 2px wide, got: ${widths.join(', ')}`);
+});
+
 test('complete chart configuration workflow posts edited settings and reports save errors', async () => {
     await page.close();
     await openEditor(configuration(), {saveWorkflow: true});
