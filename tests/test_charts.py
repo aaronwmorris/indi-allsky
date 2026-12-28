@@ -81,6 +81,132 @@ def production_chart_handler(config, readings, args, camera=None, latest_image=N
     return namespace['get_objects'](handler), query
 
 
+def test_render_capture_charts_queries_only_rows_after_cached_capture(monkeypatch):
+    import indi_allsky.charts as charts_module
+    from indi_allsky import constants
+
+    class Column:
+        def __init__(self, name):
+            self.name = name
+
+        def label(self, name):
+            return Column(name)
+
+        def as_float(self):
+            return self
+
+        def __eq__(self, value):
+            return (self.name, 'eq', value)
+
+        def __gt__(self, value):
+            return (self.name, 'gt', value)
+
+        def __lt__(self, value):
+            return (self.name, 'lt', value)
+
+    class Query:
+        def __init__(self, rows):
+            self.rows = rows
+            self.filters = ()
+
+        def with_entities(self, *columns):
+            return self
+
+        def filter(self, *filters):
+            self.filters = filters
+            return self
+
+        def order_by(self, *columns):
+            return self
+
+        def __iter__(self):
+            lower = next(value for name, operation, value in self.filters
+                         if name == 'createDate' and operation == 'gt')
+            upper = next(value for name, operation, value in self.filters
+                         if name == 'createDate' and operation == 'lt')
+            return iter(row for row in self.rows if lower < row.createDate < upper)
+
+    class DataColumns:
+        def __getitem__(self, source):
+            return Column(source)
+
+    class ImageModel:
+        createDate = Column('createDate')
+        camera_id = Column('camera_id')
+        sqm = Column('sqm')
+        stars = Column('stars')
+        temp = Column('temp')
+        gain = Column('gain')
+        exposure = Column('exposure')
+        detections = Column('detections')
+        data = DataColumns()
+
+    start = datetime(2026, 12, 28, 0, 0)
+    database_rows = [
+        SimpleNamespace(createDate=start + timedelta(seconds=50), jsqm=1, stars=10,
+                        temp=10, gain=1, exposure=1, detections=0),
+        SimpleNamespace(createDate=start + timedelta(seconds=60), jsqm=2, stars=20,
+                        temp=11, gain=1, exposure=1, detections=0),
+    ]
+    rendered = []
+    monkeypatch.setattr(charts_module, '_capture_chart_history_cache', _CaptureChartHistoryCache())
+    monkeypatch.setattr(charts_module, 'capture_chart_metadata', lambda *args: {})
+    monkeypatch.setattr(
+        charts_module, 'render_saved_charts',
+        lambda image, config, readings, camera_data, label_bounds=(): rendered.append(readings) or image,
+    )
+
+    class ImageProcessor:
+        image = SimpleNamespace(copy=lambda: 'working-image')
+        camera_sqm_raw_mag = 0
+
+    def capture(at, star_count):
+        return SimpleNamespace(
+            camera_id=7, exp_date=at, stars=[None] * star_count, sqm_value=1,
+            gain=1, exposure=1, lines=[],
+        )
+
+    config = {'CHARTS': {'SAVED_IMAGE_IDS': ['stars'], 'SAVED_IMAGE_HISTORY_SECONDS': 900}}
+    sensors_temp = {constants.SENSOR_TEMP_CCD_TEMP: 10}
+    sensors_user = {}
+    processor = ImageProcessor()
+
+    ImageModel.query = Query(database_rows)
+    first = capture(start + timedelta(seconds=100), 30)
+    charts_module.render_capture_charts(
+        processor, config, first, {}, sensors_temp, sensors_user, ImageModel,
+    )
+    first_query_start = next(
+        value for name, operation, value in ImageModel.query.filters
+        if name == 'createDate' and operation == 'gt'
+    )
+    assert first_query_start == first.exp_date - timedelta(seconds=900)
+    assert [reading.createDate for reading in rendered[-1]] == [
+        database_rows[0].createDate, database_rows[1].createDate, first.exp_date,
+    ]
+
+    database_rows.append(SimpleNamespace(
+        createDate=start + timedelta(seconds=110), jsqm=3, stars=40,
+        temp=12, gain=1, exposure=1, detections=0,
+    ))
+    ImageModel.query = Query(database_rows)
+    second = capture(start + timedelta(seconds=115), 50)
+    charts_module.render_capture_charts(
+        processor, config, second, {}, sensors_temp, sensors_user, ImageModel,
+    )
+    second_query_start = next(
+        value for name, operation, value in ImageModel.query.filters
+        if name == 'createDate' and operation == 'gt'
+    )
+    assert second_query_start == first.exp_date
+    assert [reading.createDate for reading in rendered[-1]] == [
+        database_rows[0].createDate, database_rows[1].createDate,
+        first.exp_date, database_rows[-1].createDate, second.exp_date,
+    ]
+    assert rendered[-1][-2].stars_rolling == 25
+    assert rendered[-1][-1].stars_rolling == 30
+
+
 def test_capture_chart_history_cache_retains_all_points_and_expires_by_time():
     cache = _CaptureChartHistoryCache(max_cameras=2)
     start = datetime(2026, 12, 28, 0, 0)
