@@ -64,12 +64,16 @@ def custom_charts(config, camera_data=None):
     settings = config.get('CHARTS', {})
     metadata = camera_data or {}
     if 'chart_definitions' in metadata:
-        published = _published_chart_definitions(metadata['chart_definitions'])
-        if published is not None:
-            return published
+        definitions = _normalize_structured_chart_definitions(metadata['chart_definitions'])
+        if definitions is not None:
+            return definitions
         definitions = None
     else:
         definitions = settings.get('CUSTOM')
+        if definitions is not None:
+            definitions = _normalize_structured_chart_definitions(definitions)
+            if definitions is not None:
+                return definitions
     if 'chart_definitions' not in metadata and any(
         'custom_chart_{0}_key'.format(index) in metadata for index in range(1, 10)
     ):
@@ -92,21 +96,21 @@ def custom_charts(config, camera_data=None):
     return definitions
 
 
-def _published_chart_definitions(published):
-    """Normalize usable definitions from a remote camera without breaking page views.
+def _normalize_structured_chart_definitions(published):
+    """Normalize structured definitions without letting bad stored data break page views.
 
     Repair legacy-compatible fields where possible. If the structured payload itself
     is unusable, let custom_charts() rebuild the older nine-slot representation.
     """
     if not isinstance(published, list):
-        _warn_once('Ignoring camera chart definitions because the published value is not a list')
+        _warn_once('Ignoring structured chart definitions because the value is not a list')
         return None
 
     result = []
     identifiers = {definition['id'] for definition in BUILTIN_CHARTS}
     for index, definition in enumerate(published, start=1):
         if not isinstance(definition, dict):
-            _warn_once('Skipping non-object camera chart definition at position %d', index)
+            _warn_once('Skipping non-object chart definition at position %d', index)
             continue
 
         identifier = definition.get('id')
@@ -120,7 +124,7 @@ def _published_chart_definitions(published):
             while identifier in identifiers:
                 identifier = 'custom_{0}_{1}'.format(index, suffix)
                 suffix += 1
-            _warn_once('Replacing invalid camera chart id at position %d with %s', index, identifier)
+            _warn_once('Replacing invalid chart id at position %d with %s', index, identifier)
         identifiers.add(identifier)
 
         result.append(_legacy_chart_definition(index, {
@@ -133,7 +137,7 @@ def _published_chart_definitions(published):
     try:
         return validate_custom_charts(result)
     except ValueError as error:
-        _warn_once('Ignoring invalid structured camera chart definitions: %s', str(error))
+        _warn_once('Ignoring invalid structured chart definitions: %s', str(error))
         return None
 
 _reported_legacy_problems = set()
