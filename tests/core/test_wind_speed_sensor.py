@@ -1,3 +1,4 @@
+import logging
 import math
 import sys
 from pathlib import Path
@@ -13,6 +14,11 @@ from indi_allsky.sensors_mapping import format_named_sensors
 
 class GPIOBackendError(Exception):
     pass
+
+
+@pytest.fixture(autouse=True)
+def capture_sensor_logs(monkeypatch):
+    monkeypatch.setattr(logging.getLogger('indi_allsky'), 'propagate', True)
 
 
 @pytest.fixture
@@ -120,6 +126,7 @@ def test_named_sensor_units_use_shared_display_settings(
         METADATA={
             'name': 'Unit test sensor',
             'count': 4,
+            'labels': ['Temperature', 'Pressure', 'Wind Speed', 'Precipitation'],
             'types': [
                 constants.SENSOR_TEMPERATURE,
                 constants.SENSOR_ATMOSPHERIC_PRESSURE,
@@ -225,7 +232,8 @@ def _label_processor(config, sensors_temp_av, sensors_user_av, night_av):
     return processor
 
 
-def test_wind_speed_flows_from_sensor_worker_to_image_label(gpio_backend, monkeypatch):
+@pytest.mark.parametrize('letter', ['A', 'G', 'Z'])
+def test_wind_speed_flows_from_sensor_worker_to_image_label(gpio_backend, monkeypatch, letter):
     from datetime import datetime
     from multiprocessing import Array
 
@@ -239,9 +247,9 @@ def test_wind_speed_flows_from_sensor_worker_to_image_label(gpio_backend, monkey
         'WINDSPEED_DISPLAY': 'kph',
         'IMAGE_LABEL_TEMPLATE': 'Wind {wind_speed:0.1f} km/h\nSlot {sensor_user_10:0.1f}',
         'TEMP_SENSOR': {
-            'A_CLASSNAME': 'blinka_wind_speed_sensor_wh_sp_ws01',
-            'A_USER_VAR_SLOT': 'sensor_user_10',
-            'A_PIN_1': 'D24',
+            f'{letter}_CLASSNAME': 'blinka_wind_speed_sensor_wh_sp_ws01',
+            f'{letter}_USER_VAR_SLOT': 'sensor_user_10',
+            f'{letter}_PIN_1': 'D24',
         },
     }
     sensors_temp_av = Array('f', [0.0] * 60)
@@ -251,7 +259,7 @@ def test_wind_speed_flows_from_sensor_worker_to_image_label(gpio_backend, monkey
         0, config, None, None, sensors_temp_av, sensors_user_av, night_av, Array('f', [0.0] * 10),
     )
     worker.init_sensors()
-    assert isinstance(worker.sensors[0], wind_sensor.WindSpeedSensorWhSpWs01)
+    wind = next(sensor for sensor in worker.sensors if isinstance(sensor, wind_sensor.WindSpeedSensorWhSpWs01))
     factory.assert_called_once_with(24, pull_up=True, bounce_time=0.02)
 
     for pulse_index in range(10):
@@ -276,7 +284,7 @@ def test_wind_speed_flows_from_sensor_worker_to_image_label(gpio_backend, monkey
     clock[0] = 104.0
     worker.update_sensors()
     assert processor.get_image_label(i_ref, [], {}) == 'Wind 0.0 km/h\nSlot 0.0'
-    worker.sensors[0].deinit()
+    wind.deinit()
     device.close.assert_called_once()
 
 

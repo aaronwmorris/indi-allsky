@@ -17,6 +17,52 @@ function extractFunction(name) {
     return match;
 }
 
+test('all sensor slots share GPIO I2C address handling', () => {
+    const elements = new Map();
+    const $ = selector => {
+        if (!elements.has(selector)) {
+            elements.set(selector, {
+                value: '', disabled: false, handlers: [], errorsHidden: false,
+                val() { return this.value; },
+                on(event, handler) { this.handlers.push(handler); return this; },
+                prop(name, value) { this[name] = value; return this; },
+                toggleClass() { return this; },
+                removeClass() { return this; },
+                hide() { this.errorsHidden = true; return this; },
+            });
+        }
+        return elements.get(selector);
+    };
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const gpioSensors = [
+        'blinka_rain_sensor_fc37',
+        'blinka_rain_sensor_wh_sp_rg',
+        'blinka_wind_speed_sensor_wh_sp_ws01',
+    ];
+    const start = source.indexOf('function updateSensorI2cAddressState(');
+    const end = source.indexOf("$('#form_config').on('submit'", start);
+    assert.ok(start >= 0 && end > start);
+    assert.equal((source.match(/function updateSensorI2cAddressState\(/g) || []).length, 1);
+    const setup = source.slice(start, end)
+        .replace('{{ form_config.non_i2c_sensors|tojson }}', JSON.stringify(gpioSensors))
+        .replace('{{ form_config.sensor_letters|tojson }}', JSON.stringify(letters));
+    vm.runInNewContext(setup, { $ });
+    for (const letter of letters) {
+        const sensor = $(`#TEMP_SENSOR__${letter}_CLASSNAME`);
+        const address = $(`#TEMP_SENSOR__${letter}_I2C_ADDRESS`);
+        assert.equal(sensor.handlers.length, 1);
+        for (const classname of gpioSensors) {
+            sensor.value = classname;
+            sensor.handlers[0]();
+            assert.equal(address.disabled, true);
+            assert.equal($(`#TEMP_SENSOR__${letter}_I2C_ADDRESS-error`).errorsHidden, true);
+        }
+        sensor.value = 'blinka_temp_sensor_bme280_i2c';
+        sensor.handlers[0]();
+        assert.equal(address.disabled, false);
+    }
+});
+
 function createPage(
     method = 'template',
     circularEnabled = false,
@@ -378,7 +424,8 @@ test('validation reveals a field in a hidden group', () => {
 
 test('GPIO sensors share one I2C handler and wind visibility remains independent', () => {
     const script = source.match(/<script>\s*([\s\S]*?)<\/script>/)[1]
-        .replace(/\{\{[\s\S]*?\}\}/g, 'null');
+        .replace(/\{\{[\s\S]*?\}\}/g, 'null')
+        .replace(/\{%[\s\S]*?%\}/g, '');
     assert.doesNotThrow(() => new vm.Script(script));
 
     const elements = new Map();
@@ -409,14 +456,14 @@ test('GPIO sensors share one I2C handler and wind visibility remains independent
         'blinka_rain_sensor_wh_sp_rg',
         'blinka_wind_speed_sensor_wh_sp_ws01',
     ];
-    const setup = source.slice(start, end).replace(
-        '{{ form_config.non_i2c_sensors|tojson }}', JSON.stringify(gpioSensors),
-    );
+    const setup = source.slice(start, end)
+        .replace('{{ form_config.non_i2c_sensors|tojson }}', JSON.stringify(gpioSensors))
+        .replaceAll('{{ form_config.sensor_letters|tojson }}', JSON.stringify('ABCDEFGHIJKLMNOPQRSTUVWXYZ'));
     const context = vm.createContext({ $, fields });
     vm.runInContext(setup, context);
 
     assert.equal(settings.visible, false);
-    for (const slot of 'ABCDEF') {
+    for (const slot of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
         const input = $(`#TEMP_SENSOR__${slot}_CLASSNAME`);
         const address = $(`#TEMP_SENSOR__${slot}_I2C_ADDRESS`);
         assert.equal(input.handlers.length, 2);

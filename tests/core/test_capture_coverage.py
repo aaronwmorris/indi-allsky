@@ -72,7 +72,7 @@ def test_update_sensor_slot_labels_all_sensors(capture_worker):
     worker = capture_worker
 
     class DummySensor:
-        METADATA = {'name': 'Dummy', 'count': 2}
+        METADATA = {'name': 'Dummy', 'count': 2, 'labels': ['probe1', 'probe2'], 'types': [0, 0]}
         @classmethod
         def get_labels(cls, pin):
             return ['probe1', 'probe2']

@@ -600,6 +600,8 @@ def test_saved_chart_text_is_large_and_fits_the_expanded_plot(monkeypatch, image
 @pytest.fixture
 def saved_chart_worker():
     import cv2
+    import errno
+    import fcntl
     import numpy
     import tempfile
     import shutil
@@ -620,7 +622,8 @@ def saved_chart_worker():
                  '__package__': 'indi_allsky', 'capture_chart_metadata': capture_chart_metadata,
                  'constants': constants, 'logger': MagicMock(),
                  'chart_configuration': chart_configuration, 'render_saved_charts': renderer,
-                 'cv2': cv2, 'tempfile': tempfile, 'shutil': shutil, 'os': __import__('os'), 'Path': Path, 'Image': Image}
+                 'cv2': cv2, 'errno': errno, 'fcntl': fcntl, 'tempfile': tempfile, 'shutil': shutil,
+                 'os': __import__('os'), 'Path': Path, 'Image': Image}
     tree = ast.parse((ROOT / 'indi_allsky/image.py').read_text(encoding='utf-8'))
     owner = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'ImageWorker')
     methods = [node for node in owner.body if isinstance(node, ast.FunctionDef)
