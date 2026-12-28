@@ -858,7 +858,7 @@ class IndiAllSkyConfigBase(object):
             "SAVED_IMAGE_IDS"       : [],
             "AXIS_LIMITS"           : {},
             "OVERLAY_HISTORY_SECONDS" : 900,
-            "SAVED_IMAGE_HISTORY_SECONDS" : None,
+            "SAVED_IMAGE_HISTORY_SECONDS" : 900,
             "OVERLAY_TOP"           : 120,
             "OVERLAY_WIDTH"         : 260,
             "OVERLAY_OPACITY"       : 30,
