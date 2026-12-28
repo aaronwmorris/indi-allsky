@@ -242,6 +242,45 @@ def test_remote_chart_definitions_use_the_camera_configuration():
     metadata = {'chart_definitions': [{'id': 'sky', 'source': 'sensor_user_12', 'label': 'Sky'}]}
     assert custom_charts({'CHARTS': {'CUSTOM': []}}, metadata)[0]['id'] == 'sky'
 
+@pytest.mark.parametrize('published', [
+    {'not': 'a list'},
+    [{'id': 'sky', 'source': 'removed_sensor', 'min': float('nan')}],
+])
+def test_invalid_structured_remote_definitions_fall_back_to_legacy_slots(published, caplog):
+    metadata = {
+        'chart_definitions': published,
+        'custom_chart_1_key': 'sensor_user_25',
+        'custom_chart_1_min': -20,
+    }
+    with caplog.at_level(logging.WARNING, logger='indi_allsky'):
+        definitions = custom_charts({'CHARTS': {'CUSTOM': []}}, metadata)
+    assert definitions[0] == {
+        'id': 'custom_1', 'source': 'sensor_user_25', 'label': '', 'min': -20.0,
+    }
+    assert 'chart definitions' in caplog.text.lower()
+
+
+def test_structured_remote_definitions_repair_legacy_compatible_fields(caplog):
+    metadata = {'chart_definitions': [
+        {'id': '../invalid', 'source': 'removed_sensor', 'min': 'not-a-number'},
+        'not-an-object',
+    ]}
+    with caplog.at_level(logging.WARNING, logger='indi_allsky'):
+        definitions = custom_charts({}, metadata)
+    assert definitions == [{
+        'id': 'custom_1', 'source': 'sensor_user_10', 'label': '', 'min': 0.0,
+    }]
+    assert 'Replacing invalid camera chart id' in caplog.text
+    assert 'Legacy chart slot 1' in caplog.text
+
+
+def test_migration_normalizes_null_saved_image_history_to_overlay_history():
+    migrated = migrate_chart_configuration({'CHARTS': {
+        'CUSTOM': [], 'OVERLAY_HISTORY_SECONDS': 1800, 'SAVED_IMAGE_HISTORY_SECONDS': None,
+    }})
+    assert migrated['SAVED_IMAGE_HISTORY_SECONDS'] == 1800
+
+
 
 def test_remote_legacy_metadata_overrides_migrated_local_definitions():
     config = {'CHARTS': {'CUSTOM': [{'id': 'sky', 'source': 'sensor_user_25'}],
