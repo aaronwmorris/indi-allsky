@@ -2609,3 +2609,23 @@ def test_real_chart_templates_render_and_dedicated_settings_round_trip():
     assert client.post('/settings', json={'CHARTS__CONFIG': '{broken'}).status_code == 200
     assert application.extensions['chart_preview_config']['CHARTS'] == settings
     assert client.post('/ajax/charts', json={'CHARTS__CONFIG': '{broken'}).status_code == 400
+
+def test_repaired_chart_ids_keep_their_selections_and_axis_limits():
+    config = {'CHARTS': {
+        'CUSTOM': [{'id': 'Sky', 'source': 'sensor_user_25'}],
+        'VISIBLE_IDS': ['Sky'], 'SAVED_IMAGE_IDS': ['Sky'], 'AXIS_LIMITS': {'Sky': {'min': 1}},
+    }}
+    for settings in (chart_configuration(config), migrate_chart_configuration(config)):
+        assert settings['VISIBLE_IDS'] == settings['SAVED_IMAGE_IDS'] == ['custom_1']
+        assert list(settings['AXIS_LIMITS']) == ['custom_1']
+
+
+def test_one_bad_chart_name_does_not_replace_the_other_charts():
+    config = {'CHARTS': {'CUSTOM': [
+        {'id': 'long', 'source': 'sensor_user_25', 'label': 'x' * 81},
+        {'id': 'bad', 'source': 'sensor_user_26', 'label': 5},
+        {'id': 'ok', 'source': 'sensor_user_27'},
+    ]}}
+    definitions = custom_charts(config)
+    assert [item['id'] for item in definitions] == ['long', 'ok']
+    assert definitions[0]['label'] == 'x' * 80

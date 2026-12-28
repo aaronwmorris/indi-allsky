@@ -185,7 +185,7 @@ def custom_charts(config, camera_data=None):
     return definitions
 
 
-def _normalize_structured_chart_definitions(published):
+def _normalize_structured_chart_definitions(published, renames=None):
     """Normalize structured definitions without letting bad stored data break page views.
 
     Repair legacy-compatible fields where possible. If the structured payload itself
@@ -196,6 +196,7 @@ def _normalize_structured_chart_definitions(published):
         return None
 
     result = []
+    rejected = False
     identifiers = {definition['id'] for definition in BUILTIN_CHARTS}
     for index, definition in enumerate(published, start=1):
         if not isinstance(definition, dict):
@@ -224,17 +225,35 @@ def _normalize_structured_chart_definitions(published):
                 identifier = 'custom_{0}_{1}'.format(index, suffix)
                 suffix += 1
             _warn_once('Replacing invalid camera chart id at position %d with %s', index, identifier)
+            original = definition.get('id')
+            if renames is not None and isinstance(original, str) and original != 'histogram':
+                renames.setdefault(original, identifier)
         elif identifier in identifiers:
             _warn_once('Skipping duplicate chart id %r at position %d', identifier, index)
             continue
         identifiers.add(identifier)
 
-        result.append(_legacy_chart_definition(index, {
-            'id': identifier,
-            'source': source if source is not None else 'sensor_user_{0}'.format(index + 9),
-            'label': definition.get('label', ''),
-            'min': definition.get('min', 0.0),
-        }))
+        label = definition.get('label', '')
+        if isinstance(label, str) and len(label) > 80:
+            _warn_once('Shortening the chart name at position %d to 80 characters', index)
+            label = label[:80]
+
+        try:
+            repaired = _legacy_chart_definition(index, {
+                'id': identifier,
+                'source': source if source is not None else 'sensor_user_{0}'.format(index + 9),
+                'label': label,
+                'min': definition.get('min', 0.0),
+            })
+            validate_custom_charts([repaired])
+        except (TypeError, ValueError) as error:
+            _warn_once('Skipping unusable chart definition at position %d: %s', index, str(error))
+            rejected = True
+            continue
+        result.append(repaired)
+
+    if rejected and not result:
+        return None
 
     try:
         return validate_custom_charts(result)
@@ -282,6 +301,26 @@ def _legacy_chart_definition(index, definition):
     return definition
 
 
+def _apply_chart_renames(settings):
+    """Point stored selections and axis limits at any chart IDs repaired on load."""
+    renames = {}
+    if isinstance(settings.get('CUSTOM'), list):
+        _normalize_structured_chart_definitions(settings['CUSTOM'], renames)
+    if not renames:
+        return
+    for key in ('VISIBLE_IDS', 'OVERLAY_IDS', 'SAVED_IMAGE_IDS'):
+        if isinstance(settings.get(key), list):
+            settings[key] = [
+                renames.get(identifier, identifier) if isinstance(identifier, str) else identifier
+                for identifier in settings[key]
+            ]
+    if isinstance(settings.get('AXIS_LIMITS'), dict):
+        settings['AXIS_LIMITS'] = {
+            renames.get(identifier, identifier): bounds
+            for identifier, bounds in settings['AXIS_LIMITS'].items()
+        }
+
+
 def migrate_chart_configuration(config):
     """Convert legacy per-slot chart settings into the current definition list.
 
@@ -291,6 +330,7 @@ def migrate_chart_configuration(config):
     settings = dict(config.get('CHARTS', {}))
     # Normalize structured definitions on load as well as at runtime so invalid
     # stored values are replaced before the configuration is saved again.
+    _apply_chart_renames(settings)
     settings['CUSTOM'] = custom_charts(config)
     if settings.get('SAVED_IMAGE_HISTORY_SECONDS') is None:
         settings['SAVED_IMAGE_HISTORY_SECONDS'] = settings.get('OVERLAY_HISTORY_SECONDS', 900)
@@ -429,6 +469,7 @@ def chart_configuration(config, camera_data=None, is_local=True):
     structure after this mapping.
     """
     settings = dict(config.get('CHARTS', {}))
+    _apply_chart_renames(settings)
     local_definitions = custom_charts(config)
     settings['CUSTOM'] = custom_charts(config, None if is_local else camera_data)
     if not is_local:
@@ -852,17 +893,17 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
                             second - first for first, second in zip(positions, positions[1:])
                             if second > first
                         ]
-                        # A single closely spaced pair should not make every bar sub-pixel.
-                        median_interval = float(numpy.median(intervals)) if intervals else 1
-                        visible_span = (positions[-1] - positions[0]) if len(positions) > 1 else 1
-                        visible_span = visible_span or 1
-                        interval = max(visible_span / 80, min(median_interval, visible_span * .8))
+                        # The median ignores a single unusually close or distant pair.
+                        interval = float(numpy.median(intervals)) if intervals else 1
                         # One collection draws far faster than a patch per frame with axes.bar.
                         half_width = interval * .4
                         axes.add_collection(PolyCollection([
                             ((x - half_width, 0), (x - half_width, y), (x + half_width, y), (x + half_width, 0))
-                            for x, y in zip(positions, values) if numpy.isfinite(y)
-                        ], facecolors='#38bdf8', linewidths=0))
+                            for x, y in zip(positions, values) if numpy.isfinite(y) and y > 0
+                        ], facecolors='#38bdf8', edgecolors='#38bdf8',
+                            # A one pixel outline (0.72pt at 100 dpi) keeps brief detections visible
+                            # without widening them across many minutes of history.
+                            linewidths=.72))
                         axes.autoscale_view()
                     else:
                         axes.plot(positions, values, color='#38bdf8', linewidth=1.8,

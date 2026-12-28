@@ -5,14 +5,17 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
+// A zone ahead of UTC, so a UTC-formatted axis label cannot pass by accident.
+process.env.TZ = 'Australia/Brisbane';
+
 const source = fs.readFileSync(
     path.resolve(__dirname, '../../indi_allsky/flask/static/js/allsky-charts.js'), 'utf8',
 ).replace('    class ChartStream {',
-    '    globalThis.chartTestHelpers = {prepareOverlaySeries, needsSelectedSeriesRefresh, formatChartTimestamp};\n    class ChartStream {');
+    '    globalThis.chartTestHelpers = {prepareOverlaySeries, needsSelectedSeriesRefresh, formatChartTimestamp, formatAxisClock};\n    class ChartStream {');
 
 const context = vm.createContext({Date, Intl, document: {readyState: 'loading', addEventListener() {}}});
 vm.runInContext(source, context, {filename: 'allsky-charts.js'});
-const {prepareOverlaySeries, needsSelectedSeriesRefresh, formatChartTimestamp} = context.chartTestHelpers;
+const {prepareOverlaySeries, needsSelectedSeriesRefresh, formatChartTimestamp, formatAxisClock} = context.chartTestHelpers;
 
 test('compact overlays accept epoch timestamps across midnight', () => {
     const beforeMidnight = Date.UTC(2026, 9, 4, 23, 59, 10) / 1000;
@@ -52,4 +55,8 @@ test('history tooltip formats epoch timestamps as local clock time', () => {
         hour: '2-digit', minute: '2-digit', second: '2-digit',
     });
     assert.equal(formatChartTimestamp(timestamp, chart, false), expected);
+});
+
+test('compact axis labels use local time rather than UTC', () => {
+    assert.equal(formatAxisClock(Date.UTC(2026, 11, 28, 6, 30)), '16:30');
 });

@@ -42,6 +42,9 @@
             })
             : '';
     }
+    function formatAxisClock(milliseconds) {
+        return new Date(milliseconds).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+    }
     class ChartStream {
         constructor(root, options) {
             this.root = root;
@@ -345,7 +348,7 @@
                                 callback: temporal ? function(value) {
                                     if (compact) {
                                         if (!this.chart.$historyClock) return '';
-                                        return new Date(this.chart.$historyClock - (this.max - value) * 1000).toISOString().slice(11, 16);
+                                        return formatAxisClock(this.chart.$historyClock - (this.max - value) * 1000);
                                     }
                                     return new Date(value * 1000).toLocaleTimeString([], {
                                         hour: '2-digit', minute: '2-digit', second: '2-digit',
