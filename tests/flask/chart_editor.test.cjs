@@ -115,7 +115,7 @@ test('detection bars keep a visible width when timestamps are closely spaced', a
     const chartJs = path.resolve(__dirname, '../../indi_allsky/flask/static/js/chart.umd.js');
     const source = fs.readFileSync(chartsScript, 'utf8').replace(
         '    function init() {',
-        '    globalThis.ChartStream = ChartStream;\\n    function init() {',
+        '    globalThis.ChartStream = ChartStream;\n    function init() {',
     );
 
     await page.setContent('<canvas id="detection" width="900" height="300"></canvas>');
