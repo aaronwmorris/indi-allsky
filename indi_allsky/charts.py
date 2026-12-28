@@ -184,11 +184,9 @@ def migrate_chart_configuration(config):
     been carried forward, allowing existing installations to retain their choices.
     """
     settings = dict(config.get('CHARTS', {}))
-    if settings.get('CUSTOM') is None:
-        settings['CUSTOM'] = validate_custom_charts([
-            _legacy_chart_definition(index, definition)
-            for index, definition in enumerate(custom_charts(config), start=1)
-        ])
+    # Normalize structured definitions on load as well as at runtime so invalid
+    # stored values are replaced before the configuration is saved again.
+    settings['CUSTOM'] = custom_charts(config)
     if settings.get('SAVED_IMAGE_HISTORY_SECONDS') is None:
         settings['SAVED_IMAGE_HISTORY_SECONDS'] = settings.get('OVERLAY_HISTORY_SECONDS', 900)
     for index in range(1, 10):
