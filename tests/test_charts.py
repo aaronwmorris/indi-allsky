@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ChartRow:
-    """Shaped like a query row: (image, stars_rolling, chart_data_0, ...)."""
+    """Expose the scalar columns selected by the chart-history query."""
 
     def __init__(self, reading, sources):
         values = vars(reading)
@@ -32,6 +32,7 @@ class ChartRow:
         for index, source in enumerate(sources):
             setattr(self, 'chart_data_{0}'.format(index), (values.get('data') or {}).get(source))
 
+
 def production_chart_handler(config, readings, args, camera=None, latest_image=None, detection_mask=None):
     from sqlalchemy import and_, column, func
 
@@ -39,7 +40,7 @@ def production_chart_handler(config, readings, args, camera=None, latest_image=N
     owner = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'JsonChartView')
     methods = [node for node in owner.body if isinstance(node, ast.FunctionDef) and node.name in ('getChartData', 'get_objects')]
     query = MagicMock()
-    for name in ('options', 'add_columns', 'with_entities', 'join', 'filter', 'order_by'):
+    for name in ('with_entities', 'join', 'filter', 'order_by'):
         getattr(query, name).return_value = query
     query.__iter__.side_effect = lambda: (ChartRow(reading, query.data_projection.keys) for reading in readings)
     query.first.return_value = latest_image
@@ -69,6 +70,7 @@ def production_chart_handler(config, readings, args, camera=None, latest_image=N
                  'IndiAllSkyDbImageTable': image, 'IndiAllSkyDbCameraTable': SimpleNamespace(id=column('camera_id')),
                  'and_': and_, 'func': func, 'BUILTIN_CHARTS': BUILTIN_CHARTS,
                  'build_chart_data': build_chart_data, 'chart_definitions': chart_definitions,
+                 'chart_configuration': chart_configuration,
                  'app': SimpleNamespace(logger=chart_logger)}
     exec(compile(ast.Module(body=methods, type_ignores=[]), 'production-chart-handler', 'exec'), namespace)
     handler = SimpleNamespace(indi_allsky_config=config, camera=camera or SimpleNamespace(local=True, data={'sensor_user_0': 'Sky temperature'}),
