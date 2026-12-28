@@ -228,7 +228,8 @@ def test_processing_visibility_uses_hidden_groups_and_preserves_submission_value
     assert "updateDaytimeCaptureVisibility();" in config
     assert "function updateDaytimeTimelapseControlState()" in config
     assert "$('#TIMELAPSE_ENABLE').on('change', updateDaytimeTimelapseControlState);" in config
-    assert "$('#DAYTIME_CAPTURE_SAVE').on('change', updateDaytimeTimelapseControlState);" in config
+    assert "$('#DAYTIME_CAPTURE_SAVE').on('change', function() {" in config
+    assert "updateDaytimeTimelapseVisibility();\n    updateDaytimeTimelapseControlState();" in config
     assert "$('#DAYTIME_CAPTURE_SAVE').prop('checked', true);" in config
     assert "$('#DAYTIME_CAPTURE_SAVE').prop('checked', false)" not in config
     assert "$('#DAYTIME_TIMELAPSE').prop('checked', false)" not in config
