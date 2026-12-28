@@ -26,17 +26,31 @@ def production_chart_handler(config, readings, args, camera=None, latest_image=N
     owner = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'JsonChartView')
     methods = [node for node in owner.body if isinstance(node, ast.FunctionDef) and node.name in ('getChartData', 'get_objects')]
     query = MagicMock()
-    for name in ('add_columns', 'join', 'filter', 'order_by'):
+    for name in ('options', 'add_columns', 'join', 'filter', 'order_by'):
         getattr(query, name).return_value = query
     query.__iter__.side_effect = lambda: iter(readings)
     query.first.return_value = latest_image
     query.camera_setup = MagicMock()
-    image = SimpleNamespace(query=query, **{name: column(name) for name in (
-        'createDate', 'sqm', 'stars', 'temp', 'gain', 'exposure', 'detections', 'data', 'camera')})
+
+    class JsonColumn:
+        def __getitem__(self, key):
+            return self
+
+        def as_float(self):
+            return self
+
+        def label(self, name):
+            return self
+
+    image_columns = {name: column(name) for name in (
+        'createDate', 'sqm', 'stars', 'temp', 'gain', 'exposure', 'detections', 'camera')}
+    image_columns['data'] = JsonColumn()
+    image = SimpleNamespace(query=query, **image_columns)
     chart_logger = MagicMock()
     namespace = {'request': SimpleNamespace(args=args), 'datetime': datetime, 'timedelta': timedelta,
                  'IndiAllSkyDbImageTable': image, 'IndiAllSkyDbCameraTable': SimpleNamespace(id=column('camera_id')),
-                 'and_': and_, 'func': func, 'build_chart_data': build_chart_data, 'chart_definitions': chart_definitions,
+                 'and_': and_, 'func': func, 'defer': lambda column: None, 'BUILTIN_CHARTS': BUILTIN_CHARTS,
+                 'build_chart_data': build_chart_data, 'chart_definitions': chart_definitions,
                  'app': SimpleNamespace(logger=chart_logger)}
     exec(compile(ast.Module(body=methods, type_ignores=[]), 'production-chart-handler', 'exec'), namespace)
     handler = SimpleNamespace(indi_allsky_config=config, camera=camera or SimpleNamespace(local=True, data={'sensor_user_0': 'Sky temperature'}),
