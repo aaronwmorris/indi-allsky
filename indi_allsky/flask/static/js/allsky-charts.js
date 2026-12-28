@@ -462,13 +462,19 @@
             panel.chart.update('none');
         }
         renderChartData(data, historySeconds) {
+            // Selections can change while this page remains open, including from
+            // an empty state where there are no panels to drive normal refreshes.
+            const selectedIds = this.options.compact
+                ? data.chart_settings?.OVERLAY_IDS
+                : data.chart_settings?.VISIBLE_IDS;
+            if (Array.isArray(selectedIds)) this.options.ids = [...selectedIds];
             this.reconcile(data.chart_definitions || this.options.definitions);
             this.panels.forEach((panel, identifier) => this.updatePanel(panel, identifier, data.chart_data, historySeconds));
         }
         async refresh() {
             clearTimeout(this.timer);
             this.controller?.abort();
-            if (document.hidden || this.dismissed || !this.panels.size) return;
+            if (document.hidden || this.dismissed) return;
             const generation = ++this.generation;
             this.controller = new AbortController();
             this.status.textContent = this.options.compact ? '' : 'Updating';
