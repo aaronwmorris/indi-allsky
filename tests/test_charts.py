@@ -260,6 +260,20 @@ def test_invalid_structured_remote_definitions_fall_back_to_legacy_slots(publish
     assert 'chart definitions' in caplog.text.lower()
 
 
+def test_invalid_local_structured_definitions_fall_back_to_legacy_slots(caplog):
+    config = {'CHARTS': {
+        'CUSTOM': {'not': 'a list'},
+        'CUSTOM_SLOT_1': 'sensor_user_25',
+        'CUSTOM_SLOT_1_MIN': -20,
+    }}
+    with caplog.at_level(logging.WARNING, logger='indi_allsky'):
+        definitions = custom_charts(config)
+    assert definitions[0] == {
+        'id': 'custom_1', 'source': 'sensor_user_25', 'label': '', 'min': -20.0,
+    }
+    assert 'not a list' in caplog.text
+
+
 def test_structured_remote_definitions_repair_legacy_compatible_fields(caplog):
     metadata = {'chart_definitions': [
         {'id': '../invalid', 'source': 'removed_sensor', 'min': 'not-a-number'},
