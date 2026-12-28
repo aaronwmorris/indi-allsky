@@ -302,7 +302,9 @@ def test_old_camera_metadata_normalizes_and_builds_all_nine_charts():
                                          camera=SimpleNamespace(local=False, data=metadata))
     assert payload['chart_definitions'] == definitions
     for index in range(1, 10):
-        assert payload['chart_data']['custom_{0}'.format(index)] == [{'x': '20:44:00', 'y': index}]
+        assert payload['chart_data']['custom_{0}'.format(index)] == [
+            {'x': reading.createDate.timestamp(), 'y': index}
+        ]
 
 
 @pytest.mark.parametrize('custom', [None, [], [{'id': 'sky', 'source': 'sensor_user_25'}]])
@@ -322,7 +324,10 @@ def test_chart_migration_preserves_preferences_and_is_idempotent(custom):
         assert len(migrated['CUSTOM']) == 9
         assert migrated['CUSTOM'][0] == {'id': 'custom_1', 'source': 'sensor_user_25', 'label': '', 'min': -20.0}
     else:
-        assert migrated['CUSTOM'] == custom
+        expected_custom = custom
+        if custom:
+            expected_custom = [{'id': 'sky', 'source': 'sensor_user_25', 'label': '', 'min': 0.0}]
+        assert migrated['CUSTOM'] == expected_custom
     assert migrate_chart_configuration({'CHARTS': migrated}) == migrated
 
 
@@ -1484,7 +1489,7 @@ def test_legacy_endpoint_builtin_values_units_and_camera_relative_default_time(d
         'jsqm': 100, 'stars': 20, 'exp': 15, 'gain': 50, 'detection': 1}
     assert values['custom_1'] == 3
     assert values['custom_2'] == -2
-    assert response['chart_data']['stars'][0]['x'] == '20:30:00'
+    assert response['chart_data']['stars'][0]['x'] == reading.createDate.timestamp()
     assert query.filter.call_args.args[0].compile().params['createDate_2'] == datetime(2026, 10, 4, 20, 45, 3)
     query.camera_setup.assert_called_once_with(camera_id=3)
 
