@@ -547,13 +547,13 @@ def build_chart_data(readings, definitions, temperature_display='c', selected_id
     result = {definition['id']: [] for definition in definitions}
     sources = tuple(dict.fromkeys(definition['source'] for definition in definitions))
     for reading in readings:
-        timestamp = reading.createDate.strftime('%H:%M:%S')
+        timestamp = reading.createDate.timestamp()
         values = dict(_iter_chart_source_values(reading, sources, temperature_display))
         for definition in definitions:
             value = values[definition['source']]
             point = {'x': timestamp, 'y': chart_value(value)}
             if include_timestamp:
-                point['timestamp'] = reading.createDate.timestamp()
+                point['timestamp'] = timestamp
             result[definition['id']].append(point)
     return result
 
@@ -799,9 +799,14 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
     from matplotlib.figure import Figure
 
     settings = chart_configuration(config)
+    available_definitions = {
+        definition['id']: definition
+        for definition in chart_definitions(config, camera_data, is_local=True)
+    }
     definitions = [
-        definition for definition in chart_definitions(config, camera_data, is_local=True)
-        if definition['id'] in settings['SAVED_IMAGE_IDS']
+        available_definitions[identifier]
+        for identifier in settings['SAVED_IMAGE_IDS']
+        if identifier in available_definitions
     ]
     if not isinstance(readings, list):
         readings = list(readings)
