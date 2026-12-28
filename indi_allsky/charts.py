@@ -709,7 +709,8 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
                         ]
                         # A single closely spaced pair should not make every bar sub-pixel.
                         median_interval = float(numpy.median(intervals)) if intervals else 1
-                        visible_span = positions[-1] - positions[0] if len(positions) > 1 else 1
+                        visible_span = (positions[-1] - positions[0]) if len(positions) > 1 else 1
+                        visible_span = visible_span or 1
                         interval = max(visible_span / 80, min(median_interval, visible_span / 20))
                         # One collection draws far faster than a patch per frame with axes.bar.
                         half_width = interval * .4
