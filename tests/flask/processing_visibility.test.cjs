@@ -643,11 +643,11 @@ test('daytime overrides remain visible when capture and saving are enabled', () 
     assert.equal(save.disabled, false);
 
     const captureHandler = source.match(
-        /\\$\\('#DAYTIME_CAPTURE'\\)\\.on\\('change', function\\(\\) \\{([\\s\\S]*?)\\n\\}\\);/,
+        /\$\('#DAYTIME_CAPTURE'\)\.on\('change', function\(\) \{([\s\S]*?)\n\}\);/,
     );
     assert.ok(captureHandler, 'daytime capture change handler must exist');
     const onCaptureChange = vm.runInNewContext(
-        `(function() {${captureHandler[1]}\\n})`,
+        `(function() {${captureHandler[1]}\n})`,
         {
             $,
             updateDaytimeCaptureVisibility() {},
