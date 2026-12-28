@@ -1,4 +1,5 @@
 import os
+import errno
 import io
 import json
 import re
@@ -2361,6 +2362,26 @@ class ImageWorker(Process):
             except FileExistsError:
                 logger.error('File exists: %s (skipping)', filename)
                 return latest_file, None
+            except OSError as e:
+                unsupported_link_errors = {
+                    errno.EPERM,
+                    errno.ENOTSUP,
+                    errno.EOPNOTSUPP,
+                    errno.EXDEV,
+                }
+                if e.errno not in unsupported_link_errors:
+                    raise
+
+                # Some supported image filesystems (notably FAT32) cannot
+                # create hard links. Recheck before the rename so an archive
+                # created since the initial check is not deliberately replaced.
+                if filename.exists():
+                    logger.error('File exists: %s (skipping)', filename)
+                    return latest_file, None
+
+                # The staged file is in the destination directory, so replace
+                # remains an atomic same-filesystem publication on these mounts.
+                os.replace(str(archive_tmp_path), str(filename))
         finally:
             # The final name retains the completed file; remove the staging name.
             archive_tmp_path.unlink(missing_ok=True)
