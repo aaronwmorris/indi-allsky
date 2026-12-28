@@ -31,7 +31,8 @@ from ..version import __version__
 from .. import constants
 from .. import asi676mc
 from .. import asi676mc_calibration
-from ..charts import BUILTIN_CHARTS, build_chart_data, chart_definitions, chart_editor_context, chart_overlay_context, chart_page_context, validate_chart_configuration
+from ..charts import (BUILTIN_CHARTS, build_chart_data, chart_definitions, chart_editor_context,
+                      chart_overlay_context, chart_page_context, validate_chart_configuration)
 from ..sensor_slots import SENSOR_LETTERS, SENSOR_FIELDS, sensor_form_data
 from .. import dark_automation
 from ..lens_solver import IndiAllSkyLensSolver
@@ -111,6 +112,7 @@ from sqlalchemy import and_
 from sqlalchemy import or_
 #from sqlalchemy.types import DateTime
 from sqlalchemy.types import Integer
+from sqlalchemy.orm import defer
 from sqlalchemy.orm.exc import NoResultFound
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.sql.expression import true as sa_true
@@ -3245,8 +3247,6 @@ class JsonChartView(JsonView):
 
     def getChartData(self, camera_id, ts_dt, history_seconds):
         from types import SimpleNamespace
-        from sqlalchemy.orm import defer
-
         ts_minus_seconds = ts_dt - timedelta(seconds=history_seconds)
         definitions = chart_definitions(self.indi_allsky_config, self.camera.data, is_local=self.camera.local)
         selected = request.args.get('series')
