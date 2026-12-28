@@ -15,4 +15,5 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-RestrictAddressFamilies=AF_UNIX AF_NETLINK
+# iputils-arping uses IPv4 for source selection and a packet socket for ARP.
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_PACKET

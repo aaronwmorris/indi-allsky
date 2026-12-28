@@ -4,10 +4,11 @@ A mobile camera can keep recording when its router disappears. This optional Net
 
 ## Install
 
-On Debian or Raspberry Pi OS the helper requires NetworkManager, systemd, `python3-dbus`, `iw` and `dnsmasq-base`. NetworkManager uses dnsmasq to give clients an address on the hotspot. The wireless adapter must support AP mode. Run these commands from the source checkout and replace `wlan0` if necessary.
+On Debian or Raspberry Pi OS the helper requires NetworkManager, systemd, `python3-dbus`, `iw`, `dnsmasq-base` and `iputils-arping`. NetworkManager uses dnsmasq to give clients an address on the hotspot. The wireless adapter must support AP mode. Run these commands from the source checkout and replace `wlan0` if necessary. When upgrading, run the installer again to update both the helper and its systemd socket permissions.
 
 ```sh
 nmcli -g WIFI-PROPERTIES.AP device show wlan0
+sudo apt install iputils-arping
 sudo bash misc/setup_wifi_recovery.sh install wlan0
 systemctl list-timers indi-allsky-wifi-recovery@wlan0.timer
 ```
@@ -32,6 +33,16 @@ sudo bash misc/setup_wifi_recovery.sh credentials wlan0
 Open [the camera](https://10.42.0.1/indi-allsky/) in the browser. If the Pi's hostname is `allsky` and Bonjour is enabled, [allsky.local](https://allsky.local/indi-allsky/) also works. The direct address works on the hotspot independently of name resolution. macOS and iOS may report that this Wi-Fi has no internet access. Stay connected to use the local camera. To reach the camera from a regular LAN, use its Bonjour hostname or its address on that LAN.
 
 If your station includes the Astrophotography Companion, you can open it directly on the hotspot. [Open the companion](https://10.42.0.1/indi-allsky/companion).
+
+## When Wi-Fi stays connected but the router stops responding
+
+The timer checks the local [IPv4 gateway reported by NetworkManager](https://networkmanager.dev/docs/api/latest/gdbus-org.freedesktop.NetworkManager.IP4Config.html) on the camera's Wi-Fi adapter. It sends a short [ARP request](https://manpages.debian.org/trixie/iputils-arping/arping.8.en.html) using the matching local address. No internet service, DNS lookup or VPN is involved. A travel router can block ping or lose its internet connection and still pass this check.
+
+* After three missed checks spanning at least two minutes, the helper checks once more before asking NetworkManager to reactivate the same saved Wi-Fi profile. The usual retry limits apply across profiles, with a five-minute cooldown and up to three attempts per hour.
+* If the outage persists for about five minutes, the camera can offer its fallback hotspot. A fresh association must also fail the router check repeatedly before the helper interrupts it. If a search from the idle hotspot finds a station whose router stays unreachable, the helper can return to the hotspot using its existing checkpoint.
+* A reply clears the failure count. Roaming, changed addresses or a gap in monitoring require fresh checks. Profiles without autoconnect, networks without an on-link IPv4 gateway, IPv6-only networks and AP mode skip this check. A tool error is logged and cannot trigger a reconnect.
+
+This detects loss of the local network path. A router that still answers ARP may have a separate problem forwarding traffic. An outage limited to remote access leaves the local Wi-Fi connection in place.
 
 ## How the timer chooses a network
 

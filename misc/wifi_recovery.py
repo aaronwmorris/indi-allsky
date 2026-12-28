@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Retry an existing Wi-Fi station profile after NetworkManager has stayed idle."""
+"""Recover a disconnected Wi-Fi station or an associated link that lost its router."""
 import argparse
 import fcntl
+from ipaddress import IPv4Address, IPv4Interface
 import json
 import os
 from pathlib import Path
 import subprocess
 import time
+from typing import NamedTuple
 from uuid import UUID
 
 
@@ -21,6 +23,8 @@ USER_REQUESTED = 39
 GRACE_SECONDS = 120
 COOLDOWN_SECONDS = 300
 MAX_ATTEMPTS_PER_HOUR = 3
+GATEWAY_MISSES = 3
+GATEWAY_MAX_GAP = 100       # a missed one-minute check breaks the failure streak
 AP_MAX_AGE_SECONDS = 90
 AP_WAIT_SECONDS = 300       # Maximum time to wait for a usable station
 AP_PROBE_INTERVAL = 600     # Keep the AP available between station searches
@@ -35,6 +39,41 @@ STALLED_MESSAGES = {
     'reconnecting': 'NetworkManager is still changing connections.',
     'no-carrier': 'NetworkManager reports activated without an access point or kernel carrier.',
 }
+
+
+class Gateway(NamedTuple):
+    """A snapshot of one station. Object paths change on roaming or reactivation."""
+    owner: str
+    active: str
+    access_point: str
+    profile: str
+    source: str
+    address: str
+
+
+def local_gateway(ip4):
+    """Select an on-link IPv4 gateway and a matching address of this device."""
+    try:
+        router = IPv4Address(ip4.get('Gateway', ''))
+    except ValueError:
+        return None
+    if router.is_multicast or router.is_loopback or router.is_reserved or router.is_unspecified:
+        return None
+    addresses = ip4.get('AddressData', ())
+    if any(entry.get('address') == str(router) for entry in addresses):
+        return None
+    for entry in addresses:
+        try:
+            local = IPv4Interface((entry['address'], entry['prefix']))
+        except (ValueError, KeyError, TypeError):
+            continue
+        subnet = local.network
+        if not subnet.prefixlen or router not in subnet or local.ip.is_unspecified:
+            continue
+        if subnet.prefixlen < 31 and router in (subnet.network_address, subnet.broadcast_address):
+            continue
+        return str(local.ip), str(router)
+    return None
 
 
 class NetworkManager:
@@ -66,7 +105,7 @@ class NetworkManager:
         except OSError:
             return False
 
-    def condition(self, probing=False):
+    def condition(self, probing=False, *, watch_gateway=False):
         system = self.properties(NM_PATH, NM)
         if not all(system[key] for key in ('NetworkingEnabled', 'WirelessEnabled', 'WirelessHardwareEnabled')):
             return None
@@ -76,9 +115,11 @@ class NetworkManager:
         if device['StateReason'][1] == USER_REQUESTED and not (probing and device['State'] in (DISCONNECTED, 110, 120)):
             return None
         wireless = self.properties(self.device, WIRELESS)
-        if getattr(self, 'ap_uuid', None) and device['ActiveConnection'] != '/':
+        station = (watch_gateway and device['State'] == 100 and wireless['Mode'] == 2
+                   and wireless['ActiveAccessPoint'] != '/' and device.get('Ip4Config', '/') != '/')
+        if (getattr(self, 'ap_uuid', None) or station) and device['ActiveConnection'] != '/':
             active = self.properties(device['ActiveConnection'], NM + '.Connection.Active')
-            if active['Uuid'] == self.ap_uuid:
+            if active['Uuid'] == getattr(self, 'ap_uuid', None):
                 if wireless['Mode'] == 3 and device['State'] == 100:
                     return 'fallback-ap'
                 if device['State'] in (40, 50, 60, 70, 80, 90):
@@ -86,8 +127,21 @@ class NetworkManager:
                 if probing and device['State'] in (110, 120):
                     return 'probe-transition'
                 return None
-            if self.settings(active['Connection']).get('802-11-wireless', {}).get('mode') == 'ap':
+            settings = self.settings(active['Connection'])
+            mode = settings.get('802-11-wireless', {}).get('mode', 'infrastructure')
+            if mode == 'ap':
                 return None  # another hotspot, including one still activating
+            if station and mode == 'infrastructure' and active.get('State') == 2:
+                con = settings['connection']
+                ipv4 = settings.get('ipv4', {})
+                if (con['type'] != '802-11-wireless' or not con.get('autoconnect', True)
+                        or ipv4.get('never-default') or ipv4.get('method', 'auto') not in ('auto', 'manual')
+                        or self.carrier_missing()):
+                    return None
+                pair = local_gateway(self.properties(device['Ip4Config'], NM + '.IP4Config'))
+                if pair:
+                    return Gateway(str(self.owner), str(device['ActiveConnection']), str(wireless['ActiveAccessPoint']),
+                                   str(active['Connection']), *pair)
         if getattr(self, 'ap_uuid', None) and device['State'] in (110, 120):
             return 'probe-transition' if probing else 'reconnecting'
         if probing and device['State'] == DISCONNECTED and device['ActiveConnection'] == '/':
@@ -103,6 +157,21 @@ class NetworkManager:
         if device['State'] == 100 and wireless['ActiveAccessPoint'] == '/' and self.carrier_missing():
             return 'no-carrier'
         return None
+
+    def router_reachable(self, gateway):
+        # Send fresh ARP requests on this radio, independent of default-route
+        # priority, VPNs, DNS, ICMP filtering and the kernel's neighbor cache.
+        try:
+            result = subprocess.run(['/usr/bin/arping', '-q', '-f', '-w', '3', '-I', self.interface,
+                                     '-s', gateway.source, gateway.address],
+                                    capture_output=True, timeout=5, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if result.returncode == 0:
+            return True
+        if result.returncode == 1 and not result.stderr.strip():
+            return False
+        return None  # Tool and permission failures must never disconnect a station.
 
     def profiles(self, now, seen_since=0, deadline=None):
         wireless = self.properties(self.device, WIRELESS)
@@ -223,12 +292,20 @@ def scan_if_stale(network, history, now, condition, save):
         network.request_scan()
 
 
+def can_retry(attempts, now):
+    return (len(attempts) < MAX_ATTEMPTS_PER_HOUR
+            and (not attempts or now - attempts[-1] >= COOLDOWN_SECONDS))
+
+
+def clear_station_wait(history):
+    history.pop('condition', None)
+    history.pop('since', None)
+    history.pop('reported', None)
+
+
 def check_station(network, history, now, condition, save):
-    attempts = history['attempts']
     if not condition:
-        history.pop('condition', None)
-        history.pop('since', None)
-        history.pop('reported', None)
+        clear_station_wait(history)
         save(history)
         return
     if condition != history.get('condition') or now < history.get('since', now):
@@ -246,9 +323,7 @@ def check_station(network, history, now, condition, save):
             if condition == 'no-carrier':
                 scan_if_stale(network, history, now, condition, save)
         return
-    if elapsed < GRACE_SECONDS or len(attempts) >= MAX_ATTEMPTS_PER_HOUR:
-        return
-    if attempts and now - attempts[-1] < COOLDOWN_SECONDS:
+    if elapsed < GRACE_SECONDS or not can_retry(history['attempts'], now):
         return
 
     profiles = network.profiles(now)
@@ -268,7 +343,7 @@ def offer_fallback(network, history, now, condition, save):
     if now - history.get('ap_attempt', -GRACE_SECONDS) < GRACE_SECONDS:
         return
     profile = network.fallback_profile()
-    if network.condition() == condition:
+    if network.condition(watch_gateway=isinstance(condition, Gateway)) == condition:
         history['ap_attempt'] = now
         save(history)
         network.activate(profile)
@@ -279,10 +354,15 @@ def boottime():
     return time.clock_gettime(time.CLOCK_BOOTTIME)
 
 
-def finish_probe(network, history, save, *, restore):
+def finish_probe(network, history, save, *, restore, failed_gateway=None):
     probe = history['probe']
-    protected = (None, 'starting-ap', 'fallback-ap')
-    if restore and network.condition(probing=True) not in protected:
+
+    def can_restore():
+        if failed_gateway is not None:
+            return network.condition(probing=True, watch_gateway=True) == failed_gateway
+        return network.condition(probing=True) not in (None, 'starting-ap', 'fallback-ap')
+
+    if restore and can_restore():
         try:
             profile = network.fallback_profile()
         except ValueError:
@@ -290,8 +370,8 @@ def finish_probe(network, history, save, *, restore):
             del history['probe']
             save(history)
             raise
-        if network.condition(probing=True) not in protected:
-            if not network.finish_checkpoint(probe, restore=True) and network.condition(probing=True) not in protected:
+        if can_restore():
+            if not network.finish_checkpoint(probe, restore=True) and can_restore():
                 network.activate(profile)
         else:
             network.finish_checkpoint(probe, restore=False)
@@ -348,15 +428,84 @@ def check_probe(network, history, now, condition, save):
         finish_probe(network, history, save, restore=True)
 
 
+def check_gateway(network, history, now, link, save):
+    """Return True while handling a station with confirmed missing ARP replies."""
+    probe = history.get('probe')
+    reachable = network.router_reachable(link)
+    if reachable is None:
+        if not history.get('gateway_error'):
+            print('Local router check unavailable. Check iputils-arping and service permissions.', flush=True)
+            history['gateway_error'] = True
+        return False
+    history.pop('gateway_error', None)
+    if reachable:
+        if history.get('gateway'):
+            print('Local Wi-Fi router is reachable again.', flush=True)
+        return False
+
+    # A connection or user setting can change during the three-second check.
+    if network.condition(probing=bool(probe), watch_gateway=True) != link:
+        return False
+    state = history.get('gateway')
+    if not state or state['link'] != link._asdict() or not 0 < now - state['last'] <= GATEWAY_MAX_GAP:
+        # A retry changes the active connection path. Keep the overall outage
+        # deadline, but always require fresh evidence on the new association.
+        if state and (state['link']['owner'] != link.owner or state['link']['profile'] != link.profile
+                      or state['link']['address'] != link.address or now - state['last'] > GATEWAY_MAX_GAP):
+            history.pop('outage_since', None)
+        state = history['gateway'] = dict(link=link._asdict(), since=now, misses=0)
+        print('Wi-Fi is associated but the local router did not answer. Checking again.', flush=True)
+    state['last'] = now
+    state['misses'] += 1
+    save(history)
+    if state['misses'] < GATEWAY_MISSES or now - state['since'] < GRACE_SECONDS:
+        # A late DHCP lease may leave too little time for three checks. Avoid
+        # letting a pending checkpoint roll back an inconclusive station.
+        if probe and now >= probe['until']:
+            finish_probe(network, history, save, restore=False)
+        return True
+
+    fallback = False
+    if not probe and getattr(network, 'ap_uuid', None):
+        since = history.setdefault('outage_since', state['since'])
+        fallback = now - since >= AP_WAIT_SECONDS
+    if not probe and not fallback and not can_retry(history['attempts'], now):
+        save(history)
+        return True
+    # Check again immediately before interrupting an associated station.
+    if network.router_reachable(link) is not False:
+        return False
+    if probe:
+        print('The station did not reach its router. Checking whether to restore the camera AP.', flush=True)
+        finish_probe(network, history, save, restore=True, failed_gateway=link)
+    elif fallback:
+        offer_fallback(network, history, now, link, save)
+    else:
+        if network.condition(watch_gateway=True) != link:
+            return False
+        history['attempts'].append(now)
+        save(history)
+        # Reactivate the current saved profile. Disconnect() would suppress
+        # NetworkManager's own autoconnect and may leave the camera offline.
+        network.activate(link.profile)
+        print('Local router still unreachable. Requested reactivation of the same Wi-Fi profile.', flush=True)
+    return True
+
+
 def check(network, history, now, save):
     """Record attempts before modifying the interface. All times use the boot clock."""
     history['attempts'] = [stamp for stamp in history.get('attempts', []) if 0 <= now - stamp < 3600]
-    if not getattr(network, 'ap_uuid', None):
-        check_station(network, history, now, network.condition(), save)
-        return
-
     probe = history.get('probe')
-    condition = network.condition(probing=bool(probe))
+    condition = network.condition(probing=bool(probe), watch_gateway=True)
+    if isinstance(condition, Gateway):
+        clear_station_wait(history)
+        if check_gateway(network, history, now, condition, save):
+            return
+        condition = None
+    history.pop('gateway', None)
+    if not getattr(network, 'ap_uuid', None):
+        check_station(network, history, now, condition, save)
+        return
     if probe:
         check_probe(network, history, now, condition, save)
         return

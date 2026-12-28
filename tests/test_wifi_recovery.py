@@ -530,3 +530,342 @@ def test_checkpoint_timeout_is_short_until_actual_station_activation():
     manager.CheckpointCreate.assert_called_once_with(['/device'], 30, 0, timeout=4)
     recovery.NetworkManager.allow_dhcp(nm, {'checkpoint':'/checkpoint'})
     manager.CheckpointAdjustRollbackTimeout.assert_called_once_with('/checkpoint', 270, timeout=4)
+
+
+class AssociatedNetwork(FallbackNetwork):
+    """NetworkManager still says ACTIVATED while the local router is unreachable."""
+    def __init__(self):
+        super().__init__()
+        self.interface = 'wlan0'
+        self.points['/active-station']['State'] = 2
+        self.points['/ipv4'] = dict(Gateway='192.0.2.1', AddressData=[
+            dict(address='198.51.100.12', prefix=24), dict(address='192.0.2.20', prefix=24)])
+        self.reachable = False
+        self.probes = []
+        self.associate()
+
+    def associate(self):
+        self.dev.update(State=100, StateReason=(100, 0), ActiveConnection='/active-station', Ip4Config='/ipv4')
+        self.radio.update(Mode=2, ActiveAccessPoint='/radio')
+
+    def router_reachable(self, link):
+        self.probes.append((self.now, link))
+        return self.reachable
+
+
+def test_associated_router_outage_retries_same_station_and_fresh_reply_ends_outage(capsys):
+    import json
+    nm = AssociatedNetwork()
+    nm.profile('/other', b'Higher priority', priority=200)
+    nm.ap('/visible', b'Higher priority', 125)
+    for now in (0, 62):
+        nm.tick(now)
+        nm.history = json.loads(json.dumps(nm.history))  # next timer process
+    assert nm.actions == []
+    nm.tick(125)
+    assert nm.actions == [('activate', '/home')]
+    assert nm.last_saved['attempts'] == [125]
+    assert [t for t, _ in nm.probes] == [0, 62, 125, 125]
+    nm.associate()
+    nm.reachable = True
+    for now in (188, 251, 314, 377):
+        nm.tick(now)
+    assert 'gateway' not in nm.history and 'outage_since' not in nm.history
+    assert nm.actions == [('activate', '/home')]
+    output = capsys.readouterr().out
+    assert 'reactivation' in output and 'reachable again' in output
+    assert '192.0.2' not in output and 'Home' not in output and '/radio' not in output
+
+
+def test_router_stays_down_across_reassociation_then_offers_ap_and_rejoins():
+    nm = AssociatedNetwork()
+    for now in (0, 60, 120):
+        nm.tick(now)
+    assert nm.actions == [('activate', '/home')]
+    nm.tick(180)  # still negotiating
+    nm.associate()
+    nm.points['/rejoined'] = dict(nm.points['/active-station'])
+    nm.dev['ActiveConnection'] = '/rejoined'
+    for now in (240, 300):
+        nm.tick(now)
+        assert nm.actions == [('activate', '/home')]
+    nm.tick(360)
+    assert nm.actions[-1] == ('activate', '/ap')
+    assert nm.condition() == 'fallback-ap'
+    nm.tick(420)
+    nm.on_wait = lambda now: nm.ap('router', b'Home', now)
+    nm.tick(1020)
+    nm.associate()
+    nm.reachable = True
+    nm.tick(1080)
+    assert nm.actions[-2:] == [('activate', '/home'), ('finish', False)]
+    assert not nm.checkpoints and 'gateway' not in nm.history
+
+
+def test_broken_router_found_during_station_search_restores_idle_hotspot():
+    nm = AssociatedNetwork()
+    nm.enter_ap()
+    nm.on_wait = lambda now: nm.ap('router', b'Home', now)
+    nm.tick(0)
+    nm.tick(600)
+    nm.associate()
+    for now in (665, 730):
+        nm.tick(now)
+        assert nm.checkpoints
+    nm.tick(795)
+    assert nm.actions[-1] == ('finish', True)
+    assert nm.condition() == 'fallback-ap' and not nm.checkpoints
+
+
+def test_late_dhcp_during_hotspot_probe_does_not_restore_on_one_missed_reply():
+    nm = AssociatedNetwork()
+    nm.enter_ap()
+    nm.on_wait = lambda now: nm.ap('router', b'Home', now)
+    nm.tick(0)
+    nm.tick(600)
+    nm.tick(665)
+    nm.tick(730)
+    nm.associate()
+    nm.tick(795)
+    assert nm.actions[-1] == ('finish', False)
+    nm.reachable = True
+    nm.tick(855)
+    assert not nm.checkpoints and 'gateway' not in nm.history
+    assert nm.dev['ActiveConnection'] == '/active-station'
+
+
+@pytest.mark.parametrize('reply', [True, None])
+def test_one_answer_or_inconclusive_check_breaks_the_failure_streak(reply):
+    nm = AssociatedNetwork()
+    nm.tick(10)
+    nm.tick(70)
+    nm.reachable = reply
+    nm.tick(130)
+    nm.reachable = False
+    nm.tick(190)
+    nm.tick(250)
+    assert nm.actions == []
+    assert nm.history['gateway']['misses'] == 2
+
+
+def test_lost_timer_tick_and_rapid_repeated_checks_do_not_trigger_reconnect():
+    nm = AssociatedNetwork()
+    for now in (0, 60, 190, 191, 192, 250):
+        nm.tick(now)
+    assert nm.actions == []
+    nm.tick(310)
+    assert nm.actions == [('activate', '/home')]
+
+
+@pytest.mark.parametrize('change', ['replied', 'inconclusive', 'roamed', 'disabled', 'manual'])
+def test_last_second_recovery_or_station_change_cancels_the_retry(change):
+    nm = AssociatedNetwork()
+    nm.tick(0)
+    nm.tick(60)
+    results = iter([False, True if change == 'replied' else None if change == 'inconclusive' else False])
+
+    def check(link):
+        answer = next(results)
+        if change == 'roamed':
+            nm.radio['ActiveAccessPoint'] = '/new-ap'
+        elif change == 'disabled':
+            nm.nm['WirelessEnabled'] = False
+        elif change == 'manual':
+            nm.dev['StateReason'] = (100, recovery.USER_REQUESTED)
+        return answer
+
+    nm.router_reachable = check
+    nm.tick(120)
+    assert nm.actions == [] and nm.history['attempts'] == []
+
+
+@pytest.mark.parametrize('change', ['ap', 'manager', 'active', 'router', 'lease'])
+def test_streak_does_not_cross_station_or_address_changes(change):
+    nm = AssociatedNetwork()
+    nm.tick(0)
+    nm.tick(60)
+    if change == 'ap':
+        nm.radio['ActiveAccessPoint'] = '/other'
+    elif change == 'manager':
+        nm.owner = ':1.19'
+    elif change == 'active':
+        nm.points['/fresh'] = dict(nm.points['/active-station'])
+        nm.dev['ActiveConnection'] = '/fresh'
+    elif change == 'router':
+        nm.points['/ipv4']['Gateway'] = '192.0.2.254'
+    else:
+        nm.points['/ipv4']['AddressData'][-1]['address'] = '192.0.2.30'
+    nm.tick(120)
+    nm.tick(180)
+    assert not nm.actions
+    assert nm.history['gateway']['misses'] == 2
+
+
+@pytest.mark.parametrize('address', ['', '0.0.0.0', '::1', 'invalid', '192.0.2.0', '192.0.2.255',
+                                     '192.0.2.20', '203.0.113.1', '239.0.0.1'])
+def test_local_only_missing_and_unusable_gateway_do_not_interrupt_station(address):
+    nm = AssociatedNetwork()
+    nm.points['/ipv4']['Gateway'] = address
+    for now in range(0, 660, 60):
+        nm.tick(now)
+    assert nm.probes == [] and nm.actions == []
+
+
+@pytest.mark.parametrize('setting', ['never-default', 'shared', 'manual-only', 'foreign-ap', 'no-carrier',
+                                     'no-address', 'no-route', 'not-ready', 'no-access-point'])
+def test_gateway_monitor_only_operates_on_eligible_associated_stations(setting):
+    nm = AssociatedNetwork()
+    profile = nm.saved['/home']
+    if setting == 'never-default':
+        profile['ipv4'] = {'never-default': True}
+    elif setting == 'shared':
+        profile['ipv4'] = {'method': 'shared'}
+    elif setting == 'manual-only':
+        profile['connection']['autoconnect'] = False
+    elif setting == 'foreign-ap':
+        profile['802-11-wireless']['mode'] = 'ap'
+    elif setting == 'no-carrier':
+        nm.no_carrier = True
+    elif setting == 'no-address':
+        nm.points['/ipv4']['AddressData'] = []
+    elif setting == 'no-route':
+        nm.dev['Ip4Config'] = '/'
+    elif setting == 'not-ready':
+        nm.points['/active-station']['State'] = 1
+    elif setting == 'no-access-point':
+        nm.radio['ActiveAccessPoint'] = '/'
+    for now in range(0, 660, 60):
+        nm.tick(now)
+    assert nm.probes == [] and nm.actions == []
+
+
+@pytest.mark.parametrize('code,diagnostic,expected', [
+    (0, b'', True), (1, b'', False), (1, b'interface gone', None), (2, b'', None), (-9, b'', None),
+])
+def test_probe_only_sends_arp_to_the_on_link_router_using_the_correct_source(monkeypatch, code, diagnostic, expected):
+    nm = AssociatedNetwork()
+    link = nm.condition(watch_gateway=True)
+
+    def invoke(command, **options):
+        assert command == ['/usr/bin/arping', '-q', '-f', '-w', '3', '-I', 'wlan0',
+                           '-s', '192.0.2.20', '192.0.2.1']
+        assert options == dict(capture_output=True, timeout=5, check=False)
+        return recovery.subprocess.CompletedProcess(command, code, b'', diagnostic)
+
+    monkeypatch.setattr(recovery.subprocess, 'run', invoke)
+    assert recovery.NetworkManager.router_reachable(nm, link) is expected
+
+
+@pytest.mark.parametrize('error', [FileNotFoundError(), PermissionError(), recovery.subprocess.TimeoutExpired('arping', 5)])
+def test_tool_failure_never_counts_as_an_unreachable_router(monkeypatch, capsys, error):
+    nm = AssociatedNetwork()
+    nm.router_reachable = recovery.NetworkManager.router_reachable.__get__(nm)
+
+    def fail(*args, **kw):
+        raise error
+
+    monkeypatch.setattr(recovery.subprocess, 'run', fail)
+    for now in range(0, 660, 60):
+        nm.tick(now)
+    assert not nm.actions and 'gateway' not in nm.history
+    assert capsys.readouterr().out.count('router check unavailable') == 1
+
+
+def test_reactivation_respects_shared_retry_budget_without_hotspot():
+    nm = AssociatedNetwork()
+    nm.ap_uuid = None
+    nm.history['attempts'] = [0, 300, 600]
+    for now in range(660, 3600, 60):
+        nm.tick(now)
+    assert nm.actions == []
+    nm.tick(3600)
+    assert nm.actions == [('activate', '/home')]
+
+
+def test_rejected_gateway_reactivation_cannot_bypass_cooldown():
+    nm = AssociatedNetwork()
+    nm.ap_uuid = None
+    nm.tick(0)
+    nm.tick(60)
+
+    def rejected(profile):
+        assert nm.last_saved['attempts'] == [120]
+        raise RuntimeError('busy')
+
+    nm.activate = rejected
+    with pytest.raises(RuntimeError, match='busy'):
+        nm.tick(120)
+    nm.tick(180)
+    assert nm.history['attempts'] == [120]
+
+
+def test_gateway_recovers_just_before_fallback():
+    nm = AssociatedNetwork()
+    for now in (0, 60, 120):
+        nm.tick(now)
+    nm.associate()
+    nm.tick(180)
+    nm.tick(240)
+    answers = iter([False, True])
+    nm.router_reachable = lambda link: next(answers)
+    nm.tick(300)
+    assert nm.actions == [('activate', '/home')]
+    assert 'outage_since' not in nm.history and 'gateway' not in nm.history
+
+
+def test_manual_disconnect_during_final_arp_check_is_respected():
+    nm = AssociatedNetwork()
+    nm.tick(0)
+    nm.tick(60)
+    calls = []
+
+    def failed(link):
+        calls.append(link)
+        if len(calls) == 2:
+            nm.dev.update(State=30, StateReason=(30, recovery.USER_REQUESTED), ActiveConnection='/')
+        return False
+
+    nm.router_reachable = failed
+    nm.tick(120)
+    nm.tick(420)
+    assert len(calls) == 2
+    assert not nm.actions and 'gateway' not in nm.history
+
+
+def test_change_of_station_during_ap_lookup_cancels_fallback():
+    nm = AssociatedNetwork()
+    for now in (0, 60, 120):
+        nm.tick(now)
+    nm.associate()
+    nm.tick(180)
+    nm.tick(240)
+
+    def lookup():
+        nm.radio['ActiveAccessPoint'] = '/roamed'
+        return '/ap'
+
+    nm.fallback_profile = lookup
+    nm.tick(300)
+    assert nm.actions == [('activate', '/home')]
+
+
+@pytest.mark.parametrize('local_reply', [True, False])
+def test_minute_timer_replay_with_and_without_local_connectivity(monkeypatch, local_reply):
+    nm = AssociatedNetwork()
+    nm.router_reachable = recovery.NetworkManager.router_reachable.__get__(nm)
+    calls = []
+
+    def arp(command, **options):
+        calls.append((nm.now, command[-1]))
+        ok = local_reply or nm.now >= 240
+        return recovery.subprocess.CompletedProcess(command, 0 if ok else 1, b'', b'')
+
+    monkeypatch.setattr(recovery.subprocess, 'run', arp)
+    for now in (0, 64, 129, 194, 258, 322):
+        nm.tick(now)
+        if nm.dev['State'] == 50:
+            nm.associate()
+    assert all(address == '192.0.2.1' for _, address in calls)
+    assert nm.history['attempts'] == ([] if local_reply else [129])
+    assert nm.actions == ([] if local_reply else [('activate', '/home')])
+    assert 'gateway' not in nm.history

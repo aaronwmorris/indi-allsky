@@ -93,6 +93,10 @@ fi
 for bin in nmcli iw systemctl python3 dnsmasq; do
     if ! command -v "$bin" >/dev/null; then echo "Missing required program: $bin" >&2; exit 1; fi
 done
+if ! /usr/bin/arping -V 2>/dev/null | grep -qw iputils; then
+    echo 'Install iputils-arping for the local Wi-Fi router check.' >&2
+    exit 1
+fi
 /usr/bin/python3 -c 'import dbus'
 systemctl is-active --quiet NetworkManager.service
 if [[ $(nmcli -g GENERAL.TYPE device show "$interface") != wifi ]]; then
