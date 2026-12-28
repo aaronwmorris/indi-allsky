@@ -3249,8 +3249,12 @@ class TestAsi676mcWebCalibration(unittest.TestCase):
                 for target in node.targets
             )
         )
-        base_config = ast.literal_eval(base_assignment.value.args[0])
-        repair_config = base_config['IMAGE_ASI676MC_REPAIR']
+        config_dict = base_assignment.value.args[0]
+        repair_node = next(
+            value for key, value in zip(config_dict.keys, config_dict.values)
+            if isinstance(key, ast.Constant) and key.value == 'IMAGE_ASI676MC_REPAIR'
+        )
+        repair_config = ast.literal_eval(repair_node)
 
         for key, value in calibration_engine.DEFAULT_SETTINGS.items():
             self.assertEqual(repair_config[key], value, key)
