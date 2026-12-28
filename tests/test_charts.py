@@ -13,7 +13,7 @@ from indi_allsky.charts import BUILTIN_CHARTS, chart_definitions, chart_value, c
 from indi_allsky.charts import chart_configuration, validate_chart_configuration
 from indi_allsky.charts import chart_editor_context, chart_overlay_context, chart_page_context
 from indi_allsky.charts import migrate_chart_configuration, chart_metadata
-from indi_allsky.charts import build_chart_data, capture_chart_metadata, render_saved_charts, _build_saved_chart_values
+from indi_allsky.charts import build_chart_data, capture_chart_metadata, render_saved_charts, _build_saved_chart_values, _CaptureChartHistoryCache
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -79,6 +79,56 @@ def production_chart_handler(config, readings, args, camera=None, latest_image=N
     handler.getChartData = lambda *values: namespace['getChartData'](handler, *values)
     query.test_logger = chart_logger
     return namespace['get_objects'](handler), query
+
+
+def test_capture_chart_history_cache_retains_all_points_and_expires_by_time():
+    cache = _CaptureChartHistoryCache(max_cameras=2)
+    start = datetime(2026, 12, 28, 0, 0)
+    signature = (86400, ('sensor_user_1',))
+    history = [
+        SimpleNamespace(createDate=start + timedelta(seconds=index), stars=index)
+        for index in range(1005)
+    ]
+    current = SimpleNamespace(createDate=start + timedelta(seconds=1005), stars=1005)
+
+    cached = cache.update('camera-1', signature, start, history, current)
+    assert len(cached) == 1006
+    assert [reading.createDate for reading in cached] == sorted(
+        reading.createDate for reading in cached
+    )
+
+    retained = cache.get(
+        'camera-1', signature, start + timedelta(seconds=500),
+        start + timedelta(seconds=1006),
+    )
+    assert len(retained) == 505
+    assert retained[0].createDate == start + timedelta(seconds=501)
+
+
+def test_capture_chart_history_cache_invalidates_changed_settings_and_clock_reversal():
+    cache = _CaptureChartHistoryCache(max_cameras=2)
+    start = datetime(2026, 12, 28, 0, 0)
+    reading = SimpleNamespace(createDate=start + timedelta(seconds=10), stars=10)
+    cache.update('camera-1', (900, ()), start, [], reading)
+
+    assert cache.get('camera-1', (1800, ()), start, start + timedelta(seconds=20)) is None
+    assert cache.get('camera-1', (900, ()), start, start + timedelta(seconds=5)) is None
+
+
+def test_capture_chart_history_cache_evicts_least_recently_used_camera():
+    cache = _CaptureChartHistoryCache(max_cameras=2)
+    start = datetime(2026, 12, 28, 0, 0)
+    signature = (900, ())
+    for camera_id in ('camera-1', 'camera-2'):
+        reading = SimpleNamespace(createDate=start + timedelta(seconds=10), stars=10)
+        cache.update(camera_id, signature, start, [], reading)
+
+    cache.get('camera-1', signature, start, start + timedelta(seconds=20))
+    reading = SimpleNamespace(createDate=start + timedelta(seconds=10), stars=10)
+    cache.update('camera-3', signature, start, [], reading)
+
+    assert cache.get('camera-1', signature, start, start + timedelta(seconds=20)) is not None
+    assert cache.get('camera-2', signature, start, start + timedelta(seconds=20)) is None
 
 
 def test_chart_opacity_defaults_to_thirty_percent_and_preserves_saved_values():
