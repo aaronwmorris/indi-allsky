@@ -2092,7 +2092,7 @@ def test_production_chart_page_exposes_editor_only_to_configuration_administrato
     assert choices == {'Sensors': [('sensor_user_0', 'User slot 0')]}
 
 
-@pytest.mark.parametrize('user, expected', [(None, 401), ('reader', 400), ('admin', 200)])
+@pytest.mark.parametrize('user, expected', [(None, 401), ('reader', 403), ('admin', 200)])
 def test_chart_only_save_preserves_configuration_and_requires_admin(user, expected):
     application = create_chart_preview(login_disabled=False)
     configuration = application.extensions['chart_preview_config']
