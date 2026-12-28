@@ -29,7 +29,7 @@ class _CaptureChartHistoryCache:
                 return None
 
             readings = entry['readings']
-            if readings and capture_date < readings[-1].createDate:
+            if readings and capture_date <= readings[-1].createDate:
                 # A camera clock reset or out-of-order capture invalidates the
                 # incremental cursor; rebuild from the database on the next call.
                 del self._entries[camera_id]
