@@ -631,7 +631,8 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
                 figure = Figure(figsize=(width / 100, height / 100), dpi=100, facecolor=background)
                 canvas = FigureCanvasAgg(figure)
                 try:
-                    values = [value if value is not None else numpy.nan for value in data[definition['id']]]
+                    values = numpy.asarray(data[definition['id']], dtype=float)
+                    has_data = numpy.isfinite(values).any()
                     latest = data[definition['id']][-1] if data[definition['id']] else None
                     latest_text = format(latest, '.4g') if latest is not None else '---'
                     value_text = figure.text(
@@ -687,7 +688,7 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
                         spine.set_visible(name in ('left', 'bottom'))
                         spine.set_color('#536564')
                         spine.set_linewidth(.4)
-                    if not any(value is not None for value in data[definition['id']]):
+                    if not has_data:
                         axes.text(.5, .5, 'No data', transform=axes.transAxes, ha='center', va='center',
                                   fontsize=12, color='#b9c4c4')
                     canvas.draw()
