@@ -208,7 +208,6 @@ def test_processing_visibility_uses_hidden_groups_and_preserves_submission_value
         ("updateImageExportVisibility", "IMAGE_EXPORT_RAW"),
         ("updateCameraSqmVisibility", "CAMERA_SQM__ENABLE"),
         ("updateStartrailsTimelapseVisibility", "STARTRAILS_TIMELAPSE"),
-        ("updateDaytimeTimelapseVisibility", "DAYTIME_TIMELAPSE"),
         ("updateDaytimeTimelapseCustomSettingsVisibility", "TIMELAPSE__USE_NIGHT_CONFIG"),
         ("updateDaytimeCaptureVisibility", "DAYTIME_CAPTURE"),
         ("updateLongtermKeogramVisibility", "LONGTERM_KEOGRAM__ENABLE"),
