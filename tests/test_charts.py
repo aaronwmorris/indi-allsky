@@ -33,7 +33,11 @@ def production_chart_handler(config, readings, args, camera=None, latest_image=N
     query.camera_setup = MagicMock()
 
     class JsonColumn:
+        def __init__(self):
+            self.keys = []
+
         def __getitem__(self, key):
+            self.keys.append(key)
             return self
 
         def as_float(self):
@@ -45,6 +49,7 @@ def production_chart_handler(config, readings, args, camera=None, latest_image=N
     image_columns = {name: column(name) for name in (
         'createDate', 'sqm', 'stars', 'temp', 'gain', 'exposure', 'detections', 'camera')}
     image_columns['data'] = JsonColumn()
+    query.data_projection = image_columns['data']
     image = SimpleNamespace(query=query, **image_columns)
     chart_logger = MagicMock()
     namespace = {'request': SimpleNamespace(args=args), 'datetime': datetime, 'timedelta': timedelta,
@@ -1126,6 +1131,8 @@ def test_production_endpoint_handles_dynamic_series_and_optional_histogram(histo
     assert 'stars' not in response['chart_data']
     assert response['message'] == ''
     assert query.first.call_count == int(histogram)
+    assert query.options.called  # The full JSON metadata column is deferred.
+    assert query.data_projection.keys == ['sensor_user_0', 'sensor_user_11']
 
 
 def test_production_endpoint_preserves_legacy_series_and_empty_history():
