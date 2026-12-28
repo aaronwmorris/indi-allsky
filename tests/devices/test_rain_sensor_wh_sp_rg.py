@@ -11,17 +11,22 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from wtforms import Form, SelectField, StringField
 from wtforms.validators import ValidationError
 
-from indi_allsky import constants, sensors_mapping
+from indi_allsky import constants, sensor_slots, sensors_mapping
 from indi_allsky.devices import sensors
 from indi_allsky.devices.exceptions import SensorException, SensorReadException
 from indi_allsky.devices.sensors import rainSensorWhSpRg
 from indi_allsky.sensor import SensorWorker
+from tests.test_sensor_slots import execute, make_sensor_form, method
 
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture(scope='module')
+def sensor_form():
+    return make_sensor_form()
 
 
 @pytest.fixture
@@ -269,13 +274,25 @@ def test_named_sensor_units_and_values(temp_display, rain_rate, rain_24h):
     values[20:22] = [rain_rate, rain_24h]
     payload = sensors_mapping.format_named_sensors([0.0] * 60, values, config)
     assert payload['sensor_a_rain_rate'] == {
-        'name': 'Gauge (Rain Rate)', 'value': rain_rate, 'unit': 'mm/h',
+        'name': 'MISOL WH-SP-RG (DO) Rain Gauge - Gauge - Rain Rate', 'value': rain_rate, 'unit': 'mm/h',
         'device_class': 'precipitation_intensity', 'slot': 20,
     }
     assert payload['sensor_a_rain_24h'] == {
-        'name': 'Gauge (Rain 24h)', 'value': rain_24h, 'unit': 'mm',
+        'name': 'MISOL WH-SP-RG (DO) Rain Gauge - Gauge - Rain 24h', 'value': rain_24h, 'unit': 'mm',
         'device_class': 'precipitation', 'slot': 21,
     }
+
+
+def test_rain_gauge_honors_configured_sensor_title_template():
+    config = {'TEMP_SENSOR': {
+        'Z_CLASSNAME': 'blinka_rain_sensor_wh_sp_rg',
+        'Z_USER_VAR_SLOT': 'sensor_user_20',
+        'Z_LABEL': 'Roof',
+        'Z_TITLE_TEMPLATE': '{label:s}: {probe:s}',
+    }}
+    payload = sensors_mapping.format_named_sensors([0.0] * 60, [0.0] * 60, config)
+    assert payload['sensor_z_rain_rate']['name'] == 'Roof: Rain Rate'
+    assert payload['sensor_z_rain_24h']['name'] == 'Roof: Rain 24h'
 
 
 def test_fahrenheit_weather_sensor_retains_inches_alongside_metric_rain_gauge():
@@ -309,6 +326,28 @@ def test_worker_populates_both_slots_and_aliases_without_changing_fc37(gauge_fac
     assert worker.sensors_user_av[constants.SENSOR_USER_RAIN] == 1
     assert worker.sensors_user_av[constants.SENSOR_USER_RAIN_RATE] == pytest.approx(0.3)
     assert worker.sensors_user_av[constants.SENSOR_USER_RAIN_24H] == pytest.approx(0.3)
+
+
+@pytest.mark.parametrize('letter', ['G', 'Z'])
+def test_extended_slot_initializes_and_reads_rain_gauge(gauge_factory, letter):
+    _, _, state_dir = gauge_factory
+    config = {'VARLIB_FOLDER': str(state_dir), 'TEMP_SENSOR': {
+        letter + '_CLASSNAME': 'blinka_rain_sensor_wh_sp_rg',
+        letter + '_PIN_1': 'D25',
+        letter + '_USER_VAR_SLOT': 'sensor_user_58',
+    }}
+    devices = sensor_slots.initialize_sensors(config, [], [])
+    gauge = devices[-1]
+    try:
+        assert isinstance(gauge, rainSensorWhSpRg.RainSensorWhSpRg)
+        gauge.input_device.when_pressed()
+        worker = SimpleNamespace(sensors=devices, sensors_user_av=Array('f', [0.0] * 110))
+        SensorWorker.update_sensors(worker)
+        assert list(worker.sensors_user_av[58:60]) == pytest.approx([0.3, 0.3])
+        assert worker.sensors_user_av[constants.SENSOR_USER_RAIN_RATE] == pytest.approx(0.3)
+        assert worker.sensors_user_av[constants.SENSOR_USER_RAIN_24H] == pytest.approx(0.3)
+    finally:
+        gauge.deinit()
 
 
 def test_worker_logs_history_errors_instead_of_publishing_zero(gauge_factory, caplog):
@@ -357,42 +396,25 @@ def test_rain_aliases_pass_template_validation(name):
     namespace[name](None, SimpleNamespace(data='Rain {rain_rate:0.1f} mm/hr / {rain_24h:0.1f} mm'))
 
 
-@pytest.fixture
-def sensor_form():
-    source = ROOT.joinpath('indi_allsky', 'flask', 'forms.py')
-    tree = ast.parse(source.read_text(encoding='utf-8'))
-    names = {'I2C_ADDRESS_validator', 'TEMP_SENSOR__I2C_ADDRESS_validator'}
-    nodes = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in names]
-    namespace = {
-        'ValidationError': ValidationError,
-        '__name__': 'indi_allsky.flask.forms',
-        '__package__': 'indi_allsky.flask',
-    }
-    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(source), 'exec'), namespace)
-    form_class = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'IndiAllskyConfigForm')
-    fields = {}
-    for letter in 'ABCDEF':
-        name = 'TEMP_SENSOR__' + letter
-        fields[name + '_CLASSNAME'] = SelectField(choices=[
-            ('blinka_rain_sensor_wh_sp_rg', 'WH-SP-RG'),
-            ('blinka_rain_sensor_fc37', 'FC-37'),
-            ('blinka_wind_speed_sensor_wh_sp_ws01', 'WH-SP-WS01'),
-            ('blinka_temp_sensor_bme280_i2c', 'BME280'),
-        ])
-        assignment = next(node for node in form_class.body if isinstance(node, ast.Assign)
-                          and any(isinstance(target, ast.Name) and target.id == name + '_I2C_ADDRESS' for target in node.targets))
-        fields[name + '_I2C_ADDRESS'] = eval(
-            compile(ast.Expression(body=assignment.value), str(source), 'eval'),
-            {'StringField': StringField, **namespace},
-        )
-    property_node = next(node for node in form_class.body
-                         if isinstance(node, ast.FunctionDef) and node.name == 'non_i2c_sensors')
-    exec(compile(ast.Module(body=[property_node], type_ignores=[]), str(source), 'exec'), namespace)
-    fields['non_i2c_sensors'] = namespace['non_i2c_sensors']
-    return type('SensorAddressForm', (Form,), fields)
+@pytest.mark.parametrize('metadata,expected', [
+    ({'sensor_user_103': 1.2, 'sensor_user_104': 4.5}, '1.2 / 4.5'),
+    ({}, '0.0 / 0.0'),
+    (None, '0.0 / 0.0'),
+])
+def test_rain_aliases_render_in_web_status(metadata, expected):
+    source = 'indi_allsky/flask/base_views.py'
+    functions = [method(source, name, 'BaseView') for name in ('get_image_data', 'get_status_text')]
+    namespace = execute(functions, {'constants': constants, 'app': SimpleNamespace(logger=logging.getLogger(__name__))})
+    image = (SimpleNamespace(data=metadata, exposure=0.0, exp_elapsed=0.0, gain=0.0,
+                             binmode=1, temp=0.0, adu=0.0, sqm=0.0, stars=0,
+                             detections=0, process_elapsed=0.0)
+             if metadata is not None else None)
+    view = SimpleNamespace(latest_image_entry=image, cardinal_directions=('N', 'N'),
+                           indi_allsky_config={'WEB_STATUS_TEMPLATE': '{rain_rate:0.1f} / {rain_24h:0.1f}'})
+    assert namespace['get_status_text'](view, namespace['get_image_data'](view)) == f'<div>{expected}</div>'
 
 
-@pytest.mark.parametrize('letter', list('ABCDEF'))
+@pytest.mark.parametrize('letter', list('ABCDEFGHIJKLMNOPQRSTUVWXYZ'))
 @pytest.mark.parametrize('classname', [
     'blinka_rain_sensor_fc37', 'blinka_rain_sensor_wh_sp_rg',
     'blinka_wind_speed_sensor_wh_sp_ws01',
@@ -407,7 +429,7 @@ def test_gpio_sensors_skip_i2c_validation(sensor_form, letter, classname, addres
     assert field.validate(form), field.errors
 
 
-@pytest.mark.parametrize('letter', list('ABCDEF'))
+@pytest.mark.parametrize('letter', list('ABCDEFGHIJKLMNOPQRSTUVWXYZ'))
 @pytest.mark.parametrize('address, valid', [('', False), (' ', False), ('invalid', False), ('0x80', False), ('-1', False), ('0x40', True)])
 def test_other_sensors_keep_required_i2c_validation(sensor_form, letter, address, valid):
     form = sensor_form(data={
