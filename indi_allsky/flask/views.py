@@ -3292,9 +3292,11 @@ class JsonChartView(JsonView):
         for row in chart_query:
             row_mapping = getattr(row, '_mapping', None)
             if isinstance(row_mapping, Mapping):
-                image = row_mapping[0]
+                # SQLAlchemy RowMapping is keyed by column, but Row supports the
+                # positional access used by this query's selected columns.
+                image = row[0]
                 metadata = {
-                    source: row_mapping[index + 2]
+                    source: row[index + 2]
                     for index, (source, _, _) in enumerate(data_columns)
                 }
             else:
@@ -3305,7 +3307,7 @@ class JsonChartView(JsonView):
             readings.append(SimpleNamespace(
                 createDate=image.createDate,
                 jsqm=getattr(image, 'sqm', getattr(image, 'jsqm', None)),
-                stars_rolling=(row_mapping[1] if isinstance(row_mapping, Mapping) else getattr(image, 'stars_rolling', None)),
+                stars_rolling=(row[1] if isinstance(row_mapping, Mapping) else getattr(image, 'stars_rolling', None)),
                 stars=getattr(image, 'stars', None),
                 temp=image.temp,
                 gain=image.gain,
