@@ -76,12 +76,12 @@ def custom_charts(config, camera_data=None):
         default_source = settings.get('CUSTOM_SLOT_{0}'.format(index), 'sensor_user_{0}'.format(index + 9))
         minimum_key = 'custom_chart_{0}_min'.format(index)
         default_minimum = settings.get('CUSTOM_SLOT_{0}_MIN'.format(index), 0.0)
-        definitions.append({
+        definitions.append(_legacy_chart_definition(index, {
             'id': 'custom_{0}'.format(index),
             'source': metadata.get(source_key, default_source),
             'label': '',
             'min': metadata.get(minimum_key, default_minimum),
-        })
+        }))
     return definitions
 
 
@@ -476,8 +476,10 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
                 config, i_ref, image_processor.camera_sqm_raw_mag, sensors_temp, sensors_user,
             ),
         ))
+        # Render into a working copy: a later chart can fail after earlier charts
+        # have been composited, and the capture must remain untouched on that path.
         image = render_saved_charts(
-            image_processor.image, config, readings, camera_data, label_bounds=label_bounds,
+            image_processor.image.copy(), config, readings, camera_data, label_bounds=label_bounds,
         )
         image_processor._chart_render_error_logged = False
         return image
