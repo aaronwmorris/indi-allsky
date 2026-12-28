@@ -186,7 +186,14 @@ function createPage(
     const fields = {
         IMAGE_DENOISE_STRENGTH: { input: $('#IMAGE_DENOISE_STRENGTH') },
     };
-    const context = vm.createContext({ $, fields });
+    const noopStorage = { getItem() { return null; }, setItem() {}, removeItem() {} };
+    const context = vm.createContext({
+        $, fields,
+        window: { location: { search: '' } },
+        sessionStorage: noopStorage,
+        localStorage: noopStorage,
+        URLSearchParams,
+    });
     const reveal = extractFunction('revealErroredFields');
     const stars = extractFunction('applyDetectStarsMethod');
     const circular = extractFunction('updateCircularDisplayVisibility');
@@ -439,6 +446,9 @@ test('GPIO sensors share one I2C handler and wind visibility remains independent
                 toggleClass(name, hidden) { if (name === 'tw:hidden') this.visible = !hidden; return this; },
                 prop(name, value) { this[name] = value; return this; },
                 removeClass() { this.visible = true; return this; },
+                addClass() { return this; },
+                hasClass() { return false; },
+                click() { return this; },
                 hide() { this.visible = false; return this; },
                 parents() { return $('#denoise-strength-settings'); },
             });
@@ -459,7 +469,14 @@ test('GPIO sensors share one I2C handler and wind visibility remains independent
     const setup = source.slice(start, end)
         .replace('{{ form_config.non_i2c_sensors|tojson }}', JSON.stringify(gpioSensors))
         .replaceAll('{{ form_config.sensor_letters|tojson }}', JSON.stringify('ABCDEFGHIJKLMNOPQRSTUVWXYZ'));
-    const context = vm.createContext({ $, fields });
+    const noopStorage = { getItem() { return null; }, setItem() {}, removeItem() {} };
+    const context = vm.createContext({
+        $, fields,
+        window: { location: { search: '' } },
+        sessionStorage: noopStorage,
+        localStorage: noopStorage,
+        URLSearchParams,
+    });
     vm.runInContext(setup, context);
 
     assert.equal(settings.visible, false);
