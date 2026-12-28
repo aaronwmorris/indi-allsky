@@ -552,6 +552,36 @@ def test_saved_chart_names_are_literal_and_timestamp_labels_stay_inside_panel(mo
     assert all(first.x1 < second.x0 for first, second in zip(text_bounds, text_bounds[1:]))
 
 
+def test_detection_bars_use_typical_frame_interval_not_single_outlier(monkeypatch):
+    import numpy
+    from matplotlib.axes import Axes
+
+    widths = []
+    original_bar = Axes.bar
+
+    def record_bar(axes, x, height, *args, **kwargs):
+        widths.append(kwargs['width'])
+        return original_bar(axes, x, height, *args, **kwargs)
+
+    monkeypatch.setattr(Axes, 'bar', record_bar)
+    start = datetime(2026, 10, 4, 20, 30)
+    offsets = (0, 60, 120, 121, 180)
+    readings = [
+        SimpleNamespace(createDate=start + timedelta(seconds=offset), temp=None,
+                        stars_rolling=None, jsqm=None, exposure=None, gain=None,
+                        detections=1, data={})
+        for offset in offsets
+    ]
+
+    render_saved_charts(
+        numpy.zeros((480, 960, 3), dtype=numpy.uint8),
+        {'CHARTS': {'CUSTOM': [], 'SAVED_IMAGE_IDS': ['detection']}},
+        readings,
+    )
+
+    assert widths == [48.0]
+
+
 def test_saved_charts_that_cannot_fit_do_not_overwrite_labels_or_resize_image():
     import numpy
 
