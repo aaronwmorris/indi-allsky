@@ -461,7 +461,7 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
              image_model.data[source].as_float().label('chart_data_{0}'.format(index)))
             for index, source in enumerate(data_sources)
         ]
-        history_rows = list(image_model.query.with_entities(
+        history_rows = image_model.query.with_entities(
             image_model.createDate,
             image_model.sqm.label('jsqm'),
             func.avg(image_model.stars).over(
