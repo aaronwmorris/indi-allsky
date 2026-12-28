@@ -14,7 +14,7 @@ def test_chart_editor_javascript():
 
     node = shutil.which("node")
     if node is None:
-        pytest.skip("Node.js is not installed")
+        pytest.skip("Node.js is required for chart-editor browser tests")
 
     browser = subprocess.run(
         [node, "-e", "const fs = require('fs'); const p = require('playwright'); process.exit(fs.existsSync(p.chromium.executablePath()) ? 0 : 1);"],
@@ -23,7 +23,7 @@ def test_chart_editor_javascript():
         timeout=10,
     )
     if browser.returncode:
-        pytest.skip("Playwright Chromium is not installed")
+        pytest.skip("Chromium is missing; install it with `npx playwright install chromium`")
 
     result = subprocess.run(
         [node, "--test", str(Path(__file__).with_name("chart_editor.test.cjs"))],
