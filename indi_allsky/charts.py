@@ -477,7 +477,7 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
             image_model.camera_id == i_ref.camera_id,
             image_model.createDate > history_start,
             image_model.createDate < i_ref.exp_date,
-        ).order_by(image_model.createDate.asc()))
+        ).order_by(image_model.createDate.asc())
         readings = [
             SimpleNamespace(
                 createDate=reading.createDate,
