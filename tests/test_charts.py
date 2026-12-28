@@ -766,7 +766,7 @@ def test_capture_saved_charts_query_only_camera_history_and_include_current_fram
         'CUSTOM': [{'id': 'sky', 'source': 'sensor_temp_0'}], 'SAVED_IMAGE_IDS': ['sky', 'stars']}}
     records = [{'camera_id': 1, 'createDate': worker.ref.exp_date - timedelta(minutes=6 - index),
                 'sqm': 90, 'stars': index + 1, 'temp': -10, 'gain': 50, 'exposure': 15, 'detections': 0,
-                'data': {'sensor_temp_0': 14.0}} for index in range(5)]
+                'data': {'sensor_temp_0': 14.0, 'sensor_user_99': 999.0}} for index in range(5)]
     records.extend([dict(records[0], camera_id=2),
                     dict(records[0], createDate=worker.ref.exp_date - timedelta(seconds=900)),
                     dict(records[0], createDate=worker.ref.exp_date),
