@@ -72,7 +72,7 @@ def test_update_sensor_slot_labels_all_sensors(capture_worker):
     worker = capture_worker
 
     class DummySensor:
-        METADATA = {'name': 'Dummy', 'count': 2}
+        METADATA = {'name': 'Dummy', 'count': 2, 'labels': ['probe1', 'probe2'], 'types': [0, 0]}
         @classmethod
         def get_labels(cls, pin):
             return ['probe1', 'probe2']
@@ -731,7 +731,9 @@ def test_saferun_capture_q_variants(capture_worker, app):
         worker.moonmode = False
         worker.night_av[constants.NIGHT_MOONMODE] = 0
 
-        # Put settime into capture_q
+        # Deliver the complete batch before the worker drains the queue.
+        from queue import Queue as ControlQueue
+        worker.capture_q = ControlQueue()
         worker.capture_q.put({'settime': 1234})
         # Put unknown action
         worker.capture_q.put({'something_random': True})
@@ -742,7 +744,9 @@ def test_saferun_capture_q_variants(capture_worker, app):
             worker.saferun()
 
         assert worker._shutdown is True
-        assert worker.setTimeSystemd.called
+        # Stop takes priority over applying a pending time adjustment.
+        assert worker.update_time_offset == 1234
+        worker.setTimeSystemd.assert_not_called()
 
 
 def test_saferun_queue_depth_and_delays(capture_worker, app):

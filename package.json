@@ -22,7 +22,8 @@
     "@iconify/tailwind4": "^1.1.4",
     "@tailwindcss/cli": "^4.3.5",
     "daisyui": "^5.8.3",
-    "tailwindcss": "^4.3.3"
+    "tailwindcss": "^4.3.3",
+    "playwright": "1.56.1"
   },
   "dependencies": {
     "cally": "^0.10.1"

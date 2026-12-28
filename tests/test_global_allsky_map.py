@@ -9,20 +9,44 @@ import unittest
 from unittest.mock import patch
 from urllib import error
 
-_TMP = tempfile.TemporaryDirectory(prefix='global-map-tests-')
-_CONFIG = Path(_TMP.name) / 'flask.json'
-_CONFIG.write_text(json.dumps({'SQLALCHEMY_DATABASE_URI': 'sqlite:///:memory:',
-    'SECRET_KEY': 'synthetic-only', 'SQLALCHEMY_TRACK_MODIFICATIONS': False,
-    'MIGRATION_FOLDER': str(Path(_TMP.name) / 'migrations'), 'WTF_CSRF_ENABLED': False}))
-os.environ['INDI_ALLSKY_FLASK_CONFIG'] = str(_CONFIG)
 from indi_allsky.flask import create_app, db
 from indi_allsky.flask.models import (IndiAllSkyDbCameraTable, IndiAllSkyDbStateTable,
     IndiAllSkyDbTaskQueueTable, TaskQueueState)
-from indi_allsky.config import IndiAllSkyConfigBase
 from indi_allsky import global_allsky_map as G
 from indi_allsky.version import __version__
 
-APP = create_app()
+
+class MapAppTestCase(unittest.TestCase):
+    """Keep Map configuration and tables local to each test, even under pytest."""
+
+    def setUp(self):
+        super().setUp()
+        tmp = tempfile.TemporaryDirectory(prefix='global-map-tests-')
+        self.addCleanup(tmp.cleanup)
+        self.map_dir = tmp.name
+        config = Path(tmp.name) / 'flask.json'
+        config.write_text(json.dumps({
+            'SQLALCHEMY_DATABASE_URI': 'sqlite:///:memory:',
+            'SECRET_KEY': 'synthetic-only',
+            'SQLALCHEMY_TRACK_MODIFICATIONS': False,
+            'MIGRATION_FOLDER': str(Path(tmp.name) / 'migrations'),
+            'WTF_CSRF_ENABLED': False,
+        }))
+        # Worker modules also create apps when first imported under unittest.
+        env = patch.dict(os.environ, INDI_ALLSKY_FLASK_CONFIG=str(config))
+        env.start()
+        self.addCleanup(env.stop)
+        from indi_allsky.config import IndiAllSkyConfigBase
+        self.base_config = IndiAllSkyConfigBase._base_config
+        self.app = create_app()
+
+        context = self.app.app_context()
+        context.push()
+        self.addCleanup(context.pop)
+        # Disposing this private in-memory engine discards only its own tables.
+        self.addCleanup(db.engine.dispose)
+        self.addCleanup(db.session.remove)
+        db.create_all()
 
 
 class Response(io.BytesIO):
@@ -30,11 +54,10 @@ class Response(io.BytesIO):
     headers = {'Content-Type': 'text/plain; charset=utf-8'}
 
 
-class GlobalMapTest(unittest.TestCase):
+class MapServiceTestCase(MapAppTestCase):
     def setUp(self):
-        self.context = APP.app_context(); self.context.push()
-        db.create_all()
-        self.cfg = copy.deepcopy(IndiAllSkyConfigBase._base_config)
+        super().setUp()
+        self.cfg = copy.deepcopy(self.base_config)
         self.cfg['ALLSKYTEAM_MAP'] = {'ENABLE': True, 'IMAGE_URL': 'https://images.example.org/latest.jpg', 'EQUIPMENT': ''}
         self.cfg.update(LOCATION_LATITUDE=35.5, LOCATION_LONGITUDE=-.12,
                         LOCATION_NAME='Synthetic site', OWNER='Synthetic owner')
@@ -49,7 +72,8 @@ class GlobalMapTest(unittest.TestCase):
         self.s = G.GlobalMapService(lambda: self.cfg, lambda: self.now, self.open)
 
     def tearDown(self):
-        self.comp.stop(); self.block.stop(); db.session.remove(); db.drop_all(); self.context.pop()
+        self.comp.stop()
+        self.block.stop()
 
     def open(self, req, timeout):
         self.assertFalse(db.session().in_transaction(), 'No database transaction across network waits')
@@ -66,6 +90,8 @@ class GlobalMapTest(unittest.TestCase):
         result = service.execute(task, **task.data['kwargs'])
         return task, result
 
+
+class GlobalMapTest(MapServiceTestCase):
     def test_payload_is_allowlisted_and_contains_no_configuration(self):
         self.cfg['PRIVATE_TOKEN'] = 'NEVER-PUBLISH'; self.cfg['ALLSKYMAP']['API_KEY'] = 'OTHER-KEY'
         data = self.s._payload(self.cfg, create=True)
@@ -154,7 +180,7 @@ class GlobalMapTest(unittest.TestCase):
         self.cfg['ALLSKYTEAM_MAP']['LOCATION_ACCURACY'] = 'legacy'
         self.assertEqual(self.s._payload(self.cfg), before)
         self.assertEqual(G.fingerprint(self.s._payload(self.cfg)), G.fingerprint(before))
-        self.assertEqual(IndiAllSkyConfigBase._base_config['ALLSKYTEAM_MAP']['LOCATION_ACCURACY'], 'legacy')
+        self.assertEqual(self.base_config['ALLSKYTEAM_MAP']['LOCATION_ACCURACY'], 'legacy')
         self.assertEqual(G.publication_coordinates(35.123, -12.654), ('35.12N', '12.65W'))
 
     def test_accuracy_private_branch_preserves_all_legacy_private_outputs(self):
@@ -929,7 +955,7 @@ class GlobalMapTest(unittest.TestCase):
         self.assertEqual(self.s._payload(self.cfg)['website_url'], website)
         self.cfg['ALLSKYTEAM_MAP']['WEBSITE_URL'] = ''
         self.assertEqual(self.s._payload(self.cfg)['website_url'], '')
-        self.assertNotIn('PUBLIC_URL', IndiAllSkyConfigBase._base_config['WEBSITE'])
+        self.assertNotIn('PUBLIC_URL', self.base_config['WEBSITE'])
 
     def test_numeric_ipv4_forms_and_terminal_dot_do_not_bypass_url_validation(self):
         for host in ['3232235777', '0x7f000001', '127.1', '127.0.1',

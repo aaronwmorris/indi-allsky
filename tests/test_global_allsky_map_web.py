@@ -7,28 +7,26 @@ from unittest.mock import Mock, patch
 from flask import template_rendered, g
 from flask_login import FlaskLoginClient
 
-# Sets an explicitly temporary Flask configuration before importing the application.
-from tests.test_global_allsky_map import APP, _TMP
+from tests.test_global_allsky_map import MapAppTestCase
 from indi_allsky.flask import db
 from indi_allsky.flask.models import (IndiAllSkyDbConfigTable, IndiAllSkyDbUserTable,
     IndiAllSkyDbCameraTable, IndiAllSkyDbStateTable, IndiAllSkyDbTaskQueueTable, TaskQueueState)
-from indi_allsky.config import IndiAllSkyConfigBase
 from indi_allsky.version import __config_level__
 from indi_allsky import global_allsky_map as G
 
 
-class GlobalMapWebTest(unittest.TestCase):
+class GlobalMapWebTest(MapAppTestCase):
     IMAGE_URL = 'https://images.example.org/latest.jpg'
 
     def setUp(self):
-        self.context=APP.app_context();self.context.push();db.create_all()
-        APP.config.update(WTF_CSRF_ENABLED=False,SESSION_PROTECTION=None,LOGIN_DISABLED=False)
-        APP.test_client_class=FlaskLoginClient
+        super().setUp()
+        self.app.config.update(WTF_CSRF_ENABLED=False,SESSION_PROTECTION=None,LOGIN_DISABLED=False)
+        self.app.test_client_class=FlaskLoginClient
         self.user=IndiAllSkyDbUserTable(username='map-test',password='unused',email='test@example.invalid',
                                        name='Synthetic',active=True,staff=True,admin=True)
         db.session.add(self.user);db.session.flush()
-        self.cfg=copy.deepcopy(IndiAllSkyConfigBase._base_config)
-        self.cfg.update(VARLIB_FOLDER=_TMP.name,IMAGE_FOLDER=_TMP.name,IMAGE_EXPORT_FOLDER=_TMP.name,DETECT_MASK='')
+        self.cfg=copy.deepcopy(self.base_config)
+        self.cfg.update(VARLIB_FOLDER=self.map_dir,IMAGE_FOLDER=self.map_dir,IMAGE_EXPORT_FOLDER=self.map_dir,DETECT_MASK='')
         self.cfg['ALLSKYTEAM_MAP'].update(ENABLE=True,IMAGE_URL=self.IMAGE_URL)
         entry=IndiAllSkyDbConfigTable(data=self.cfg,level=__config_level__,user_id=self.user.id,encrypted=False,note='fixture')
         db.session.add(entry);db.session.flush()
@@ -39,12 +37,12 @@ class GlobalMapWebTest(unittest.TestCase):
         db.session.add(camera);db.session.flush()
         db.session.add_all([IndiAllSkyDbStateTable(key='DB_CAMERA_ID',value=str(camera.id)),
                             IndiAllSkyDbStateTable(key='CONFIG_ID',value=str(entry.id))]);db.session.commit()
-        self.client=APP.test_client(user=self.user,fresh_login=True)
+        self.client=self.app.test_client(user=self.user,fresh_login=True)
         self.block=patch('urllib.request.OpenerDirector.open',side_effect=AssertionError('External network forbidden'));self.block.start()
         self.endpoint='/indi-allsky/ajax/global_allsky_map'
 
     def tearDown(self):
-        self.block.stop();db.session.remove();db.drop_all();self.context.pop()
+        self.block.stop()
 
     def preview(self):
         r=self.client.post(self.endpoint,json={'operation':'preview'})
@@ -111,7 +109,7 @@ class GlobalMapWebTest(unittest.TestCase):
         captured=[]
         def receive(sender,template,context,**kw):
             if 'form_config' in context:captured.append(context['form_config'])
-        with template_rendered.connected_to(receive,APP):r=self.client.get('/indi-allsky/config')
+        with template_rendered.connected_to(receive,self.app):r=self.client.get('/indi-allsky/config')
         data=copy.deepcopy(captured[-1].data)
         data.update(ALLSKYTEAM_MAP__ENABLE=True,ALLSKYTEAM_MAP__IMAGE_URL=self.IMAGE_URL,
                     ALLSKYTEAM_MAP__EQUIPMENT='Synthetic heater',ALLSKYTEAM_MAP__WEBSITE_URL='https://website.other.example/archive/',
@@ -186,7 +184,7 @@ class GlobalMapWebTest(unittest.TestCase):
         def receive(sender, template, context, **kwargs):
             if 'form_config' in context:
                 captured.append(context['form_config'])
-        with template_rendered.connected_to(receive, APP):
+        with template_rendered.connected_to(receive, self.app):
             response = self.client.get('/indi-allsky/config')
         self.assertEqual(response.status_code, 200)
         data = copy.deepcopy(captured[-1].data)
@@ -216,8 +214,8 @@ class GlobalMapWebTest(unittest.TestCase):
     def test_accuracy_saving_pre_feature_config_does_not_change_upgrade_default(self):
         # The generic config loader shallow-copies base config. Isolate this feature's
         # default section so this test cannot leak a deliberately mutated template.
-        section = copy.deepcopy(IndiAllSkyConfigBase._base_config['ALLSKYTEAM_MAP'])
-        with patch.dict(IndiAllSkyConfigBase._base_config, ALLSKYTEAM_MAP=section):
+        section = copy.deepcopy(self.base_config['ALLSKYTEAM_MAP'])
+        with patch.dict(self.base_config, ALLSKYTEAM_MAP=section):
             entry = IndiAllSkyDbConfigTable.query.order_by(IndiAllSkyDbConfigTable.id.desc()).first()
             old = copy.deepcopy(entry.data)
             old.pop('ALLSKYTEAM_MAP')
@@ -357,7 +355,7 @@ const $ = selector => ({
         self.assertEqual(G.GlobalMapService().identifier(),identifier)
 
     def test_authentication_admin_and_force_confirmation(self):
-        self.assertEqual(APP.test_client().get(self.endpoint).status_code,302)
+        self.assertEqual(self.app.test_client().get(self.endpoint).status_code,302)
         g.pop('_login_user',None)
         self.user.admin=False;db.session.commit()
         self.assertEqual(self.client.get(self.endpoint).status_code,403)
@@ -372,7 +370,7 @@ const $ = selector => ({
         self.assertEqual(IndiAllSkyDbTaskQueueTable.query.count(),0)
 
     def test_csrf_protection_on_actual_endpoint(self):
-        APP.config['WTF_CSRF_ENABLED']=True
+        self.app.config['WTF_CSRF_ENABLED']=True
         r=self.client.post(self.endpoint,json={'operation':'preview'})
         self.assertEqual(r.status_code,400)
         page=self.client.get('/indi-allsky/config');self.assertEqual(page.status_code,200)
@@ -880,7 +878,7 @@ assert.deepEqual(JSON.parse($('#global-map-status').value),response);
         self.assertEqual(IndiAllSkyDbConfigTable.query.count(), count)
 
     def test_private_and_nonprivate_pre_feature_saves_leave_all_defaults_unchanged(self):
-        defaults = copy.deepcopy(IndiAllSkyConfigBase._base_config['ALLSKYTEAM_MAP'])
+        defaults = copy.deepcopy(self.base_config['ALLSKYTEAM_MAP'])
         for private in [True, False]:
             entry = IndiAllSkyDbConfigTable.query.order_by(IndiAllSkyDbConfigTable.id.desc()).first()
             old = copy.deepcopy(self.cfg)
@@ -895,7 +893,7 @@ assert.deepEqual(JSON.parse($('#global-map-status').value),response);
                         ALLSKYTEAM_MAP__LOCATION_ACCURACY='exact')
             response = self.client.post('/indi-allsky/ajax/config', json=data)
             self.assertEqual(response.status_code, 200, response.get_json())
-            self.assertEqual(IndiAllSkyConfigBase._base_config['ALLSKYTEAM_MAP'], defaults)
+            self.assertEqual(self.base_config['ALLSKYTEAM_MAP'], defaults)
             saved = IndiAllSkyDbConfigTable.query.order_by(IndiAllSkyDbConfigTable.id.desc()).first().data
             self.assertEqual(saved['ALLSKYTEAM_MAP']['LOCATION_ACCURACY'], 'legacy' if private else 'exact')
             self.assertEqual(saved['WEBSITE'], self.cfg['WEBSITE'])

@@ -11,12 +11,7 @@ from indi_allsky.flask import db
 from indi_allsky.flask.models import IndiAllSkyDbTaskQueueTable
 
 
-class MapResponseTest(unittest.TestCase):
-    setUp = fixtures.GlobalMapTest.setUp
-    tearDown = fixtures.GlobalMapTest.tearDown
-    open = fixtures.GlobalMapTest.open
-    run_job = fixtures.GlobalMapTest.run_job
-
+class MapResponseTest(fixtures.MapServiceTestCase):
     def response(self, body, headers=None):
         response = fixtures.Response(body)
         response.headers = headers or {'Content-Type': 'text/plain; charset=utf-8'}

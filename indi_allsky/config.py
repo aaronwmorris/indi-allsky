@@ -10,6 +10,7 @@ import tempfile
 import random
 from pathlib import Path
 from collections import OrderedDict
+from .sensor_slots import SENSOR_DEFAULTS
 from prettytable import PrettyTable
 import logging
 
@@ -784,48 +785,7 @@ class IndiAllSkyConfigBase(object):
             "MQTT_CERT_BYPASS"       : True,
         },
         "TEMP_SENSOR" : {
-            "A_CLASSNAME"            : "",
-            "A_LABEL"                : "Sensor A",
-            "A_PIN_1"                : "D5",
-            "A_PIN_2"                : "",
-            "A_USER_VAR_SLOT"        : "sensor_user_10",
-            "A_I2C_ADDRESS"          : "0x77",
-            "A_TITLE_TEMPLATE"       : "{name:s} - {label:s} - {probe:s}",
-            "B_CLASSNAME"            : "",
-            "B_LABEL"                : "Sensor B",
-            "B_PIN_1"                : "D6",
-            "B_PIN_2"                : "",
-            "B_USER_VAR_SLOT"        : "sensor_user_20",
-            "B_I2C_ADDRESS"          : "0x76",
-            "B_TITLE_TEMPLATE"       : "{name:s} - {label:s} - {probe:s}",
-            "C_CLASSNAME"            : "",
-            "C_LABEL"                : "Sensor C",
-            "C_PIN_1"                : "D16",
-            "C_PIN_2"                : "",
-            "C_USER_VAR_SLOT"        : "sensor_user_30",
-            "C_I2C_ADDRESS"          : "0x40",
-            "C_TITLE_TEMPLATE"       : "{name:s} - {label:s} - {probe:s}",
-            "D_CLASSNAME"            : "",
-            "D_LABEL"                : "Sensor D",
-            "D_PIN_1"                : "D26",
-            "D_PIN_2"                : "",
-            "D_USER_VAR_SLOT"        : "sensor_user_40",
-            "D_I2C_ADDRESS"          : "0x50",
-            "D_TITLE_TEMPLATE"       : "{name:s} - {label:s} - {probe:s}",
-            "E_CLASSNAME"            : "",
-            "E_LABEL"                : "Sensor E",
-            "E_PIN_1"                : "D25",
-            "E_PIN_2"                : "",
-            "E_USER_VAR_SLOT"        : "sensor_user_50",
-            "E_I2C_ADDRESS"          : "0x51",
-            "E_TITLE_TEMPLATE"       : "{name:s} - {label:s} - {probe:s}",
-            "F_CLASSNAME"            : "",
-            "F_LABEL"                : "Sensor F",
-            "F_PIN_1"                : "D27",
-            "F_PIN_2"                : "",
-            "F_USER_VAR_SLOT"        : "sensor_user_55",
-            "F_I2C_ADDRESS"          : "0x52",
-            "F_TITLE_TEMPLATE"       : "{name:s} - {label:s} - {probe:s}",
+            **{letter + '_' + field: value for letter, defaults in SENSOR_DEFAULTS.items() for field, value in defaults.items()},
             "OPENWEATHERMAP_APIKEY"  : "",
             "OPENWEATHERMAP_APIKEY_E": "",
             "WUNDERGROUND_APIKEY"    : "",
@@ -899,24 +859,16 @@ class IndiAllSkyConfigBase(object):
             "FC37_ACTIVE_LOW"        : True,
         },
         "CHARTS" : {
-            "CUSTOM_SLOT_1"          : "sensor_user_10",
-            "CUSTOM_SLOT_1_MIN"      : 0.0,
-            "CUSTOM_SLOT_2"          : "sensor_user_11",
-            "CUSTOM_SLOT_2_MIN"      : 0.0,
-            "CUSTOM_SLOT_3"          : "sensor_user_12",
-            "CUSTOM_SLOT_3_MIN"      : 0.0,
-            "CUSTOM_SLOT_4"          : "sensor_user_13",
-            "CUSTOM_SLOT_4_MIN"      : 0.0,
-            "CUSTOM_SLOT_5"          : "sensor_user_14",
-            "CUSTOM_SLOT_5_MIN"      : 0.0,
-            "CUSTOM_SLOT_6"          : "sensor_user_15",
-            "CUSTOM_SLOT_6_MIN"      : 0.0,
-            "CUSTOM_SLOT_7"          : "sensor_user_16",
-            "CUSTOM_SLOT_7_MIN"      : 0.0,
-            "CUSTOM_SLOT_8"          : "sensor_user_17",
-            "CUSTOM_SLOT_8_MIN"      : 0.0,
-            "CUSTOM_SLOT_9"          : "sensor_user_18",
-            "CUSTOM_SLOT_9_MIN"      : 0.0,
+            "CUSTOM"                : None,
+            "VISIBLE_IDS"           : None,
+            "OVERLAY_IDS"           : [],
+            "SAVED_IMAGE_IDS"       : [],
+            "AXIS_LIMITS"           : {},
+            "OVERLAY_HISTORY_SECONDS" : 900,
+            "SAVED_IMAGE_HISTORY_SECONDS" : 900,
+            "OVERLAY_TOP"           : 120,
+            "OVERLAY_WIDTH"         : 260,
+            "OVERLAY_OPACITY"       : 30,
         },
         "ADSB" : {
             "ENABLE"                 : False,
@@ -951,6 +903,8 @@ class IndiAllSkyConfigBase(object):
 class IndiAllSkyConfig(IndiAllSkyConfigBase):
 
     def __init__(self):
+        from .charts import migrate_chart_configuration
+
         self._config = self.base_config.copy()  # populate initial values
 
         # fetch latest config
@@ -963,6 +917,7 @@ class IndiAllSkyConfig(IndiAllSkyConfigBase):
         self._config.update(config_entry.data)
 
         self._config = self._decrypt_passwords()
+        self._config['CHARTS'] = migrate_chart_configuration(self._config)
         self._image_folder = Path('/var/www/html/allsky/images')
 
 
@@ -1236,12 +1191,15 @@ class IndiAllSkyConfig(IndiAllSkyConfigBase):
 
 
     def save(self, username, note):
+        from .charts import migrate_chart_configuration
+
         user_entry = IndiAllSkyDbUserTable.query\
             .filter(IndiAllSkyDbUserTable.username == str(username))\
             .one()
 
 
         self._validateConfig()
+        self.config['CHARTS'] = migrate_chart_configuration(self.config)
 
 
         config, encrypted = self._encryptPasswords()
@@ -1284,6 +1242,14 @@ class IndiAllSkyConfig(IndiAllSkyConfigBase):
                         if (key, key_l2) == ('VIRTUALSKY', 'CALIBRATION'):
                             # An absent correction is null; a learned model is an object.
                             valid_types = (dict, type(None))
+                        elif key == 'CHARTS' and key_l2 in ('CUSTOM', 'VISIBLE_IDS'):
+                            valid_types = (list, type(None))
+                        elif key == 'CHARTS' and key_l2 == 'SAVED_IMAGE_IDS':
+                            valid_types = list
+                        elif key == 'CHARTS' and key_l2 == 'AXIS_LIMITS':
+                            valid_types = dict
+                        elif key == 'CHARTS' and key_l2 == 'SAVED_IMAGE_HISTORY_SECONDS':
+                            valid_types = (int, type(None))
                         elif isinstance(self.config[key][key_l2], int):
                             # jq will convert floats that end in .0 to ints
                             valid_types = (int, float)

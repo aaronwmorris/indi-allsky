@@ -32,7 +32,7 @@ def calib_processor(base_config, tmp_path):
     night_av = Array('i', [1, 0])
     astro_av = Array('f', [0.0] * 10)
 
-    return ImageProcessor(
+    processor = ImageProcessor(
         config=config,
         position_av=position_av,
         exposure_av=exposure_av,
@@ -43,6 +43,9 @@ def calib_processor(base_config, tmp_path):
         night_av=night_av,
         astro_av=astro_av,
     )
+    # These tests replace the library queries and run without a database.
+    processor._light_frame_origin = lambda i_ref: None
+    return processor
 
 
 def create_image_data(ip, data, bitpix=16, bayerpat='RGGB'):
@@ -156,10 +159,8 @@ def make_mock_query(first_result):
     mock_q = MagicMock()
     mock_q.filter.return_value = mock_q
     mock_q.order_by.return_value = mock_q
-    if isinstance(first_result, (list, tuple)):
-        mock_q.first.side_effect = list(first_result)
-    else:
-        mock_q.first.return_value = first_result
+    results = first_result if isinstance(first_result, (list, tuple)) else [first_result]
+    mock_q.__iter__.side_effect = lambda: iter([entry for entry in results if entry])
     return mock_q
 
 
@@ -210,7 +211,7 @@ def test_apply_calibration_bpm_and_dark_queries(calib_processor, tmp_path):
     ip.config['IMAGE_CALIBRATE_BPM'] = False
     missing_dark = DummyDbFrame(tmp_path / "nonexistent_dark.fits", "nonexistent_dark.fits")
     with patch('indi_allsky.flask.models.IndiAllSkyDbDarkFrameTable.query', make_mock_query(missing_dark)):
-        with pytest.raises(CalibrationNotFound, match='Dark file missing'):
+        with pytest.raises(CalibrationNotFound, match='Dark not found'):
             ip._apply_calibration(i_ref)
 
     # 6. Dark shape mismatch
@@ -218,7 +219,7 @@ def test_apply_calibration_bpm_and_dark_queries(calib_processor, tmp_path):
     fits.writeto(str(mismatch_dark_file), np.full((16, 16), 50, dtype=np.uint16))
     mismatch_dark = DummyDbFrame(mismatch_dark_file, "dark_mismatch.fits")
     with patch('indi_allsky.flask.models.IndiAllSkyDbDarkFrameTable.query', make_mock_query(mismatch_dark)):
-        with pytest.raises(CalibrationNotFound, match='Dark frame calibration dimension mismatch'):
+        with pytest.raises(CalibrationNotFound, match='Dark not found'):
             ip._apply_calibration(i_ref)
 
 
