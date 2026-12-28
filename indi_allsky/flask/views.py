@@ -3169,7 +3169,7 @@ class AjaxChartConfigView(BaseView):
 
     def dispatch_request(self):
         if not app.config['LOGIN_DISABLED'] and not current_user.is_admin:
-            return jsonify({'form_global': ['You do not have permission to make configuration changes']}), 400
+            return jsonify({'form_global': ['You do not have permission to make configuration changes']}), 403
 
         payload = request.get_json(silent=True)
         if not isinstance(payload, dict):
