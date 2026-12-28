@@ -246,7 +246,9 @@ def test_remote_chart_definitions_use_the_camera_configuration():
     {'not': 'a list'},
     [{'id': 'sky', 'source': 'removed_sensor', 'min': float('nan')}],
 ])
-def test_invalid_structured_remote_definitions_fall_back_to_legacy_slots(published, caplog):
+def test_invalid_structured_remote_definitions_fall_back_to_legacy_slots(published, caplog, monkeypatch):
+    import indi_allsky.charts as charts_module
+    monkeypatch.setattr(charts_module, '_reported_legacy_problems', set())
     metadata = {
         'chart_definitions': published,
         'custom_chart_1_key': 'sensor_user_25',
@@ -260,7 +262,9 @@ def test_invalid_structured_remote_definitions_fall_back_to_legacy_slots(publish
     assert 'chart definitions' in caplog.text.lower()
 
 
-def test_invalid_local_structured_definitions_fall_back_to_legacy_slots(caplog):
+def test_invalid_local_structured_definitions_fall_back_to_legacy_slots(caplog, monkeypatch):
+    import indi_allsky.charts as charts_module
+    monkeypatch.setattr(charts_module, '_reported_legacy_problems', set())
     config = {'CHARTS': {
         'CUSTOM': {'not': 'a list'},
         'CUSTOM_SLOT_1': 'sensor_user_25',
@@ -274,7 +278,9 @@ def test_invalid_local_structured_definitions_fall_back_to_legacy_slots(caplog):
     assert 'not a list' in caplog.text
 
 
-def test_structured_remote_definitions_repair_legacy_compatible_fields(caplog):
+def test_structured_remote_definitions_repair_legacy_compatible_fields(caplog, monkeypatch):
+    import indi_allsky.charts as charts_module
+    monkeypatch.setattr(charts_module, '_reported_legacy_problems', set())
     metadata = {'chart_definitions': [
         {'id': '../invalid', 'source': 'removed_sensor', 'min': 'not-a-number'},
         'not-an-object',
