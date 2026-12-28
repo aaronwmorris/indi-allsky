@@ -598,10 +598,10 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
         )
         # Only advance from rows confirmed in the database. The current capture
         # is cached immediately but may not be committed until after this query.
-        query_start = (
-            cached_readings['database_cursor']
-            if cached_readings and cached_readings['database_cursor'] else history_start
-        )
+        query_start = max(
+            history_start,
+            cached_readings['database_cursor'],
+        ) if cached_readings and cached_readings['database_cursor'] else history_start
 
         data_columns = [
             (source, 'chart_data_{0}'.format(index),
