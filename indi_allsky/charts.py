@@ -203,11 +203,10 @@ def _normalize_structured_chart_definitions(published):
             continue
 
         source = definition.get('source')
-        # A syntactically plausible but out-of-range sensor index is stale
-        # camera metadata, not a usable chart to silently remap to another sensor.
-        if isinstance(source, str) and (
-            source.startswith('sensor_user_') or source.startswith('sensor_temp_')
-        ) and source not in SENSOR_SOURCES:
+        # Structured camera metadata must contain a currently supported source.
+        # Unlike legacy slots, silently replacing an unknown source would display
+        # an unrelated sensor under the original chart's name.
+        if source not in SENSOR_SOURCES + METADATA_SOURCES:
             _warn_once('Skipping chart definition with unavailable source %r', source)
             continue
 
