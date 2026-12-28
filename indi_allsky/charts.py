@@ -182,6 +182,8 @@ def migrate_chart_configuration(config):
             _legacy_chart_definition(index, definition)
             for index, definition in enumerate(custom_charts(config), start=1)
         ])
+    if settings.get('SAVED_IMAGE_HISTORY_SECONDS') is None:
+        settings['SAVED_IMAGE_HISTORY_SECONDS'] = settings.get('OVERLAY_HISTORY_SECONDS', 900)
     for index in range(1, 10):
         settings.pop('CUSTOM_SLOT_{0}'.format(index), None)
         settings.pop('CUSTOM_SLOT_{0}_MIN'.format(index), None)
