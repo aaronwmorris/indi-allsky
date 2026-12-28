@@ -639,6 +639,8 @@ test('daytime overrides remain visible when capture and saving are enabled', () 
     save.checked = true;
     globalTimelapse.checked = true;
     daytimeTimelapse.checked = false;
+    context.updateDaytimeTimelapseControlState();
+    assert.equal(save.disabled, false);
     context.updateDaytimeTimelapseVisibility();
     context.updateDaytimeTimelapseControlState();
     assert.equal($('#daytime-timelapse-overrides').visible, true);
@@ -654,6 +656,7 @@ test('daytime overrides remain visible when capture and saving are enabled', () 
     context.updateDaytimeTimelapseVisibility();
     context.updateDaytimeTimelapseControlState();
     assert.equal($('#daytime-timelapse-overrides').visible, false);
+    assert.equal(save.disabled, true);
     assert.equal(daytimeTimelapse.disabled, true);
 
     capture.checked = true;
