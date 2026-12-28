@@ -3244,40 +3244,76 @@ class JsonChartView(JsonView):
 
 
     def getChartData(self, camera_id, ts_dt, history_seconds):
-        ts_minus_seconds = ts_dt - timedelta(seconds=history_seconds)
+        from types import SimpleNamespace
+        from sqlalchemy.orm import defer
 
-        chart_query = IndiAllSkyDbImageTable.query\
+        ts_minus_seconds = ts_dt - timedelta(seconds=history_seconds)
+        definitions = chart_definitions(self.indi_allsky_config, self.camera.data, is_local=self.camera.local)
+        selected = request.args.get('series')
+        selected_ids = set(selected.split(',')) if selected is not None else None
+        selected_definitions = [
+            definition for definition in definitions
+            if selected_ids is None or definition['id'] in selected_ids
+        ]
+        builtin_sources = {definition['source'] for definition in BUILTIN_CHARTS}
+        data_sources = tuple(dict.fromkeys(
+            definition['source'] for definition in selected_definitions
+            if definition['source'] not in builtin_sources
+        ))
+        data_columns = [
+            (source, 'chart_data_{0}'.format(index),
+             IndiAllSkyDbImageTable.data[source].as_float().label('chart_data_{0}'.format(index)))
+            for index, source in enumerate(data_sources)
+        ]
+
+        # Defer the JSON blob itself and select only the numeric values needed by
+        # the requested custom series. A 24-hour browser history can span thousands
+        # of frames, so loading and decoding every unrelated metadata key is wasteful.
+        chart_query = IndiAllSkyDbImageTable.query\\
+            .options(defer(IndiAllSkyDbImageTable.data))\\
             .add_columns(
-                IndiAllSkyDbImageTable.createDate,
-                IndiAllSkyDbImageTable.sqm.label('jsqm'),
                 func.avg(IndiAllSkyDbImageTable.stars).over(
                     order_by=IndiAllSkyDbImageTable.createDate, rows=(-5, 0),
                 ).label('stars_rolling'),
-                IndiAllSkyDbImageTable.temp,
-                IndiAllSkyDbImageTable.gain,
-                IndiAllSkyDbImageTable.exposure,
-                IndiAllSkyDbImageTable.detections,
-                #(IndiAllSkyDbImageTable.sqm - func.lag(IndiAllSkyDbImageTable.sqm).over(order_by=IndiAllSkyDbImageTable.createDate)).label('jsqm_diff'),
-                IndiAllSkyDbImageTable.data,
-            )\
-            .join(IndiAllSkyDbCameraTable)\
+                *(column for _, _, column in data_columns),
+            )\\
+            .join(IndiAllSkyDbCameraTable)\\
             .filter(
                 and_(
                     IndiAllSkyDbCameraTable.id == camera_id,
                     IndiAllSkyDbImageTable.createDate > ts_minus_seconds,
                     IndiAllSkyDbImageTable.createDate < ts_dt,
                 )
-            )\
+            )\\
             .order_by(IndiAllSkyDbImageTable.createDate.asc())
 
+        readings = []
+        for row in chart_query:
+            if hasattr(row, '_mapping'):
+                image = row[0]
+                metadata = {
+                    source: row[index + 1]
+                    for index, (source, _, _) in enumerate(data_columns)
+                }
+            else:
+                # Keeps lightweight callers/tests that supply already-materialized
+                # readings compatible with the shared chart-data builder.
+                image = row
+                metadata = image.data or {}
+            readings.append(SimpleNamespace(
+                createDate=image.createDate,
+                jsqm=image.sqm,
+                stars_rolling=(row[1] if hasattr(row, '_mapping') else image.stars_rolling),
+                stars=image.stars,
+                temp=image.temp,
+                gain=image.gain,
+                exposure=image.exposure,
+                detections=image.detections,
+                data=metadata,
+            ))
 
-        #app.logger.info('Chart SQL: %s', str(chart_query))
-
-        definitions = chart_definitions(self.indi_allsky_config, self.camera.data, is_local=self.camera.local)
-        selected = request.args.get('series')
-        selected_ids = set(selected.split(',')) if selected is not None else None
         chart_data = build_chart_data(
-            chart_query, definitions, self.indi_allsky_config.get('TEMP_DISPLAY'), selected_ids,
+            readings, definitions, self.indi_allsky_config.get('TEMP_DISPLAY'), selected_ids,
             include_timestamp=request.args.get('image_chart') == '1',
         )
         if selected is None:
