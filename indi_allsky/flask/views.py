@@ -31,8 +31,9 @@ from ..version import __version__
 from .. import constants
 from .. import asi676mc
 from .. import asi676mc_calibration
-from ..charts import (BUILTIN_CHARTS, build_chart_data, chart_definitions, chart_editor_context,
-                      chart_overlay_context, chart_page_context, validate_chart_configuration)
+from ..charts import (BUILTIN_CHARTS, build_chart_data, chart_configuration, chart_definitions,
+                      chart_editor_context, chart_overlay_context, chart_page_context,
+                      validate_chart_configuration)
 from ..sensor_slots import SENSOR_LETTERS, SENSOR_FIELDS, sensor_form_data
 from .. import dark_automation
 from ..lens_solver import IndiAllSkyLensSolver
@@ -112,7 +113,6 @@ from sqlalchemy import and_
 from sqlalchemy import or_
 #from sqlalchemy.types import DateTime
 from sqlalchemy.types import Integer
-from sqlalchemy.orm import defer
 from sqlalchemy.orm.exc import NoResultFound
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.sql.expression import true as sa_true
@@ -3234,6 +3234,7 @@ class JsonChartView(JsonView):
         data = {
             'chart_data' : self.getChartData(camera_id, ts_dt, history_seconds),
             'chart_definitions': chart_definitions(self.indi_allsky_config, self.camera.data, is_local=self.camera.local),
+            'chart_settings': chart_configuration(self.indi_allsky_config, self.camera.data, is_local=self.camera.local),
             'message' : '',
         }
 
@@ -3269,35 +3270,42 @@ class JsonChartView(JsonView):
         # Defer the JSON blob itself and select only the numeric values needed by
         # the requested custom series. A 24-hour browser history can span thousands
         # of frames, so loading and decoding every unrelated metadata key is wasteful.
-        chart_query = IndiAllSkyDbImageTable.query\
-            .options(defer(IndiAllSkyDbImageTable.data))\
-            .add_columns(
+        # Select only the scalar values used by the chart renderer. Returning ORM
+        # image objects here allocates and populates every mapped column for every
+        # historical frame, even though the chart path needs only this projection.
+        chart_query = IndiAllSkyDbImageTable.query\\
+            .with_entities(
+                IndiAllSkyDbImageTable.createDate,
+                IndiAllSkyDbImageTable.sqm.label('jsqm'),
                 func.avg(IndiAllSkyDbImageTable.stars).over(
                     order_by=IndiAllSkyDbImageTable.createDate, rows=(-5, 0),
                 ).label('stars_rolling'),
+                IndiAllSkyDbImageTable.temp,
+                IndiAllSkyDbImageTable.gain,
+                IndiAllSkyDbImageTable.exposure,
+                IndiAllSkyDbImageTable.detections,
                 *(column for _, _, column in data_columns),
-            )\
-            .join(IndiAllSkyDbCameraTable)\
+            )\\
+            .join(IndiAllSkyDbCameraTable)\\
             .filter(
                 and_(
                     IndiAllSkyDbCameraTable.id == camera_id,
                     IndiAllSkyDbImageTable.createDate > ts_minus_seconds,
                     IndiAllSkyDbImageTable.createDate < ts_dt,
                 )
-            )\
+            )\\
             .order_by(IndiAllSkyDbImageTable.createDate.asc())
 
         readings = []
         for row in chart_query:
-            image = row[0]
             readings.append(SimpleNamespace(
-                createDate=image.createDate,
-                jsqm=image.sqm,
+                createDate=row.createDate,
+                jsqm=row.jsqm,
                 stars_rolling=row.stars_rolling,
-                temp=image.temp,
-                gain=image.gain,
-                exposure=image.exposure,
-                detections=image.detections,
+                temp=row.temp,
+                gain=row.gain,
+                exposure=row.exposure,
+                detections=row.detections,
                 data={source: getattr(row, label) for source, label, _ in data_columns},
             ))
 
