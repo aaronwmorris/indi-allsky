@@ -3269,22 +3269,22 @@ class JsonChartView(JsonView):
         # Defer the JSON blob itself and select only the numeric values needed by
         # the requested custom series. A 24-hour browser history can span thousands
         # of frames, so loading and decoding every unrelated metadata key is wasteful.
-        chart_query = IndiAllSkyDbImageTable.query\\
-            .options(defer(IndiAllSkyDbImageTable.data))\\
+        chart_query = IndiAllSkyDbImageTable.query\
+            .options(defer(IndiAllSkyDbImageTable.data))\
             .add_columns(
                 func.avg(IndiAllSkyDbImageTable.stars).over(
                     order_by=IndiAllSkyDbImageTable.createDate, rows=(-5, 0),
                 ).label('stars_rolling'),
                 *(column for _, _, column in data_columns),
-            )\\
-            .join(IndiAllSkyDbCameraTable)\\
+            )\
+            .join(IndiAllSkyDbCameraTable)\
             .filter(
                 and_(
                     IndiAllSkyDbCameraTable.id == camera_id,
                     IndiAllSkyDbImageTable.createDate > ts_minus_seconds,
                     IndiAllSkyDbImageTable.createDate < ts_dt,
                 )
-            )\\
+            )\
             .order_by(IndiAllSkyDbImageTable.createDate.asc())
 
         readings = []
