@@ -625,11 +625,9 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
             ))
             star_window.append(reading.stars)
 
-        recent_stars = [reading.stars for reading in (cached_readings or [])[-5:]
+        recent_rows = (cached_readings or []) + new_readings
+        recent_stars = [reading.stars for reading in recent_rows[-5:]
                         if reading.stars is not None]
-        recent_stars.extend(reading.stars for reading in new_readings[-5:]
-                             if reading.stars is not None)
-        recent_stars = recent_stars[-5:]
         current_stars = len(i_ref.stars)
         current_star_values = recent_stars + [current_stars]
         current_reading = SimpleNamespace(
