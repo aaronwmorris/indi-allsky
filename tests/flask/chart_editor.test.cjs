@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs');
 const test = require('node:test');
 const { chromium } = require('playwright');
 
