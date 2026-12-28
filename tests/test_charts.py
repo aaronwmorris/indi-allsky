@@ -748,6 +748,7 @@ def test_capture_saved_charts_query_only_camera_history_and_include_current_fram
     assert len(readings) == 6
     assert readings[0].stars_rolling == 1
     assert readings[4].stars_rolling == 3
+    assert set(readings[0].data) == {'sensor_temp_0'}
     assert readings[-1].createDate == worker.ref.exp_date
     assert readings[-1].stars_rolling == pytest.approx(25 / 6)
     assert readings[-1].temp == 10
