@@ -63,8 +63,10 @@ def validate_custom_charts(definitions):
 def custom_charts(config, camera_data=None):
     settings = config.get('CHARTS', {})
     metadata = camera_data or {}
-    if metadata.get('chart_definitions') is not None:
-        return _published_chart_definitions(metadata['chart_definitions'])
+    if 'chart_definitions' in metadata:
+        published = _published_chart_definitions(metadata['chart_definitions'])
+        if published is not None:
+            return published
     definitions = settings.get('CUSTOM')
     if 'chart_definitions' not in metadata and any(
         'custom_chart_{0}_key'.format(index) in metadata for index in range(1, 10)
@@ -89,19 +91,44 @@ def custom_charts(config, camera_data=None):
 
 
 def _published_chart_definitions(published):
-    """Keep the usable definitions published by a camera.
+    """Normalize usable definitions from a remote camera without breaking page views.
 
-    A synced camera may run another version with sources this install does not
-    know, so one bad entry is skipped instead of failing every page view.
+    Repair legacy-compatible fields where possible. If the structured payload itself
+    is unusable, let custom_charts() rebuild the older nine-slot representation.
     """
-    result = []
-    for definition in published if isinstance(published, list) else []:
-        try:
-            result = validate_custom_charts(result + [definition])
-        except ValueError as error:
-            _warn_once('Skipping unusable camera chart definition %r: %s', definition, str(error))
-    return result
+    if not isinstance(published, list):
+        _warn_once('Ignoring camera chart definitions because the published value is not a list')
+        return None
 
+    result = []
+    identifiers = {definition['id'] for definition in BUILTIN_CHARTS}
+    for index, definition in enumerate(published, start=1):
+        if not isinstance(definition, dict):
+            _warn_once('Skipping non-object camera chart definition at position %d', index)
+            continue
+
+        identifier = definition.get('id')
+        if (
+            not isinstance(identifier, str)
+            or not re.fullmatch(r'[a-z][a-z0-9_]{0,63}', identifier)
+            or identifier in identifiers or identifier == 'histogram'
+        ):
+            identifier = 'custom_{0}'.format(index)
+            _warn_once('Replacing invalid camera chart id at position %d with %s', index, identifier)
+        identifiers.add(identifier)
+
+        result.append(_legacy_chart_definition(index, {
+            'id': identifier,
+            'source': definition.get('source', 'sensor_user_{0}'.format(index + 9)),
+            'label': definition.get('label', ''),
+            'min': definition.get('min', 0.0),
+        }))
+
+    try:
+        return validate_custom_charts(result)
+    except ValueError as error:
+        _warn_once('Ignoring invalid structured camera chart definitions: %s', str(error))
+        return None
 
 _reported_legacy_problems = set()
 
@@ -674,7 +701,9 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
                             if second > first
                         ]
                         # A single closely spaced pair should not make every bar sub-pixel.
-                        interval = float(numpy.median(intervals)) if intervals else 1
+                        median_interval = float(numpy.median(intervals)) if intervals else 1
+                        visible_span = positions[-1] - positions[0] if len(positions) > 1 else 1
+                        interval = max(visible_span / 80, min(median_interval, visible_span / 20))
                         # One collection draws far faster than a patch per frame with axes.bar.
                         half_width = interval * .4
                         axes.add_collection(PolyCollection([
@@ -733,7 +762,10 @@ def render_saved_charts(image, config, readings, camera_data=None, label_bounds=
             if definition is None:
                 break
     if definition is not None:
-        warning_key = (image.shape[:2], width, height, settings['OVERLAY_TOP'], len(definitions))
+        warning_key = (
+            image.shape[:2], width, height, settings['OVERLAY_TOP'],
+            tuple(definition['id'] for definition in definitions),
+        )
         if warning_key not in _reported_layout_warnings:
             _reported_layout_warnings.add(warning_key)
             logger.warning('Not all saved-image charts fit; reduce chart width or top offset')
