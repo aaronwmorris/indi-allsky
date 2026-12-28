@@ -856,6 +856,7 @@ class IndiAllSkyConfigBase(object):
             "VISIBLE_IDS"           : None,
             "OVERLAY_IDS"           : [],
             "SAVED_IMAGE_IDS"       : [],
+            "AXIS_LIMITS"           : {},
             "OVERLAY_HISTORY_SECONDS" : 900,
             "SAVED_IMAGE_HISTORY_SECONDS" : None,
             "OVERLAY_TOP"           : 120,
@@ -1238,6 +1239,10 @@ class IndiAllSkyConfig(IndiAllSkyConfigBase):
                             valid_types = (list, type(None))
                         elif key == 'CHARTS' and key_l2 == 'SAVED_IMAGE_IDS':
                             valid_types = list
+                        elif key == 'CHARTS' and key_l2 == 'AXIS_LIMITS':
+                            valid_types = dict
+                        elif key == 'CHARTS' and key_l2 == 'SAVED_IMAGE_HISTORY_SECONDS':
+                            valid_types = (int, type(None))
                         elif isinstance(self.config[key][key_l2], int):
                             # jq will convert floats that end in .0 to ints
                             valid_types = (int, float)
