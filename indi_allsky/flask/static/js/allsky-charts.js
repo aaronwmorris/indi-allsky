@@ -3,7 +3,7 @@
     const pixelsPerPoint = 100 / 72;
     function prepareOverlaySeries(points, historySeconds) {
         const clock = value => {
-            if (typeof value !== 'string' || !/^\\d{2}:\\d{2}:\\d{2}$/.test(value)) return NaN;
+            if (typeof value !== 'string' || !/^\d{2}:\d{2}:\d{2}$/.test(value)) return NaN;
             const parts = value.split(':').map(Number);
             if (parts[0] > 23 || parts[1] > 59 || parts[2] > 59) return NaN;
             return parts.reduce((seconds, part) => seconds * 60 + part, 0);
