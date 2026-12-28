@@ -226,8 +226,22 @@ def test_processing_visibility_uses_hidden_groups_and_preserves_submission_value
     assert "updateDaytimeTimelapseVisibility();" in config
     assert "updateDaytimeTimelapseCustomSettingsVisibility();" in config
     assert "updateDaytimeCaptureVisibility();" in config
+    assert "function updateDaytimeTimelapseControlState()" in config
+    assert "$('#TIMELAPSE_ENABLE').on('change', updateDaytimeTimelapseControlState);" in config
+    assert "$('#DAYTIME_CAPTURE_SAVE').on('change', updateDaytimeTimelapseControlState);" in config
+    assert "$('#DAYTIME_CAPTURE_SAVE').prop('checked', true);" in config
     assert "$('#DAYTIME_CAPTURE_SAVE').prop('checked', false)" not in config
     assert "$('#DAYTIME_TIMELAPSE').prop('checked', false)" not in config
+    assert "$('#DAYTIME_CAPTURE').prop('checked')" in config
+    assert "$('#DAYTIME_CAPTURE_SAVE').prop('checked')" in config
+    assert "&& $('#DAYTIME_TIMELAPSE').prop('checked')" not in config
+
+    timelapse = (TEMPLATES / "config" / "timelapse.html").read_text(encoding="utf-8")
+    daytime_card = _div_for_id(timelapse, "daytime-timelapse-overrides")
+    assert "form_config.DAYTIME_CAPTURE.data" in daytime_card
+    assert "form_config.DAYTIME_CAPTURE_SAVE.data" in daytime_card
+    assert "form_config.TIMELAPSE_ENABLE.data" not in daytime_card
+    assert "form_config.DAYTIME_TIMELAPSE.data" not in daytime_card
 
     for field in (
         "DETECT_STARS_THOLD",
