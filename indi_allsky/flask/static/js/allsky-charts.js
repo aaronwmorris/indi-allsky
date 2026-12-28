@@ -80,6 +80,7 @@
             });
             root.prepend(close);
             const stage = document.getElementById('latest-image-stage');
+            if (!stage) return;
             const message = document.getElementById('status-overlay');
             let media = stage.querySelector('#latest-image, #canvas');
             const requestedTop = parseFloat(root.style.getPropertyValue('--chart-overlay-top')) || 0;
@@ -297,7 +298,8 @@
                                 minRotation: compact ? 0 : undefined,
                                 maxRotation: compact ? 0 : undefined,
                                 callback: temporal ? function(value) {
-                                    return new Date((this.chart.$historyClock || 0) - (this.max - value) * 1000).toISOString().slice(11, 16);
+                                    if (!this.chart.$historyClock) return '';
+                                    return new Date(this.chart.$historyClock - (this.max - value) * 1000).toISOString().slice(11, 16);
                                 } : function(value) {
                                     const label = this.getLabelForValue(value);
                                     return identifier === 'histogram' ? label : String(label).slice(0, 5);
