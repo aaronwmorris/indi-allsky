@@ -137,7 +137,7 @@
                 </div>
 
                 <!-- Variable Slots & Manual Targets -->
-                <div class="tw:grid tw:grid-cols-1 md:tw:grid-cols-2 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
+                <div id="dew-heater-sensor-settings" class="tw:grid tw:grid-cols-1 md:tw:grid-cols-2 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60{% if not form_config.DEW_HEATER__THOLD_ENABLE.data %} tw:hidden{% endif %}">
                     <div class="tw:flex tw:flex-col tw:gap-1">
                         <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.DEW_HEATER__TEMP_USER_VAR_SLOT.label.text }}</span>
                         {{ form_config.DEW_HEATER__TEMP_USER_VAR_SLOT(class='tw:select tw:select-bordered tw:select-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
@@ -153,7 +153,7 @@
                 </div>
 
                 <div class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-2 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
-                    <div class="tw:flex tw:flex-col tw:gap-1">
+                    <div id="dew-heater-manual-target-settings" class="tw:flex tw:flex-col tw:gap-1{% if not form_config.DEW_HEATER__THOLD_ENABLE.data %} tw:hidden{% endif %}">
                         <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.DEW_HEATER__MANUAL_TARGET.label.text }}</span>
                         {{ form_config.DEW_HEATER__MANUAL_TARGET(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Manual target temperature if dew point calculations are not available. 0 = disabled.</span>
@@ -175,6 +175,7 @@
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Default: 500 - Only used for Hardware PWM.</span>
                         <div id="DEW_HEATER__PWM_FREQUENCY-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
+                    <div id="dew-heater-threshold-settings" class="sm:tw:col-span-3 tw:grid tw:grid-cols-1 sm:tw:grid-cols-3 tw:gap-4{% if not form_config.DEW_HEATER__THOLD_ENABLE.data %} tw:hidden{% endif %}">
                     <div class="tw:flex tw:flex-col tw:gap-1">
                         <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.DEW_HEATER__LEVEL_LOW.label.text }}</span>
                         {{ form_config.DEW_HEATER__LEVEL_LOW(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
@@ -198,6 +199,7 @@
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Diff: {{ dh_target_high_str }}</span>
                         {{ form_config.DEW_HEATER__THOLD_DIFF_HIGH(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content tw:w-full tw:mt-1') }}
                         <div id="DEW_HEATER__THOLD_DIFF_HIGH-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
                     </div>
                 </div>
 

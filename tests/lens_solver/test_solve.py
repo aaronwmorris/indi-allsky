@@ -129,10 +129,12 @@ def test_response_contract_success(tmp_path):
         'success', 'values', 'geometry', 'quality', 'partial', 'message', 'timing'}
     assert set(result['values'].keys()) == {
         'AZIMUTH_ANGLE', 'LATITUDE_OFFSET', 'LONGITUDE_OFFSET',
-        'IMAGE_CIRCLE_DIAMETER', 'OFFSET_X', 'OFFSET_Y'}
+        'IMAGE_CIRCLE_DIAMETER', 'OFFSET_X', 'OFFSET_Y', 'FLIP_H', 'FLIP_V'}
     assert set(result['geometry'].keys()) == {
         'zenith_x', 'zenith_y', 'rotation_deg', 'horizon_diameter_px',
-        'tilt_ns_deg', 'tilt_ew_deg'}
+        'tilt_ns_deg', 'tilt_ew_deg', 'flip_h', 'flip_v'}
+    assert result['values']['FLIP_H'] is result['geometry']['flip_h'] is False
+    assert result['values']['FLIP_V'] is result['geometry']['flip_v'] is False
     assert set(result['quality'].keys()) == QUALITY_KEYS
     assert set(result['timing'].keys()) == TIMING_KEYS
 
@@ -345,6 +347,20 @@ def test_p6_equivalence_native_vs_downscaled(tmp_path, monkeypatch):
         assert abs(native_result['values'][key] - downscaled_result['values'][key]) < 0.02 * TRUE[3]
 
 
+def _unmirrored_fit(*results, recovery=False):
+    """The synthetic sky supports only the unflipped orientation."""
+    sequence = iter(results)
+
+    def fit(*args, flip_h, flip_v):
+        if flip_h or flip_v:
+            if recovery:
+                return None
+            return dict(success=False, reason='chirality_mismatch', stars_matched=0)
+        return results[0] if len(results) == 1 else next(sequence)
+
+    return fit
+
+
 def test_solve_partial_fit(tmp_path, monkeypatch):
     """Test line 275: message suffix when fit['partial'] is True."""
     width, height = 1920, 1920
@@ -360,7 +376,7 @@ def test_solve_partial_fit(tmp_path, monkeypatch):
         'rms_px': 1.2,
     }
 
-    monkeypatch.setattr(IndiAllSkyLensSolver, 'fitParameters', lambda *args, **kwargs: mock_fit)
+    monkeypatch.setattr(IndiAllSkyLensSolver, 'fitParameters', _unmirrored_fit(mock_fit))
     monkeypatch.setattr('indi_allsky.lens_solver.solver.recoverOrientation', lambda *args, **kwargs: None)
     solver = IndiAllSkyLensSolver({})
     result = solver.solve(image_file, LAT, LON, T_UNIX, INITIAL)
@@ -534,6 +550,7 @@ def test_fitting_engine_internal_methods():
             self.min_alt_rad = numpy.radians(10)
             self.lens_altitude = 45.0
             self.pointing_azimuth = 0.0
+            self.flip_h = self.flip_v = False
             self.image_width = 1000
             self.image_height = 1000
             self.latitude = 0.0
@@ -627,7 +644,7 @@ def test_solver_preferred_and_calibration_summary(tmp_path):
     # 1. Preferred detections >= 60 (lines 242-248, 253)
     mock_preferred = numpy.zeros((65, 3))
     with patch.object(solver._detector, 'preferredDetections', return_value=mock_preferred), \
-         patch.object(solver, 'fitParameters', side_effect=[{'success': False, 'reason': 'roi_fail'}, mock_fit]), \
+         patch.object(solver, 'fitParameters', side_effect=_unmirrored_fit({'success': False, 'reason': 'roi_fail'}, mock_fit)), \
          patch('indi_allsky.lens_solver.solver.calibrate', return_value=((mock_calib_model, mock_calib_stats), 'success')):
         initial = dict(INITIAL, CALIBRATION_ENABLED=True, RADIAL_DISTORTION=0.01)
         res = solver.solve(image_file, LAT, LON, T_UNIX, initial)
@@ -668,7 +685,7 @@ def test_solver_pointing_and_candidates_coverage(tmp_path):
         'stars_matched': 30,
         'rms_px': 0.5,
     }
-    with patch.object(solver, 'fitParameters', return_value=mock_fit_ok):
+    with patch.object(solver, 'fitParameters', side_effect=_unmirrored_fit(mock_fit_ok)):
         initial_p = dict(INITIAL, LENS_ALTITUDE=80.0, POINTING_AZIMUTH=45.0)
         res_p = solver.solve(image_file, LAT, LON, T_UNIX, initial_p)
         assert res_p['success'] is True
@@ -779,7 +796,7 @@ def test_lens_solver_remaining_coverage():
             'rms_px': 0.5,
             'azimuth_uncertainty_deg': 3.5,
         }
-        with patch.object(s, 'fitParameters', return_value=mock_fit), \
+        with patch.object(s, 'fitParameters', side_effect=_unmirrored_fit(mock_fit)), \
              patch('indi_allsky.lens_solver.solver.calibrate', return_value=(None, 'failed reason')):
             res = s.solve(str(img_p), LAT, LON, T_UNIX, dict(INITIAL, CALIBRATION_ENABLED=True, PRECESSION=True), lens_altitude=None)
             # Line 392: nearly vertical camera
@@ -802,7 +819,7 @@ def test_lens_solver_remaining_coverage():
         }
         with patch.object(s, 'fitParameters', return_value=mock_fit_fail), \
              patch.object(s._detector, 'preferredDetections', return_value=numpy.zeros((10, 3))), \
-             patch('indi_allsky.lens_solver.solver.recoverOrientation', return_value=mock_recovered):
+             patch('indi_allsky.lens_solver.solver.recoverOrientation', side_effect=_unmirrored_fit(mock_recovered, recovery=True)):
             res_rec = s.solve(str(img_p), LAT, LON, T_UNIX, INITIAL)
             assert res_rec['success'] is True
 
@@ -853,14 +870,14 @@ def test_lens_solver_remaining_coverage():
         img_p = Path(tmpdir) / 'sky.png'
         render_sky_image(img_p, TRUE, 1920, 1920)
         with patch.object(s._detector, 'preferredDetections', return_value=mock_preferred), \
-             patch.object(s, 'fitParameters', side_effect=[roi_fit_ok, main_fit_fail, fallback_fit_ok]):
+             patch.object(s, 'fitParameters', side_effect=_unmirrored_fit(roi_fit_ok, main_fit_fail, fallback_fit_ok)):
             res_p = s.solve(str(img_p), LAT, LON, T_UNIX, dict(INITIAL, CALIBRATION_ENABLED=True))
             assert res_p['success'] is True
 
         # 273: candidates generator yielding candidate
         cand_res = {'success': True, 'partial': False, 'params': numpy.array([0.0, 0.0, 0.0, 1000.0, 0.0, 0.0]), 'lens_altitude': 80.0, 'pointing_azimuth': 45.0, 'stars_matched': 20, 'rms_px': 1.0}
         with patch.object(s, 'fitParameters', return_value=main_fit_fail), \
-             patch('indi_allsky.lens_solver.solver.recoverOrientation', return_value=cand_res), \
+             patch('indi_allsky.lens_solver.solver.recoverOrientation', side_effect=_unmirrored_fit(cand_res, recovery=True)), \
              patch('indi_allsky.lens_solver.solver.refineLensModel', return_value={'success': True, 'partial': False, 'params': numpy.array([0,0,0,1000,0,0]), 'stars_matched': 20, 'rms_px': 1.0, 'quality': {'stars_matched': 20, 'rms_px': 1.0}}):
             res_cand = s.solve(str(img_p), LAT, LON, T_UNIX, dict(INITIAL, RADIAL_DISTORTION=0.01))
             assert res_cand['success'] is True
@@ -958,7 +975,7 @@ def test_lens_solver_remaining_coverage():
         s_hint = solver.IndiAllSkyLensSolver({})
         with patch.object(s_hint._detector, 'preferredDetections', return_value=numpy.zeros((70, 3))), \
              patch.object(s_hint, 'fitParameters', return_value=mock_fit_fail), \
-             patch('indi_allsky.lens_solver.solver.recoverOrientation', return_value=mock_rec_ok):
+             patch('indi_allsky.lens_solver.solver.recoverOrientation', side_effect=_unmirrored_fit(mock_rec_ok, recovery=True)):
             res_293 = s_hint.solve(str(img_p), LAT, LON, T_UNIX, dict(INITIAL, CALIBRATION_ENABLED=True))
             assert res_293['success'] is True
 
@@ -1031,6 +1048,8 @@ def test_apply_solved_values_to_config():
 
     for key in ('IMAGE_CIRCLE_DIAMETER', 'OFFSET_X', 'OFFSET_Y'):
         assert type(config['VIRTUALSKY'][key]) is int
+    assert type(config['LENS_AZIMUTH']) is float
+    assert type(config['VIRTUALSKY']['LATITUDE_OFFSET']) is float
 
 
 def test_apply_solved_values_to_config_creates_missing_virtualsky_section():

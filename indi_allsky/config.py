@@ -10,6 +10,7 @@ import tempfile
 import random
 from pathlib import Path
 from collections import OrderedDict
+from .sensor_slots import SENSOR_DEFAULTS
 from prettytable import PrettyTable
 import logging
 
@@ -173,6 +174,7 @@ class IndiAllSkyConfigBase(object):
         "LOCATION_LATITUDE"  : 33.0,
         "LOCATION_LONGITUDE" : -84.0,
         "LOCATION_ELEVATION" : 300,
+        "SMOKE_ENABLE"       : True,
         "CAPTURE_PAUSE"            : False,
         "TIMELAPSE_ENABLE"         : True,
         "TIMELAPSE_SKIP_FRAMES"    : 4,
@@ -696,8 +698,8 @@ class IndiAllSkyConfigBase(object):
             "LONGITUDE_OFFSET"       : 0.0,
             "OFFSET_X"               : 0,
             "OFFSET_Y"               : 0,
-            #"FLIP_NS"                : False,
-            #"FLIP_EW"                : False,
+            "FLIP_H"                : False,
+            "FLIP_V"                : False,
         },
         "CIRCULAR_DISPLAY" : {
             "ENABLE"                 : False,
@@ -777,48 +779,7 @@ class IndiAllSkyConfigBase(object):
             "MQTT_CERT_BYPASS"       : True,
         },
         "TEMP_SENSOR" : {
-            "A_CLASSNAME"            : "",
-            "A_LABEL"                : "Sensor A",
-            "A_PIN_1"                : "D5",
-            "A_PIN_2"                : "",
-            "A_USER_VAR_SLOT"        : "sensor_user_10",
-            "A_I2C_ADDRESS"          : "0x77",
-            "A_TITLE_TEMPLATE"       : "{name:s} - {label:s} - {probe:s}",
-            "B_CLASSNAME"            : "",
-            "B_LABEL"                : "Sensor B",
-            "B_PIN_1"                : "D6",
-            "B_PIN_2"                : "",
-            "B_USER_VAR_SLOT"        : "sensor_user_20",
-            "B_I2C_ADDRESS"          : "0x76",
-            "B_TITLE_TEMPLATE"       : "{name:s} - {label:s} - {probe:s}",
-            "C_CLASSNAME"            : "",
-            "C_LABEL"                : "Sensor C",
-            "C_PIN_1"                : "D16",
-            "C_PIN_2"                : "",
-            "C_USER_VAR_SLOT"        : "sensor_user_30",
-            "C_I2C_ADDRESS"          : "0x40",
-            "C_TITLE_TEMPLATE"       : "{name:s} - {label:s} - {probe:s}",
-            "D_CLASSNAME"            : "",
-            "D_LABEL"                : "Sensor D",
-            "D_PIN_1"                : "D26",
-            "D_PIN_2"                : "",
-            "D_USER_VAR_SLOT"        : "sensor_user_40",
-            "D_I2C_ADDRESS"          : "0x50",
-            "D_TITLE_TEMPLATE"       : "{name:s} - {label:s} - {probe:s}",
-            "E_CLASSNAME"            : "",
-            "E_LABEL"                : "Sensor E",
-            "E_PIN_1"                : "D25",
-            "E_PIN_2"                : "",
-            "E_USER_VAR_SLOT"        : "sensor_user_50",
-            "E_I2C_ADDRESS"          : "0x51",
-            "E_TITLE_TEMPLATE"       : "{name:s} - {label:s} - {probe:s}",
-            "F_CLASSNAME"            : "",
-            "F_LABEL"                : "Sensor F",
-            "F_PIN_1"                : "D27",
-            "F_PIN_2"                : "",
-            "F_USER_VAR_SLOT"        : "sensor_user_55",
-            "F_I2C_ADDRESS"          : "0x52",
-            "F_TITLE_TEMPLATE"       : "{name:s} - {label:s} - {probe:s}",
+            **{letter + '_' + field: value for letter, defaults in SENSOR_DEFAULTS.items() for field, value in defaults.items()},
             "OPENWEATHERMAP_APIKEY"  : "",
             "OPENWEATHERMAP_APIKEY_E": "",
             "WUNDERGROUND_APIKEY"    : "",
@@ -1632,6 +1593,8 @@ class IndiAllSkyConfigUtil(IndiAllSkyConfig):
 
         self._config.update(config_entry.data)
 
+        self._config = self._decrypt_passwords()
+
         logger.info('Updating config level')
         self.save('system', 'Update config level: {0:s}'.format(__config_level__))
 
@@ -1717,6 +1680,8 @@ class IndiAllSkyConfigUtil(IndiAllSkyConfig):
 
 
         self._config.update(revert_entry.data)
+
+        self._config = self._decrypt_passwords()
 
         logger.info('Reverting configuration')
         self.save('system', 'Revert to config: {0:d}'.format(revert_entry.id))
