@@ -219,13 +219,13 @@ def test_capture_chart_history_cache_retains_all_points_and_expires_by_time():
     start = datetime(2026, 12, 28, 0, 0)
     signature = (86400, ('sensor_user_1',))
     history = [
-        SimpleNamespace(createDate=start + timedelta(seconds=index + 1), stars=index)
+        SimpleNamespace(createDate=start + timedelta(seconds=index), stars=index)
         for index in range(1005)
     ]
-    current = SimpleNamespace(createDate=start + timedelta(seconds=1006), stars=1005)
+    current = SimpleNamespace(createDate=start + timedelta(seconds=1005), stars=1005)
 
     cached = cache.update(
-        'camera-1', signature, start, history, current,
+        'camera-1', signature, start - timedelta(seconds=1), history, current,
         last_database_date=history[-1].createDate,
     )
     assert len(cached) == 1006
@@ -238,9 +238,9 @@ def test_capture_chart_history_cache_retains_all_points_and_expires_by_time():
         start + timedelta(seconds=1006),
     )
     assert retained['point_count'] == 505
-    assert retained['last_date'] == start + timedelta(seconds=1006)
-    assert retained['database_cursor'] == start + timedelta(seconds=1005)
-    assert retained['recent_stars'] == [1000, 1001, 1002, 1003, 1004]
+    assert retained['last_date'] == start + timedelta(seconds=1005)
+    assert retained['database_cursor'] == start + timedelta(seconds=1004)
+    assert retained['recent_stars'] == [1001, 1002, 1003, 1004, 1005]
 
 
 def test_capture_chart_history_cache_invalidates_changed_settings_and_clock_reversal():
