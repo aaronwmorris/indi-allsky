@@ -860,10 +860,12 @@ class TestBaseViewsCoverage:
                     mock_obs.next_setting.side_effect = ephem.AlwaysUpError()
                     bv.getSunSetDate()
                     assert bv.sun_set_date is None
+                    assert not bv.camera_is_night
 
                     mock_obs.next_setting.side_effect = ephem.NeverUpError()
                     bv.getSunSetDate()
                     assert bv.sun_set_date is None
+                    assert bv.camera_is_night
             finally:
                 cam.elevation = orig_elev
                 cam.data = orig_data
