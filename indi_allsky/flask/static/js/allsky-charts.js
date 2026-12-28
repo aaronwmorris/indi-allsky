@@ -274,6 +274,9 @@
                     pointRadius: compact ? 2.7 * pixelsPerPoint / 2 : 3,
                     pointBorderWidth: compact ? 1.8 * pixelsPerPoint : undefined,
                     pointHitRadius: 8,
+                    // Detection events can be closely spaced; automatic bar sizing
+                    // would otherwise make every bar nearly invisible.
+                    barThickness: identifier === 'detection' ? 2 : undefined,
                     borderWidth: compact ? 1.8 * pixelsPerPoint : undefined,
                     tension: compact ? 0 : .1,
                     spanGaps: false,
