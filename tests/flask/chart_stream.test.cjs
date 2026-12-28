@@ -10,7 +10,7 @@ const source = fs.readFileSync(
 ).replace('    class ChartStream {',
     '    globalThis.chartTestHelpers = {prepareOverlaySeries, needsSelectedSeriesRefresh, formatChartTimestamp};\n    class ChartStream {');
 
-const context = vm.createContext({Date, Intl});
+const context = vm.createContext({Date, Intl, document: {readyState: 'loading', addEventListener() {}}});
 vm.runInContext(source, context, {filename: 'allsky-charts.js'});
 const {prepareOverlaySeries, needsSelectedSeriesRefresh, formatChartTimestamp} = context.chartTestHelpers;
 
