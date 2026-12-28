@@ -29,7 +29,7 @@ class _Camera(object):
 
 
 @pytest.fixture
-def page(flask_app, sock_path, closers, monkeypatch):
+def page(focus_app, sock_path, closers, monkeypatch):
     from indi_allsky.flask import base_views
 
     state = {'config': {'CAMERA_INTERFACE': 'indi', 'FOCUSER': {}}}
@@ -59,8 +59,8 @@ def page(flask_app, sock_path, closers, monkeypatch):
             closers.append(s)
 
         def get(self, remote_addr=ADMIN_IP, admin=True, path='/indi-allsky/focus/live'):
-            flask_app.set_user(is_admin=admin)
-            with flask_app.app.test_client() as client:
+            focus_app.set_user(is_admin=admin)
+            with focus_app.app.test_client() as client:
                 resp = client.get(path, environ_base={'REMOTE_ADDR': remote_addr})
             self.location = resp.headers.get('Location')
             return resp.status_code, resp.get_data(as_text=True)

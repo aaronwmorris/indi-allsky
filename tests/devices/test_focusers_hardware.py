@@ -230,15 +230,16 @@ def test_focuser_motorkit():
         assert steps_cw == 10
         assert mock_stepper.onestep.call_count == 10
         mock_stepper.onestep.assert_called_with(direction='FORWARD', style='SINGLE')
-        assert mock_stepper.release.call_count == 2
+        assert mock_stepper.release.call_count == 1
 
-        # DoubleStep CCW (steps becomes negative so range is 0 iterations, returns negative steps)
+        # DoubleStep CCW (step_factor = 0.5, so 10 * 0.5 = 5 steps backward, returns negative steps)
         mock_stepper.reset_mock()
         focuser_double = FocuserMotorKitDoubleStep({}, pin_names=['stepper1'], i2c_address='0x60')
         assert focuser_double.getStepStyle() == 'DOUBLE'
         steps_ccw = focuser_double.move('ccw', 10)
         assert steps_ccw == -10
-        assert mock_stepper.onestep.call_count == 0
+        assert mock_stepper.onestep.call_count == 5
+        mock_stepper.onestep.assert_called_with(direction='BACKWARD', style='DOUBLE')
 
         # DoubleStep CW (step_factor = 0.5, so 10 * 0.5 = 5 steps)
         mock_stepper.reset_mock()

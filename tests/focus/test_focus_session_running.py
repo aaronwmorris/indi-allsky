@@ -14,8 +14,8 @@ pytestmark = pytest.mark.app
 
 
 @pytest.fixture
-def running(flask_app):
-    # the views import dbus and systemd at module level; the flask_app fixture stands them in
+def running(focus_app):
+    # the views import dbus and systemd at module level; the focus_app fixture stands them in
     from indi_allsky.flask.focus_views import focus_session_running
     return focus_session_running
 

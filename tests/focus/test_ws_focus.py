@@ -91,12 +91,12 @@ class FakeWs(object):
 
 
 @pytest.fixture
-def web(flask_app, simple_websocket, monkeypatch):
-    """The real app (see `flask_app`) with a fake websocket. Returns a namespace of helpers."""
+def web(focus_app, simple_websocket, monkeypatch):
+    """The real app (see `focus_app`) with a fake websocket. Returns a namespace of helpers."""
     from indi_allsky.flask import focus_views
 
-    app = flask_app.app
-    set_user = flask_app.set_user
+    app = focus_app.app
+    set_user = focus_app.set_user
 
     sockets = []
 
@@ -407,13 +407,16 @@ def test_slow_page_gets_ended_slow_then_closes(web, server, monkeypatch):
     class SmallSlot(real_slot):
         def __init__(self):
             super(SmallSlot, self).__init__(json_cap=2)
+            self.full = False
 
         def put_json(self, payload):
             try:
                 super(SmallSlot, self).put_json(payload)
             except web.focus_views.SlotOverflow:
-                overflowed.set()
+                self.full = True
                 raise
+            if self.full:
+                overflowed.set()  # the unread messages are gone and 'ended' is queued
 
     monkeypatch.setattr(web.focus_views, 'NewestSlot', SmallSlot)
 

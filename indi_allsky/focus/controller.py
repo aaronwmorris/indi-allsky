@@ -1914,10 +1914,10 @@ def run_session_pass(worker, *, sleep: Callable[[float], None] = time.sleep,
     return was_active or attempted
 
 
-def focus_wait_turn(worker, *, sleep: Callable[[float], None] = time.sleep) -> bool:
+def focus_wait_turn(worker, *, sleep: Callable[[float], None] | None = None) -> bool:
     """One turn of capture's wait for an exposure: sleep SESSION_TURN_S, then read the link. True when a page asked
     to start a session, so capture leaves the wait at once instead of after the exposure."""
-    sleep(SESSION_TURN_S)
+    (sleep or time.sleep)(SESSION_TURN_S)
     service = getattr(worker, 'focus', None)
     if service is None:
         return False
@@ -1925,12 +1925,12 @@ def focus_wait_turn(worker, *, sleep: Callable[[float], None] = time.sleep) -> b
     return service.take_start_attempt() or service.active
 
 
-def focus_sleep(worker, seconds: float, *, sleep: Callable[[float], None] = time.sleep,
+def focus_sleep(worker, seconds: float, *, sleep: Callable[[float], None] | None = None,
                 clock: Callable[[], float] = time.monotonic) -> bool:
     """Capture's long sleeps (paused, daytime) in SESSION_TURN_S turns, so pages are answered meanwhile. Returns
     True, early, when a page asked to start a session."""
     if getattr(worker, 'focus', None) is None:
-        sleep(seconds)
+        (sleep or time.sleep)(seconds)
         return False
     end = clock() + seconds
     while clock() < end:

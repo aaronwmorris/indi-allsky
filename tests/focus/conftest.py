@@ -147,7 +147,7 @@ def simple_websocket():
 
 
 @pytest.fixture
-def flask_app(tmp_path, sock_path, monkeypatch):
+def focus_app(tmp_path, sock_path, monkeypatch):
     """App tier: the real app from `create_app()`, built from a temp flask.json (`INDI_ALLSKY_FLASK_CONFIG`).
 
     `BaseView.__init__` (which loads the indi-allsky config from the database) is a no-op, `psutil.net_if_addrs`
