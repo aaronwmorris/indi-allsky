@@ -131,6 +131,21 @@ class AdsbAircraftHttpWorker(Thread):
 
 
     def adsb_calculate(self, adsb_data):
+        """Build a list of aircraft that are above the observer's horizon.
+
+        Dump1090 can report several altitude fields, so a truthy geometric altitude
+        is preferred, followed by barometric altitude and then the generic
+        altitude field. Records without a usable (truthy) altitude or required
+        coordinate keys are skipped. Coordinate values and numeric altitude values are
+        converted directly; malformed values can raise conversion errors.
+        Earth-curvature drop-off is subtracted before calculating apparent
+        altitude. This avoids treating distant aircraft below the geometric
+        horizon as visible. The configured minimum apparent altitude is then
+        applied to keep low aircraft out of the overlay.
+
+        Results include identifying, position, distance, elevation, altitude
+        and azimuth fields, sorted by apparent altitude (highest first).
+        """
         alt_min_deg = self.config.get('ADSB', {}).get('ALT_DEG_MIN', 20.0)
 
 
@@ -316,7 +331,7 @@ class AdsbAircraftHttpWorker(Thread):
 
     def haversine(self, lon1, lat1, lon2, lat2):
         """
-        Calculate the great circle distance in kilometers between two points
+        Calculate the great circle distance in meters between two points
         on the earth (specified in decimal degrees)
         """
         # convert decimal degrees to radians
@@ -331,5 +346,12 @@ class AdsbAircraftHttpWorker(Thread):
 
 
     def dropoff(self, c_m):
+        """Return the Earth's surface drop-off over a ground distance in metres.
+
+        This approximates the Earth's curvature drop below the observer's
+        local tangent using a spherical-Earth model and the class's
+        Earth-radius constant. adsb_calculate() uses the result to account
+        for curvature when judging aircraft visibility.
+        """
         return self.R_EARTH_m - (self.R_EARTH_m * math.cos(c_m / self.R_EARTH_m))
 

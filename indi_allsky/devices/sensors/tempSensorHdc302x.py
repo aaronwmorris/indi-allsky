@@ -128,9 +128,6 @@ class TempSensorHdc302x_I2C(TempSensorHdc302x):
         self.heater_day = self.config.get('TEMP_SENSOR', {}).get('HDC302X_HEATER_DAY', 'OFF')
 
 
-        # this should be the default
-        #self.hdc302x.heater = 'OFF'
-
         # OFF
         # QUARTER_POWER
         # HALF_POWER

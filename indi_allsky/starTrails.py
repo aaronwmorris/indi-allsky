@@ -97,7 +97,7 @@ class StarTrailGenerator(object):
             scratch_base_dir.mkdir(parents=True)
 
 
-        # this needs to be a class variable
+        # this needs to be an instance variable
         self.timelapse_tmpdir = tempfile.TemporaryDirectory(dir=scratch_base_dir, suffix='_startrail_timelapse')    # context manager automatically deletes files when finished
         self.timelapse_tmpdir_p = Path(self.timelapse_tmpdir.name)
 
@@ -419,7 +419,6 @@ class StarTrailGenerator(object):
         ### EXIF tags ###
         exp_date_utc = datetime.now(tz=timezone.utc)
 
-        # Python 3.6, 3.7 does not support as_integer_ratio()
         focal_length_frac = Fraction(camera.lensFocalLength).limit_denominator()
         focal_length = (focal_length_frac.numerator, focal_length_frac.denominator)
 
