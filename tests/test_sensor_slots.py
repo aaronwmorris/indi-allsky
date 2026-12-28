@@ -657,7 +657,10 @@ def render_sensor_editor(sensor_form, settings=None, extra=''):
     form.sensor_counts = {'kernel_temp_sensor_ds18x20_w1': 1, 'sensor_data_generator': 7}
     template = (ROOT / 'indi_allsky/flask/templates/config/sensors.html').read_text(encoding='utf-8')
     template = template.split('        <!-- Online Weather APIs Card -->')[0]
-    rendered = Environment(autoescape=True).from_string(template).render(form_config=form)
+    rendered = Environment(autoescape=True).from_string(template).render(
+        form_config=form,
+        url_for=lambda endpoint, **kwargs: f'/{endpoint}',
+    )
     script = (ROOT / 'indi_allsky/flask/static/js/sensor-slots.js').read_text(encoding='utf-8')
     return '<html><body>' + rendered + '</div></div>' + extra + '<script>' + script + '</script></body></html>'
 
@@ -814,7 +817,10 @@ def test_ui_serializes_all_26_slots_and_keeps_global_sensor_settings():
 
     current = (ROOT / 'indi_allsky/flask/templates/config.html').read_text(encoding='utf-8')
     block = current.split('const field_names = [', 1)[1].split('];', 1)[0]
-    rendered = Environment().from_string(block).render(form_config=SimpleNamespace(sensor_letters=sensor_slots.SENSOR_LETTERS))
+    rendered = Environment().from_string(block).render(
+        form_config=SimpleNamespace(sensor_letters=sensor_slots.SENSOR_LETTERS),
+        url_for=lambda endpoint, **kwargs: f'/{endpoint}',
+    )
     keys = re.findall(r"'([A-Z][A-Z0-9_]+)'", rendered)
     assert set(form_data()) <= set(keys)
     assert 'TEMP_SENSOR__MQTT_HOST' in keys
