@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 import os
 from datetime import datetime
 from datetime import timedelta
@@ -3289,10 +3290,11 @@ class JsonChartView(JsonView):
 
         readings = []
         for row in chart_query:
-            if hasattr(row, '_mapping'):
-                image = row[0]
+            row_mapping = getattr(row, '_mapping', None)
+            if isinstance(row_mapping, Mapping):
+                image = row_mapping[0]
                 metadata = {
-                    source: row[index + 2]
+                    source: row_mapping[index + 2]
                     for index, (source, _, _) in enumerate(data_columns)
                 }
             else:
@@ -3303,7 +3305,7 @@ class JsonChartView(JsonView):
             readings.append(SimpleNamespace(
                 createDate=image.createDate,
                 jsqm=getattr(image, 'sqm', getattr(image, 'jsqm', None)),
-                stars_rolling=(row[1] if hasattr(row, '_mapping') else getattr(image, 'stars_rolling', None)),
+                stars_rolling=(row_mapping[1] if isinstance(row_mapping, Mapping) else getattr(image, 'stars_rolling', None)),
                 stars=getattr(image, 'stars', None),
                 temp=image.temp,
                 gain=image.gain,
