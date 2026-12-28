@@ -51,7 +51,8 @@ class _CaptureChartHistoryCache:
                 'point_count': len(readings),
             }
 
-    def update(self, camera_id, signature, history_start, new_readings, current_reading):
+    def update(self, camera_id, signature, history_start, new_readings, current_reading,
+               last_database_date=None):
         with self._lock:
             entry = self._entries.get(camera_id)
             if entry is None or entry['signature'] != signature:
@@ -68,6 +69,11 @@ class _CaptureChartHistoryCache:
                 if last_date is None or reading.createDate > last_date:
                     readings.append(reading)
                     last_date = reading.createDate
+
+            if last_database_date is not None and (
+                database_cursor is None or last_database_date > database_cursor
+            ):
+                database_cursor = last_database_date
 
             if last_date is None or current_reading.createDate > last_date:
                 readings.append(current_reading)
@@ -630,7 +636,15 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
             maxlen=5,
         )
         new_readings = []
+        last_database_date = cached_readings['database_cursor'] if cached_readings else None
         for reading in history_query:
+            if last_database_date is None or reading.createDate > last_database_date:
+                last_database_date = reading.createDate
+            # A previously cached live capture may now be visible in the database.
+            # Advance the database cursor, but do not count that same reading twice.
+            if cached_readings and reading.createDate <= cached_readings['last_date']:
+                continue
+
             star_values = [value for value in (*star_window, reading.stars) if value is not None]
             new_readings.append(SimpleNamespace(
                 createDate=reading.createDate,
@@ -667,6 +681,7 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
         )
         readings = _capture_chart_history_cache.update(
             i_ref.camera_id, cache_signature, history_start, new_readings, current_reading,
+            last_database_date,
         )
 
         # Render into a working copy: a later chart can fail after earlier charts
