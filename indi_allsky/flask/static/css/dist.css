@@ -4935,7 +4935,7 @@
     border-left-style: var(--tw-border-style);
     border-left-width: 1px;
   }
-    .tw\:border-dashed {
+  .tw\:border-dashed {
     --tw-border-style: dashed;
     border-style: dashed;
   }
@@ -5043,7 +5043,7 @@
       border-color: color-mix(in oklab, var(--color-error) 20%, transparent);
     }
   }
-    .tw\:border-primary\/30 {
+  .tw\:border-primary\/30 {
     border-color: var(--color-primary);
     @supports (color: color-mix(in lab, red, red)) {
       border-color: color-mix(in oklab, var(--color-primary) 30%, transparent);
@@ -5724,7 +5724,7 @@
   .tw\:text-accent {
     color: var(--color-accent);
   }
-    .tw\:text-base-content {
+  .tw\:text-base-content {
     color: var(--color-base-content);
   }
   .tw\:text-base-content\/20 {
