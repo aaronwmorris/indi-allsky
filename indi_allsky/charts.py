@@ -69,17 +69,14 @@ def custom_charts(config, camera_data=None):
             return definitions
         definitions = None
     else:
-        definitions = settings.get('CUSTOM')
+        has_legacy_metadata = any(
+            'custom_chart_{0}_key'.format(index) in metadata for index in range(1, 10)
+        )
+        definitions = None if has_legacy_metadata else settings.get('CUSTOM')
         if definitions is not None:
             definitions = _normalize_structured_chart_definitions(definitions)
             if definitions is not None:
                 return definitions
-    if 'chart_definitions' not in metadata and any(
-        'custom_chart_{0}_key'.format(index) in metadata for index in range(1, 10)
-    ):
-        definitions = None
-    if definitions is not None:
-        return validate_custom_charts(definitions)
 
     definitions = []
     for index in range(1, 10):
