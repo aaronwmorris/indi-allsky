@@ -203,17 +203,18 @@ def _normalize_structured_chart_definitions(published):
             continue
 
         source = definition.get('source')
-        # Structured camera metadata must contain a currently supported source.
-        # Unlike legacy slots, silently replacing an unknown source would display
-        # an unrelated sensor under the original chart's name.
-        if source not in SENSOR_SOURCES + METADATA_SOURCES:
-            _warn_once('Skipping chart definition with unavailable source %r', source)
-            continue
-
         minimum = definition.get('min')
         if isinstance(minimum, (int, float)) and not isinstance(minimum, bool) and not math.isfinite(minimum):
             _warn_once('Ignoring structured chart definitions because a minimum is non-finite')
             return None
+
+        # A removed sensor slot cannot be mapped safely to another sensor.
+        # Other unknown legacy source names are repaired by _legacy_chart_definition().
+        if isinstance(source, str) and (
+            source.startswith('sensor_user_') or source.startswith('sensor_temp_')
+        ) and source not in SENSOR_SOURCES + METADATA_SOURCES:
+            _warn_once('Skipping chart definition with unavailable source %r', source)
+            continue
 
         identifier = definition.get('id')
         if (
