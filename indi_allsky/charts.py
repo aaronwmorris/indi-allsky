@@ -461,7 +461,7 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
              image_model.data[source].as_float().label('chart_data_{0}'.format(index)))
             for index, source in enumerate(data_sources)
         ]
-        history_rows = image_model.query.with_entities(
+        history_query = image_model.query.with_entities(
             image_model.createDate,
             image_model.sqm.label('jsqm'),
             func.avg(image_model.stars).over(
@@ -490,7 +490,7 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
                 detections=reading.detections,
                 data={source: getattr(reading, label) for source, label, _ in data_columns},
             )
-            for reading in history_rows
+            for reading in history_query
         ]
         recent_stars = [reading.stars for reading in readings[-5:] if reading.stars is not None]
         recent_stars.append(len(i_ref.stars))
