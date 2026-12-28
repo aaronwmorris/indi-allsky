@@ -227,8 +227,9 @@ def test_capture_chart_history_cache_retains_all_points_and_expires_by_time():
         'camera-1', signature, start + timedelta(seconds=500),
         start + timedelta(seconds=1006),
     )
-    assert len(retained) == 505
-    assert retained[0].createDate == start + timedelta(seconds=501)
+    assert retained['point_count'] == 505
+    assert retained['last_date'] == start + timedelta(seconds=1005)
+    assert retained['recent_stars'] == [1001, 1002, 1003, 1004, 1005]
 
 
 def test_capture_chart_history_cache_invalidates_changed_settings_and_clock_reversal():
