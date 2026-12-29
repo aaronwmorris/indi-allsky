@@ -37,6 +37,7 @@ from indi_allsky.flask.models import (
 )
 from indi_allsky.flask.base_views import BaseView, TemplateView, FakeCamera, JsonView
 from indi_allsky.flask.syncapi_views import (
+    _SYNCAPI_REPLAY_CACHE,
     SyncApiBaseView,
     SyncApiCameraView,
     SyncApiImageView,
@@ -112,7 +113,9 @@ def _base_sync_db(flask_app, tmp_path, db):
 
 
 @pytest.fixture
-def sync_env():
+def sync_env(flask_app):
+    flask_app.config['SYNCAPI_INBOUND_ENABLE'] = True
+    _SYNCAPI_REPLAY_CACHE.clear()
     return 'syncapiuser', "sync_api_key_secret_123", "sync-cam-uuid-1"
 
 
