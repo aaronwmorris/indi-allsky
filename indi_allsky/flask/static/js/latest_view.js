@@ -127,7 +127,7 @@
     }
 
     function follow(view, indicator, endpoint) {
-        const canvas = view?.querySelector('canvas');
+        const canvas = view && byId('canvas');
         const loader = view && byId('latest-image-loader');
         let image = null;
         let shown = null;
@@ -264,6 +264,9 @@
                 image.alt = previous.alt;
                 previous.replaceWith(image);
             }
+            view.querySelector('[data-live-screen]').dispatchEvent(new CustomEvent('chart-image-loaded', {
+                detail: {...entry, width: image.naturalWidth, height: image.naturalHeight},
+            }));
             shown = entry;
             transferError = null;
             render();

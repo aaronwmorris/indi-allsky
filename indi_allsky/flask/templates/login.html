@@ -80,6 +80,11 @@
                             style="display: none;"></div>
                     </div>
 
+                    <label for="{{ form_login.REMEMBER.id }}" class="tw:flex tw:items-center tw:gap-2 tw:cursor-pointer tw:select-none">
+                        {{ form_login.REMEMBER(class='tw:checkbox tw:checkbox-primary tw:checkbox-sm') }}
+                        <span class="tw:text-xs tw:text-base-content/70">Remember me</span>
+                    </label>
+
                     <div class="tw:fieldset tw:mt-4">
                         <button type="submit"
                             class="tw:btn tw:btn-primary tw:btn-sm tw:h-11 tw:w-full tw:text-sm tw:font-bold tw:uppercase tw:tracking-wider tw:gap-2 tw:shadow-[0_0_20px_rgba(59,130,246,0.35)] hover:tw:shadow-[0_0_28px_rgba(59,130,246,0.55)] active:tw:scale-[0.98] tw:transition-all">
@@ -121,7 +126,7 @@
         const successMessage = $('#success-message');
         const failureMessage = $('#failure-message');
         const field_names = ['csrf_token', 'USERNAME', 'PASSWORD', 'NEXT'];
-        const checkbox_field_names = [];
+        const checkbox_field_names = ['REMEMBER'];
 
         var fields = {};
         field_names.forEach(item => {
@@ -196,6 +201,9 @@
             var json_data = {};
             field_names.forEach(item => {
                 json_data[item] = fields[item].input.val();
+            });
+            checkbox_field_names.forEach(item => {
+                json_data[item] = $('#' + item).prop('checked');
             });
 
             $.ajax({

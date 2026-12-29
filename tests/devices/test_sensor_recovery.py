@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 
 from indi_allsky import sensor
+from indi_allsky.devices import sensors
 from indi_allsky.sensor_health import SensorHealth
 
 
@@ -11,7 +12,7 @@ def test_driver_failed_at_boot_recovers_independently_and_zero_is_valid(monkeypa
     monkeypatch.setattr(sensor.time, 'monotonic', lambda: now[0])
 
     class Device:
-        METADATA = {'count': 1}
+        METADATA = {'name': 'Probe', 'count': 1, 'labels': ('Reading',), 'types': (1,)}
         instances = []
         def __init__(self, cfg, label, night, astro, **kwargs):
             self.name = label
@@ -31,7 +32,7 @@ def test_driver_failed_at_boot_recovers_independently_and_zero_is_valid(monkeypa
         def deinit(self):
             self.closed = True
 
-    monkeypatch.setattr(sensor.indi_allsky_sensors, 'test_driver', Device, raising=False)
+    monkeypatch.setattr(sensors, 'test_driver', Device, raising=False)
     cfg = {'TEMP_SENSOR': {'A_CLASSNAME': 'test_driver', 'A_LABEL': 'A', 'C_CLASSNAME': 'test_driver',
                            'C_LABEL': 'C', 'C_USER_VAR_SLOT': 'sensor_user_35'}}
     values = Array('f', 110)
@@ -86,7 +87,7 @@ def test_warmup_cache_expires_and_only_the_stalled_sensor_reopens(monkeypatch):
     monkeypatch.setattr(sensor.time, 'monotonic', lambda: now[0])
 
     class CachedSensor:
-        METADATA = {'count': 1}
+        METADATA = {'name': 'Probe', 'count': 1, 'labels': ('Reading',), 'types': (1,)}
         def __init__(self, cfg, label, night, astro, **kwargs):
             self.name = label
             self.cached = {'data': (3,)}
@@ -95,7 +96,7 @@ def test_warmup_cache_expires_and_only_the_stalled_sensor_reopens(monkeypatch):
         def deinit(self):
             pass
 
-    monkeypatch.setattr(sensor.indi_allsky_sensors, 'cache_test', CachedSensor, raising=False)
+    monkeypatch.setattr(sensors, 'cache_test', CachedSensor, raising=False)
     cfg = {'TEMP_SENSOR': {'A_CLASSNAME': 'cache_test'}}
     worker = sensor.SensorWorker(1, cfg, None, None, None, Array('f', 110), [0], [0])
     worker.init_sensors()
@@ -114,14 +115,14 @@ def test_explicitly_disabled_daytime_sample_leaves_a_gap_without_reopen(monkeypa
     now = [100.]
     monkeypatch.setattr(sensor.time, 'monotonic', lambda: now[0])
     class DarkOnly:
-        METADATA = {'count': 1}
+        METADATA = {'name': 'Probe', 'count': 1, 'labels': ('Reading',), 'types': (1,)}
         def __init__(self, *args, **kwargs):
             self.name = 'sky'
         def update(self):
             return {'data': (0,), 'sample_disabled': True}
         def deinit(self):
             raise AssertionError('daylight must not restart this sensor')
-    monkeypatch.setattr(sensor.indi_allsky_sensors, 'dark_test', DarkOnly, raising=False)
+    monkeypatch.setattr(sensors, 'dark_test', DarkOnly, raising=False)
     worker = sensor.SensorWorker(1, {'TEMP_SENSOR': {'A_CLASSNAME': 'dark_test'}}, None,
                                  None, None, Array('f',110), [0], [0])
     worker.init_sensors()

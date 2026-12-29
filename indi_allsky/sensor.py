@@ -12,6 +12,7 @@ from multiprocessing import Process
 
 from . import constants
 from .sensor_health import SensorHealth, SensorRetry
+from .sensor_slots import SENSOR_LETTERS
 
 
 from .worker_init import configure_worker_logging
@@ -19,12 +20,56 @@ from .worker_init import configure_worker_logging
 from .devices import generic as indi_allsky_gpios
 from .devices import dew_heaters
 from .devices import fans
-from .devices import sensors as indi_allsky_sensors
-from .devices.exceptions import SensorException
 from .devices.exceptions import SensorReadException
 from .devices.exceptions import DeviceControlException
 
 logger = logging.getLogger('indi_allsky')
+
+
+def _clear_sensor_readings(metadata, slot, values):
+    """Invalidate only this device's channels and named readings under the lock."""
+    for channel in range(slot, min(slot + metadata.get('count', 1), len(values))):
+        values[channel] = float('nan')
+    for alias in metadata.get('alias_slots', ()):
+        values[alias] = float('nan')
+
+
+def _map_sensor_readings(sensor, sensor_data, values, ambiguous_alias_slots):
+    """Write sensor readings while the caller holds the shared values lock."""
+    if sensor_data.get('dew_point') is not None:
+        values[constants.SENSOR_USER_DEW_POINT] = float(sensor_data['dew_point'])
+
+    if sensor_data.get('frost_point') is not None:
+        values[constants.SENSOR_USER_FROST_POINT] = float(sensor_data['frost_point'])
+
+    if sensor_data.get('heat_index') is not None:
+        values[constants.SENSOR_USER_HEAT_INDEX] = float(sensor_data['heat_index'])
+
+    if sensor_data.get('wind_degrees') is not None:
+        values[constants.SENSOR_USER_WIND_DIR] = float(sensor_data['wind_degrees'])
+
+    if sensor_data.get('sqm_mag') is not None:
+        values[constants.SENSOR_USER_SENSOR_SQM_MAG] = float(sensor_data['sqm_mag'])
+
+    if sensor_data.get('rain') is not None:
+        values[constants.SENSOR_USER_RAIN] = float(sensor_data['rain'])
+
+    for key, alias_slot in (
+        ('wind_speed', constants.SENSOR_USER_WIND_SPEED),
+        ('rain_rate', constants.SENSOR_USER_RAIN_RATE),
+        ('rain_24h', constants.SENSOR_USER_RAIN_24H),
+    ):
+        if sensor_data.get(key) is not None and alias_slot not in ambiguous_alias_slots:
+            values[alias_slot] = float(sensor_data[key])
+
+    for i, v in enumerate(sensor_data['data']):
+        if v is None:
+            values[sensor.slot + i] = float('nan')
+        else:
+            try:
+                values[sensor.slot + i] = float(v)
+            except (TypeError, ValueError):
+                values[sensor.slot + i] = float('nan')
 
 
 ### lgpio module appears to not be thread safe when using with multiprocessing
@@ -59,7 +104,9 @@ class SensorWorker(Process):
         self.gpio = None
         self.dew_heater = None
         self.fan = None
-        self.sensors = [None] * 6
+        self.sensor_letters = SENSOR_LETTERS[:6]
+        self.sensors = [None] * len(self.sensor_letters)
+        self.ambiguous_alias_slots = set()
         self.sensor_health = sensor_health if sensor_health is not None else SensorHealth()
         self.retries = [SensorRetry() for _ in self.sensors]
 
@@ -98,6 +145,7 @@ class SensorWorker(Process):
         self.fan_thold_diff_high = self.config.get('FAN', {}).get('THOLD_DIFF_HIGH', 0)
 
         self._shutdown = False
+        self._sensor_read_errors = {}
         #self._stopper = threading.Event()
 
 
@@ -441,25 +489,29 @@ class SensorWorker(Process):
 
 
     def init_sensors(self):
-        # Retain the configured driver (even when the first opening fails).
-        # Each device has its own retry deadline; no sleep delays the next one.
+        import time
+        from .sensor_slots import initialize_sensor_slots
+        from .sensor_health import SensorRetry
+
+        self.sensors = []
         self.sensor_specs = []
-        cfg = self.config.get('TEMP_SENSOR', {})
-        for i, letter in enumerate('ABCDEF'):
-            name = cfg.get(letter + '_CLASSNAME') or 'sensor_simulator'
-            factory = getattr(indi_allsky_sensors, name, None)
-            address = cfg.get(letter + '_I2C_ADDRESS', ('0x77', '0x76', '0x40', '0x50', '0x51', '0x52')[i])
-            key = cfg.get(letter + '_USER_VAR_SLOT', 'sensor_user_{}'.format((10, 20, 30, 40, 50, 55)[i]))
-            if factory is None or key not in constants.SENSOR_INDEX_MAP:
-                logger.error('Invalid sensor %s driver or slot: %s, %s', letter, name, key)
-                factory = indi_allsky_sensors.sensor_simulator
-            slot = constants.SENSOR_INDEX_MAP.get(key, 0)
-            spec = (factory, cfg.get(letter + '_LABEL', 'Sensor ' + letter), slot,
-                    dict(pin_1_name=cfg.get(letter + '_PIN_1', 'notdefined'),
-                         pin_2_name=cfg.get(letter + '_PIN_2', 'notdefined'), i2c_address=address))
+        self.sensor_letters = []
+        self.retries = []
+        for letter, spec, device, failed in initialize_sensor_slots(self.config, self.night_av, self.astro_av):
+            self.sensor_letters.append(letter)
             self.sensor_specs.append(spec)
-            with self.sensors_user_av.get_lock():
-                self.sensor_health.invalidate(slot, factory.METADATA['count'])
+            self.sensors.append(device)
+            retry = SensorRetry()
+            if failed:
+                retry.retry_later(time.monotonic())
+            else:
+                retry.last_observed = time.monotonic()  # Allow the first measurement to warm up.
+            self.retries.append(retry)
+            if getattr(self, 'sensor_health', None) is not None:
+                with self.sensors_user_av.get_lock():
+                    self.sensor_health.invalidate(device.slot, spec[0].METADATA['count'])
+                    if failed:
+                        _clear_sensor_readings(spec[0].METADATA, device.slot, self.sensors_user_av)
 
 
     def _close_sensor(self, i):
@@ -475,6 +527,7 @@ class SensorWorker(Process):
         if result.get('sample_disabled'):
             with self.sensors_user_av.get_lock():
                 self.sensor_health.invalidate(sensor.slot, sensor.METADATA['count'])
+                _clear_sensor_readings(sensor.METADATA, sensor.slot, self.sensors_user_av)
             return
         values = []
         for raw in result['data']:
@@ -495,12 +548,6 @@ class SensorWorker(Process):
         stamps = result.get('observed', [now] * len(values))
         if len(stamps) != len(values):
             raise SensorReadException('Missing per-channel measurement timestamps')
-        derived = ((constants.SENSOR_USER_DEW_POINT, 'dew_point'),
-                   (constants.SENSOR_USER_FROST_POINT, 'frost_point'),
-                   (constants.SENSOR_USER_HEAT_INDEX, 'heat_index'),
-                   (constants.SENSOR_USER_WIND_DIR, 'wind_degrees'),
-                   (constants.SENSOR_USER_SENSOR_SQM_MAG, 'sqm_mag'),
-                   (constants.SENSOR_USER_RAIN, 'rain'))
         had_sample = False
         with self.sensors_user_av.get_lock():
             self.sensor_health.invalidate(sensor.slot, sensor.METADATA['count'])
@@ -513,15 +560,14 @@ class SensorWorker(Process):
                 if stamp + fresh_for > now:
                     had_sample = True
             if had_sample:
-                for slot, key in derived:
-                    value = result.get(key)
-                    if value is not None and math.isfinite(float(value)):
-                        self.sensors_user_av[slot] = float(value)
+                # The channel values have already been validated and written above.
+                _map_sensor_readings(sensor, dict(result, data=()), self.sensors_user_av, self.ambiguous_alias_slots)
                 # Store the timestamp of the observation, not repeated polls of
                 # async devices such as MQTT.
                 newest = max(stamp for value, stamp in zip(values, stamps)
                              if value is not None and math.isfinite(value) and stamp > 0)
-                self.sensor_health.last_good[i] = int(time.time() - max(0, now - newest))
+                index = SENSOR_LETTERS.index(self.sensor_letters[i])
+                self.sensor_health.last_good[index] = int(time.time() - max(0, now - newest))
                 self.retries[i].last_observed = newest
         self.retries[i].previous_sample = result
         if had_sample:
@@ -529,44 +575,72 @@ class SensorWorker(Process):
 
 
     def update_sensors(self):
-        for i, (factory, label, slot, options) in enumerate(self.sensor_specs):
-            if factory.METADATA['count'] == 0:
-                continue  # disabled/empty simulator is not a failing sensor
-            retry = self.retries[i]
-            now = time.monotonic()
-            if now < retry.next_open:
+        # Count configured owners even while a driver is offline or reopening.
+        specs = getattr(self, 'sensor_specs', ())
+        drivers = [spec[0] for spec in specs] if specs else self.sensors
+        alias_counts = {}
+        for driver in drivers:
+            for alias in getattr(driver, 'METADATA', {}).get('alias_slots', ()):
+                alias_counts[alias] = alias_counts.get(alias, 0) + 1
+        self.ambiguous_alias_slots = {slot for slot, count in alias_counts.items() if count > 1}
+        if self.ambiguous_alias_slots:
+            with self.sensors_user_av.get_lock():
+                for slot in self.ambiguous_alias_slots:
+                    self.sensors_user_av[slot] = float('nan')
+
+        errors = self._sensor_read_errors = getattr(self, '_sensor_read_errors', {})
+        for i, driver in enumerate(drivers):
+            sensor = self.sensors[i]
+            metadata = getattr(driver, 'METADATA', {})
+            if metadata.get('count') == 0:
                 continue
+            retry = self.retries[i] if specs else None
+            if retry:
+                factory, label, slot, options = specs[i]
+                if time.monotonic() < retry.next_open:
+                    continue
+            else:
+                # A pre-opened device has no constructor to retry.
+                label, slot = getattr(sensor, 'name', 'unknown'), sensor.slot
             try:
-                if self.sensors[i] is None:
+                if retry and (sensor is None or retry.next_open):
+                    self._close_sensor(i)
                     sensor = factory(self.config, label, self.night_av, self.astro_av, **options)
                     sensor.slot = slot
                     self.sensors[i] = sensor
-                    retry.last_observed = time.monotonic()  # grace for warming up
-                sensor = self.sensors[i]
+                    retry.next_open = 0
+                    retry.last_observed = time.monotonic()
                 result = sensor.update()
-                completed = time.monotonic()
-                self._write_sample(i, sensor, result, completed)
-                if result.get('sample_disabled'):
-                    # An explicitly disabled sensor is not a failed device.
-                    retry.last_observed = completed
-                    retry.success()
-                elif completed - retry.last_observed > max(60, 2 * getattr(sensor, 'next_run_offset', 0) + self.next_run_offset):
-                    raise SensorReadException('No new measurement within the expected interval')
+                if getattr(self, 'sensor_health', None) is None:
+                    with self.sensors_user_av.get_lock():
+                        _map_sensor_readings(sensor, result, self.sensors_user_av, self.ambiguous_alias_slots)
+                else:
+                    completed = time.monotonic()
+                    self._write_sample(i, sensor, result, completed)
+                    if result.get('sample_disabled'):
+                        retry.last_observed = completed
+                        retry.success()
+                    elif completed - retry.last_observed > max(60, 2 * getattr(sensor, 'next_run_offset', 0) + self.next_run_offset):
+                        raise SensorReadException('No new measurement within the expected interval')
+                previous_error = errors.pop(i, None)
+                if previous_error is not None:
+                    logger.info('[%s] Sensor read recovered after: %s', label, previous_error)
             except Exception as exc:
-                # A driver failure (including malformed remote data) must not
-                # prevent sampling the other devices in this cycle.
                 with self.sensors_user_av.get_lock():
-                    count = factory.METADATA['count']
-                    self.sensor_health.invalidate(slot, count)
-                    for channel in range(slot, min(slot + count, len(self.sensors_user_av))):
-                        self.sensors_user_av[channel] = float('nan')
-                retry.failures += 1
-                logger.exception('Sensor %s (%s) failed: %s', 'ABCDEF'[i], label, exc)
-                if self.sensors[i] is None or retry.failures >= 3:
-                    self._close_sensor(i)
-                    retry.retry_later(time.monotonic())
-                    logger.warning('Retrying sensor %s (%s) in %ds', 'ABCDEF'[i], label,
-                                   round(retry.next_open - time.monotonic()))
+                    if getattr(self, 'sensor_health', None) is not None:
+                        self.sensor_health.invalidate(slot, metadata.get('count', 1))
+                    _clear_sensor_readings(metadata, slot, self.sensors_user_av)
+                key = (type(exc), str(exc))
+                if errors.get(i) != key:
+                    errors[i] = key
+                    logger.exception('[%s] %s: %s', label, type(exc).__name__, exc)
+                if retry:
+                    retry.failures += 1
+                    if self.sensors[i] is None or retry.failures >= 3:
+                        self._close_sensor(i)
+                        retry.retry_later(time.monotonic())
+                        logger.warning('Retrying sensor %s (%s) in %ds', self.sensor_letters[i], label,
+                                       round(retry.next_open - time.monotonic()))
 
 
     def check_dew_heater_thresholds(self):

@@ -208,11 +208,11 @@ def test_sensor_worker_init_sensors_all_slots(sensor_worker_setup):
     assert len(worker.sensors) == 6
     assert [spec[2] for spec in worker.sensor_specs] == [10, 20, 30, 40, 50, 55]
     worker.update_sensors()
-    assert all(sensor is None for sensor in worker.sensors)  # disabled simulators
+    assert all(isinstance(sensor, indi_allsky_sensors.sensor_simulator) for sensor in worker.sensors)
 
     # All six failed drivers must remain configured for independent retries.
     class FailingSensor:
-        METADATA = {'count': 1}
+        METADATA = {'name': 'Probe', 'count': 1, 'labels': ('Reading',), 'types': (1,)}
         def __init__(self, *args, **kwargs):
             raise SensorException("Mock Sensor Fail")
 

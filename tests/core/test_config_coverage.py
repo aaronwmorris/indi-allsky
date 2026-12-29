@@ -245,6 +245,30 @@ def test_password_encryption_and_decryption_unencrypted_and_missing_leaves(flask
         assert isinstance(decrypted["S3UPLOAD"], dict)
 
 
+@pytest.mark.parametrize("command", ["update_level", "revert"])
+def test_config_util_resave_keeps_encrypted_passwords(flask_app, db, command):
+    with flask_app.app_context():
+        ensure_system_user(db)
+        iacu = IndiAllSkyConfigUtil()
+        iacu.config["ENCRYPT_PASSWORDS"] = True
+        iacu.config["ALLSKYMAP"]["API_KEY"] = "map_key"
+        iacu.config["TEMP_SENSOR"]["OPENWEATHERMAP_APIKEY"] = "owm_key"
+        entry = iacu.save("system", "Encrypted config")
+
+        # The CLI starts from the base config in a new process
+        cli = IndiAllSkyConfigUtil()
+        if command == "revert":
+            with patch("builtins.input", return_value="y"):
+                cli.revert(config_id=entry.id)
+        else:
+            cli.update_level()
+
+        config = IndiAllSkyConfig()
+        assert config.config_id != entry.id
+        assert config.config["ALLSKYMAP"]["API_KEY"] == "map_key"
+        assert config.config["TEMP_SENSOR"]["OPENWEATHERMAP_APIKEY"] == "owm_key"
+
+
 def test_config_util_bootstrap_already_initialized(flask_app, db):
     with flask_app.app_context():
         ensure_system_user(db)

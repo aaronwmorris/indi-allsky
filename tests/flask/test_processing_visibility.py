@@ -36,10 +36,12 @@ def test_processing_visibility_groups_cover_complete_fields():
     camera = (TEMPLATES / "config" / "camera.html").read_text(encoding="utf-8")
     devices = (TEMPLATES / "config" / "devices.html").read_text(encoding="utf-8")
     image = (TEMPLATES / "config" / "image.html").read_text(encoding="utf-8")
+    timelapse = (TEMPLATES / "config" / "timelapse.html").read_text(encoding="utf-8")
     Environment().parse(processing)
     Environment().parse(camera)
     Environment().parse(devices)
     Environment().parse(image)
+    Environment().parse(timelapse)
 
     star_groups = (
         ("DETECT_STARS_THOLD_settings", "DETECT_STARS_THOLD", "== 'sep'"),
@@ -99,6 +101,19 @@ def test_processing_visibility_groups_cover_complete_fields():
         )),
         (processing, "startrails-timelapse-minframes-settings", (
             "STARTRAILS_TIMELAPSE_MINFRAMES",
+        )),
+        (timelapse, "startrails-scale-settings", (
+            "FFMPEG_VFSCALE_STARTRAIL",
+        )),
+        (timelapse, "daytime-timelapse-custom-settings", (
+            "TIMELAPSE__PRE_PROCESSOR_DAY",
+            "FFMPEG_FRAMERATE_DAY",
+            "FFMPEG_BITRATE_DAY",
+            "FFMPEG_VFSCALE_DAY",
+            "FFMPEG_EXTRA_OPTIONS_DAY",
+        )),
+        (image, "daytime-capture-save-settings", (
+            "DAYTIME_CAPTURE_SAVE",
         )),
         (processing, "startrails-timelapse-mask-settings", (
             "STARTRAILS__IMAGE_CIRCLE_MASK_ENABLE",
@@ -193,6 +208,8 @@ def test_processing_visibility_uses_hidden_groups_and_preserves_submission_value
         ("updateImageExportVisibility", "IMAGE_EXPORT_RAW"),
         ("updateCameraSqmVisibility", "CAMERA_SQM__ENABLE"),
         ("updateStartrailsTimelapseVisibility", "STARTRAILS_TIMELAPSE"),
+        ("updateDaytimeTimelapseCustomSettingsVisibility", "TIMELAPSE__USE_NIGHT_CONFIG"),
+        ("updateDaytimeCaptureVisibility", "DAYTIME_CAPTURE"),
         ("updateLongtermKeogramVisibility", "LONGTERM_KEOGRAM__ENABLE"),
         ("updateStartrailsCircleMaskVisibility", "STARTRAILS__IMAGE_CIRCLE_MASK_ENABLE"),
         ("updateNightColorVisibility", "USE_NIGHT_COLOR"),
@@ -205,6 +222,29 @@ def test_processing_visibility_uses_hidden_groups_and_preserves_submission_value
     assert "group_on_change('CIRCULAR_DISPLAY__ENABLE'" not in config
     assert "!$('#IMAGE_EXPORT_RAW').val()" in config
     assert "fields[key].input.parents('.tw\\\\:hidden').removeClass('tw:hidden');" in config
+    assert "updateDaytimeTimelapseVisibility();" in config
+    assert "updateDaytimeTimelapseCustomSettingsVisibility();" in config
+    assert "updateDaytimeCaptureVisibility();" in config
+    assert "function updateDaytimeTimelapseControlState()" in config
+    assert "$('#TIMELAPSE_ENABLE').on('change', updateDaytimeTimelapseControlState);" in config
+    assert "$('#DAYTIME_CAPTURE_SAVE').on('change', function() {" in config
+    assert "updateDaytimeTimelapseVisibility();\n    updateDaytimeTimelapseControlState();" in config
+    assert "$('#DAYTIME_CAPTURE_SAVE').prop('checked', true);" not in config
+    capture_handler = config.split(
+        "$('#DAYTIME_CAPTURE').on('change', function() {", 1
+    )[1].split("\n});", 1)[0]
+    assert "DAYTIME_CAPTURE_SAVE').prop('checked'," not in capture_handler
+    assert "$('#DAYTIME_TIMELAPSE').prop('checked', false)" not in config
+    assert "$('#DAYTIME_CAPTURE').prop('checked')" in config
+    assert "$('#DAYTIME_CAPTURE_SAVE').prop('checked')" in config
+    assert "&& $('#DAYTIME_TIMELAPSE').prop('checked')" not in config
+
+    timelapse = (TEMPLATES / "config" / "timelapse.html").read_text(encoding="utf-8")
+    daytime_card = _div_for_id(timelapse, "daytime-timelapse-overrides")
+    assert "form_config.DAYTIME_CAPTURE.data" in daytime_card
+    assert "form_config.DAYTIME_CAPTURE_SAVE.data" in daytime_card
+    assert "form_config.TIMELAPSE_ENABLE.data" not in daytime_card
+    assert "form_config.DAYTIME_TIMELAPSE.data" not in daytime_card
 
     for field in (
         "DETECT_STARS_THOLD",

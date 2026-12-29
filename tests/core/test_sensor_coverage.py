@@ -233,7 +233,7 @@ def test_init_sensors_empty_a_classname():
     worker.init_sensors()
     assert worker.sensor_specs[0][0] is indi_allsky_sensors.sensor_simulator
     worker.update_sensors()
-    assert worker.sensors[0] is None
+    assert isinstance(worker.sensors[0], indi_allsky_sensors.sensor_simulator)
     assert worker.retries[0].failures == 0
 
 

@@ -13,7 +13,7 @@ def test_external_sensor_recovers_from_a_gap_to_zero(tmp_path):
     app = Flask(__name__)
     app.config.update(SQLALCHEMY_DATABASE_URI='sqlite:///:memory:', INDI_ALLSKY_IMAGE_FOLDER=str(tmp_path))
     db.init_app(app)
-    with app.app_context():
+    with app.test_request_context('/?histogram=0'):
         db.create_all()
         camera = Camera(name='remote', uuid='remote-camera', local=False,
                         data={'custom_chart_1_key': 'sensor_user_59', 'custom_chart_2_key': 'sensor_user_2'})
@@ -33,4 +33,4 @@ def test_external_sensor_recovers_from_a_gap_to_zero(tmp_path):
         view = SimpleNamespace(camera=camera, indi_allsky_config={})
         series = JsonChartView.getChartData(view, camera.id, start + timedelta(minutes=1), 120)
         assert [p['y'] for p in series['custom_1']] == [1.5, None, 0.0, None]
-        assert [p['y'] for p in series['custom_2']] == [0, 0, 0, 0]
+        assert [p['y'] for p in series['custom_2']] == [None] * 4

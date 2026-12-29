@@ -37,6 +37,8 @@ from sqlalchemy import or_
 from sqlalchemy.orm.exc import NoResultFound
 
 from .. import constants
+from ..dark_library import stored_dark_exposure
+from ..temperature import database_temperature
 #from ..exceptions import BadImage
 
 logger = logging.getLogger('indi_allsky')
@@ -63,12 +65,8 @@ class miscDb(object):
 
 
 
-    def addCamera(self, metadata):
-        now = datetime.now()
-
-
-        camera = None
-
+    def findCamera(self, metadata):
+        """Return the local record of a connected camera without changing it"""
         if metadata['serialNumber']:
             # match serial number first
             try:
@@ -77,51 +75,56 @@ class miscDb(object):
                     .filter(IndiAllSkyDbCameraTable.serialNumber == metadata['serialNumber'])\
                     .one()
 
-
                 logger.info('Matched camera serial number: %s', metadata['serialNumber'])
 
-                camera.connectDate = now
-
-                if not camera.uuid:
-                    camera.uuid = str(uuid.uuid4())
+                return camera
             except NoResultFound:
                 pass
 
 
-        if isinstance(camera, type(None)):
-            # if no serial matched, match camera name
-            try:
-                # not catching MultipleResultsFound
-                camera = IndiAllSkyDbCameraTable.query\
-                    .filter(
-                        or_(
-                            IndiAllSkyDbCameraTable.name == metadata['name'],
-                            IndiAllSkyDbCameraTable.name_alt1 == metadata['name'],
-                            IndiAllSkyDbCameraTable.name_alt2 == metadata['name'],
-                        )
-                    )\
-                    .one()
+        # if no serial matched, match camera name
+        try:
+            # not catching MultipleResultsFound
+            camera = IndiAllSkyDbCameraTable.query\
+                .filter(
+                    or_(
+                        IndiAllSkyDbCameraTable.name == metadata['name'],
+                        IndiAllSkyDbCameraTable.name_alt1 == metadata['name'],
+                        IndiAllSkyDbCameraTable.name_alt2 == metadata['name'],
+                    )
+                )\
+                .one()
+
+            logger.info('Matched camera name: %s', metadata['name'])
+
+            return camera
+        except NoResultFound:
+            return None
 
 
-                logger.info('Matched camera name: %s', metadata['name'])
+    def addCamera(self, metadata):
+        now = datetime.now()
 
-                camera.connectDate = now
 
-                if not camera.uuid:
-                    camera.uuid = str(uuid.uuid4())
+        camera = self.findCamera(metadata)
 
-            except NoResultFound:
-                logger.info('Creating new camera entry: %s', metadata['name'])
+        if camera:
+            camera.connectDate = now
 
-                camera = IndiAllSkyDbCameraTable(
-                    name=metadata['name'],
-                    connectDate=now,
-                    local=True,
-                    uuid=str(uuid.uuid4()),
-                )
+            if not camera.uuid:
+                camera.uuid = str(uuid.uuid4())
+        else:
+            logger.info('Creating new camera entry: %s', metadata['name'])
 
-                db.session.add(camera)
-                db.session.commit()
+            camera = IndiAllSkyDbCameraTable(
+                name=metadata['name'],
+                connectDate=now,
+                local=True,
+                uuid=str(uuid.uuid4()),
+            )
+
+            db.session.add(camera)
+            db.session.commit()
 
 
         keys_exclude = [
@@ -158,6 +161,20 @@ class miscDb(object):
 
         # update entries
         for k, v in metadata.get('data', {}).items():
+            if k == 'camera_capabilities':
+                # Live reconnects replace the capability snapshot. Preserve
+                # what was learned from actual FITS output until the same
+                # source ROI or file format is observed again.
+                existing_capabilities = dict(camera_data.get(k) or {})
+                existing_frame = dict(existing_capabilities.get('frame') or {})
+                learned = {
+                    name: existing_frame[name]
+                    for name in ('binning_dimensions', 'file_formats')
+                    if existing_frame.get(name)
+                }
+                if learned:
+                    v = dict(v or {})
+                    v['frame'] = dict(v.get('frame') or {}, **learned)
             camera_data[k] = v
 
         camera.data = camera_data
@@ -387,7 +404,14 @@ class miscDb(object):
         return image
 
 
-    def addDarkFrame(self, filename, camera_id, metadata):
+    def addDarkFrame(
+            self,
+            filename,
+            camera_id,
+            metadata,
+            commit=True,
+            preserve_zero_temperature=False,
+    ):
 
         ### expected metadata
         #{
@@ -419,15 +443,15 @@ class miscDb(object):
             createDate = metadata['createDate']
 
 
-        exposure_int = int(metadata['exposure'])
+        exposure_int = stored_dark_exposure(metadata['exposure'])
 
 
-        # If temp is 0, write null
-        if metadata['temp']:
-            temp_val = float(metadata['temp'])
-        else:
+        temp_val = database_temperature(
+            metadata['temp'],
+            preserve_zero=preserve_zero_temperature,
+        )
+        if temp_val is None:
             logger.warning('Temperature is not defined')
-            temp_val = None
 
 
         dark = IndiAllSkyDbDarkFrameTable(
@@ -444,16 +468,25 @@ class miscDb(object):
             height=metadata['height'],
             width=metadata['width'],
             thumbnail_uuid=metadata.get('thumbnail_uuid'),
+            active=bool(metadata.get('active', True)),
             data=metadata.get('data', {}),
         )
 
         db.session.add(dark)
-        db.session.commit()
+        if commit:
+            db.session.commit()
 
         return dark
 
 
-    def addBadPixelMap(self, filename, camera_id, metadata):
+    def addBadPixelMap(
+            self,
+            filename,
+            camera_id,
+            metadata,
+            commit=True,
+            preserve_zero_temperature=False,
+    ):
 
         ### expected metadata
         #{
@@ -485,15 +518,15 @@ class miscDb(object):
             createDate = metadata['createDate']
 
 
-        exposure_int = int(metadata['exposure'])
+        exposure_int = stored_dark_exposure(metadata['exposure'])
 
 
-        # If temp is 0, write null
-        if metadata['temp']:
-            temp_val = float(metadata['temp'])
-        else:
+        temp_val = database_temperature(
+            metadata['temp'],
+            preserve_zero=preserve_zero_temperature,
+        )
+        if temp_val is None:
             logger.warning('Temperature is not defined')
-            temp_val = None
 
 
         bpm = IndiAllSkyDbBadPixelMapTable(
@@ -510,11 +543,13 @@ class miscDb(object):
             height=metadata['height'],
             width=metadata['width'],
             thumbnail_uuid=metadata.get('thumbnail_uuid'),
+            active=bool(metadata.get('active', True)),
             data=metadata.get('data', {}),
         )
 
         db.session.add(bpm)
-        db.session.commit()
+        if commit:
+            db.session.commit()
 
         return bpm
 

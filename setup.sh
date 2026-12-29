@@ -691,6 +691,7 @@ fi
 ### These are the default requirements which may be overridden
 VIRTUALENV_REQ=requirements/requirements_latest.txt
 VIRTUALENV_REQ_OPT=requirements/requirements_optional.txt
+VIRTUALENV_REQ_CHARTS=requirements/requirements_charts.txt
 VIRTUALENV_REQ_POST=requirements/requirements_empty.txt
 VIRTUALENV_REQ_GPIO=requirements/requirements_gpio.txt
 
@@ -2242,6 +2243,10 @@ if whiptail --title "GPIO Python Modules" --yesno "Would you like to install GPI
     GPIO_PYTHON_MODULES=true
 fi
 
+if whiptail --title "Saved-image Chart Rendering" --yesno "Would you like to install Matplotlib for optional charts baked into new capture images? (Adds compiled scientific packages and may take longer on older Raspberry Pi models)" 0 0 --defaultno; then
+    SAVED_IMAGE_CHARTS=true
+fi
+
 
 # shellcheck source=/dev/null
 source "${ALLSKY_DIRECTORY}/virtualenv/indi-allsky/bin/activate"
@@ -2257,6 +2262,10 @@ fi
 
 if [ "${GPIO_PYTHON_MODULES}" == "true" ]; then
     PIP_REQ_ARGS+=("-r" "${ALLSKY_DIRECTORY}/${VIRTUALENV_REQ_GPIO}")
+fi
+
+if [ "${SAVED_IMAGE_CHARTS}" == "true" ]; then
+    PIP_REQ_ARGS+=("-r" "${ALLSKY_DIRECTORY}/${VIRTUALENV_REQ_CHARTS}")
 fi
 
 pip3 install "${PIP_REQ_ARGS[@]}"
@@ -3081,7 +3090,7 @@ TMP_LOCATION=$(mktemp --suffix=.json)
 jq \
     --argjson latitude "$LOCATION_LATITUDE_INPUT" \
     --argjson longitude "$LOCATION_LONGITUDE_INPUT" \
-    '.LOCATION_LATITUDE = $latitude | .LOCATION_LONGITUDE = $longitude' "${TMP_CONFIG_DUMP}" > "$TMP_LOCATION"
+    '.LOCATION_LATITUDE = $latitude | .LOCATION_LONGITUDE = $longitude | .SMOKE_ENABLE = ($latitude > 0 and $longitude < 0)' "${TMP_CONFIG_DUMP}" > "$TMP_LOCATION"
 
 cat "$TMP_LOCATION" > "$TMP_CONFIG_DUMP"
 

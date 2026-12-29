@@ -2,6 +2,8 @@
 import time
 from multiprocessing import RawArray
 
+from .sensor_slots import SENSOR_LETTERS
+
 
 EXTERNAL_SLOT_BITS = {f'sensor_user_{slot}': 1 << (slot - 10) for slot in range(10, 60)}
 
@@ -17,10 +19,7 @@ def custom_chart_values(data, keys):
             mask = 0
     for key in keys:
         bit = EXTERNAL_SLOT_BITS.get(key)
-        if bit is None:
-            # Keep the established fallback for keys outside the external sensor slots.
-            yield data.get(key, 0)
-        elif mask is not None and not mask & bit:
+        if bit is not None and mask is not None and not mask & bit:
             yield None
         else:
             # An older frame without validity metadata can still contain a measured zero.
@@ -31,7 +30,7 @@ class SensorHealth:
     def __init__(self):
         # Access these under the lock of the associated sensors_user_av values.
         self.expires = RawArray('d', 110)
-        self.last_good = RawArray('q', 6)
+        self.last_good = RawArray('q', len(SENSOR_LETTERS))
 
     def invalidate(self, slot, count):
         for i in range(slot, min(slot + count, len(self.expires))):

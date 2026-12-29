@@ -41,7 +41,7 @@ def test_failed_publication_keeps_last_complete_frame(tmp_path, monkeypatch):
 
     def fail(staged, destination):
         assert Path(staged).parent == latest.parent
-        assert destination == latest
+        assert Path(destination) == latest
         assert cv2.imread(str(staged))[0, 0, 0] == 50
         raise OSError('disk error')
 
@@ -49,9 +49,12 @@ def test_failed_publication_keeps_last_complete_frame(tmp_path, monkeypatch):
     with pytest.raises(OSError, match='disk error'):
         worker.write_img(data, None, None)
     assert latest.read_bytes() == b'previous complete image'
-    assert list(tmp_path.glob('.latest-*')) == []
+    assert list(tmp_path.glob('.tmp-*')) == []
     assert worker.health.publications.value == 0
 
     monkeypatch.setattr(cv2, 'imwrite', lambda *args: False)
-    assert worker.write_img(data, None, None) == (None, None)
+    with pytest.raises(OSError, match='Failed to write PNG'):
+        worker.write_img(data, None, None)
+    assert list(tmp_path.glob('.tmp-*')) == []
+    assert worker.health.publications.value == 0
     assert latest.read_bytes() == b'previous complete image'
