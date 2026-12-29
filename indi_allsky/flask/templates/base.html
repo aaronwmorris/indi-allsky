@@ -63,7 +63,7 @@
     <script src="{{ url_for('indi_allsky.static', filename='js/jquery-3.7.1.min.js') }}"></script>
     {% if (camera_id|default(0, true)|int) > 0 or latest_image_view is defined %}
     <script defer src="{{ url_for('indi_allsky.static', filename='js/live_frames.js') }}?v=2"></script>
-    <script defer src="{{ url_for('indi_allsky.static', filename='js/latest_view.js') }}?v=7"></script>
+    <script defer src="{{ url_for('indi_allsky.static', filename='js/latest_view.js') }}?v=8"></script>
     {% endif %}
 
     <style>

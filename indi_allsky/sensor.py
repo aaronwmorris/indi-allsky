@@ -520,7 +520,7 @@ class SensorWorker(Process):
             try:
                 sensor.deinit()
             except Exception as exc:
-                logger.warning('%s cleanup failed: %s', sensor.name, exc)
+                logger.warning('%s cleanup failed: %s', getattr(sensor, 'name', self.sensor_letters[i]), exc)
 
 
     def _write_sample(self, i, sensor, result, now):

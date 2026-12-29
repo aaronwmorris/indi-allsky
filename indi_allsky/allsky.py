@@ -541,16 +541,19 @@ class IndiAllSky(object):
             return
 
         if not self.capture_worker.is_alive():
+            if self._capture_worker_stop_requested:
+                # The maintenance handoff already drained the worker between ticks.
+                self.capture_worker = None
             self._capture_worker_stop_requested = False
             return
 
         if self._terminate:
             logger.info('Terminating Capture worker')
             self.capture_worker.terminate()
+        else:
+            self._requestCaptureWorkerStop()
 
         logger.info('Stopping Capture worker')
-
-        self._requestCaptureWorkerStop()
         self._join_worker(self.capture_worker)
         self.capture_worker = None
         self._capture_worker_stop_requested = False

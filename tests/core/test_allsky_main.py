@@ -265,7 +265,8 @@ def test_indi_allsky_capture_worker_start_stop(create_allsky_instance):
     mock_worker.is_alive.return_value = False
     allsky._stopCaptureWorker()  # not alive check
 
-    mock_worker.is_alive.side_effect = [True, False]
+    # The control queue checks liveness again before requesting a graceful drain.
+    mock_worker.is_alive.side_effect = [True, True, False]
     allsky._terminate = False
     allsky._stopCaptureWorker()
     assert allsky.capture_worker is None
@@ -280,6 +281,21 @@ def test_indi_allsky_capture_worker_start_stop(create_allsky_instance):
     allsky._stopCaptureWorker()
     mock_worker.terminate.assert_called_once()
     mock_worker.join.assert_called_once()
+
+
+def test_completed_maintenance_stop_does_not_count_as_a_crash(create_allsky_instance):
+    allsky = create_allsky_instance()
+    allsky.capture_worker = MagicMock()
+    allsky.capture_worker.is_alive.return_value = True
+    assert allsky._requestCaptureWorkerStop()
+    allsky.capture_worker.is_alive.return_value = False
+    allsky._stopCaptureWorker()
+    assert allsky.capture_worker is None
+    assert not allsky._capture_worker_stop_requested
+    with patch('indi_allsky.capture.CaptureWorker') as worker:
+        allsky._startCaptureWorker()
+        worker.return_value.start.assert_called_once()
+    assert allsky.restart_delay['capture'].failures == 0
 
 
 def test_indi_allsky_image_worker_start_stop(create_allsky_instance, app):

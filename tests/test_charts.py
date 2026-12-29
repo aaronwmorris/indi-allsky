@@ -2,6 +2,7 @@ import pytest
 import ast
 import json
 import logging
+import math
 from copy import deepcopy
 from contextlib import contextmanager
 from datetime import datetime
@@ -1034,7 +1035,7 @@ def saved_chart_worker():
     assert calls['save_longterm_keogram_data'] < calls['label_image'] < calls['render_capture_charts'] < calls['write_img']
     statements = next(node.body for node in ast.walk(process_image) if isinstance(node, ast.If)
                       and isinstance(node.test, ast.Name) and node.test.id == 'new_filename')
-    metadata_statements = [node for node in statements if isinstance(node, ast.For) or (
+    metadata_statements = [node for node in statements if isinstance(node, (ast.For, ast.With)) or (
         isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == 'image_add_data' for target in node.targets)
     ) or (isinstance(node, ast.If) and isinstance(node.test, ast.Attribute) and node.test.attr == 'chart_label_bounds')]
     metadata_code = compile(ast.Module(body=metadata_statements, type_ignores=[]), 'production-capture-metadata', 'exec')
@@ -1043,7 +1044,9 @@ def saved_chart_worker():
                           **{key: 0 for key in ('uptime', 'kpindex', 'ovation_max', 'aurora_mag_bt',
                             'aurora_mag_gsm_bz', 'aurora_plasma_density', 'aurora_plasma_speed',
                             'aurora_plasma_temp', 'aurora_n_hemi_gw', 'aurora_s_hemi_gw')})
-    worker = SimpleNamespace(config={}, sensors_temp_av=[10.0] * 60, sensors_user_av=list(range(110)),
+    from multiprocessing import Array
+    worker = SimpleNamespace(config={}, sensors_temp_av=[10.0] * 60, sensors_user_av=Array('d', range(110)),
+                             sensor_health=None,
                              image_processor=SimpleNamespace(image=numpy.full((480, 640, 3), 120, dtype=numpy.uint8),
                                                              camera_sqm_raw_mag=21.3),
                              label_bounds=[],
@@ -1051,7 +1054,7 @@ def saved_chart_worker():
                              logger=namespace['logger'])
     def capture_metadata(ref):
         worker.image_processor.chart_label_bounds = worker.label_bounds
-        values = {'self': worker, 'i_ref': ref, 'label_bounds': worker.label_bounds}
+        values = {'self': worker, 'i_ref': ref, 'label_bounds': worker.label_bounds, 'math': math}
         exec(metadata_code, values)
         return values['image_add_data']
     worker.get_image_metadata = capture_metadata
@@ -1726,8 +1729,11 @@ def create_chart_preview(login_disabled=True, save_error=None, csrf_enabled=Fals
         <style>body{padding:16px}main{max-width:1200px;margin:auto}nav{display:flex;gap:20px;margin-bottom:20px}</style>
         {% block head %}{% endblock %}</head><body><main><nav><a href="/settings">Settings</a><a href="/charts">Charts</a>
         <a href="/latest">Latest image</a><a href="/canvas">Latest canvas</a></nav>{% block content %}{% endblock %}</main></body></html>'''
+    # The sidebar and the latest image now share the scripts loaded by the layout.
+    live_scripts = '\n'.join(line for line in (templates / 'base.html').read_text().splitlines()
+                             if "filename='js/live_frames.js'" in line or "filename='js/latest_view.js'" in line)
     application.jinja_loader = DictLoader({
-        'base.html': base,
+        'base.html': base.replace('</head>', live_scripts + '</head>'),
         # Render the real production templates so this preview catches template regressions.
         'charts.html': (ROOT / 'indi_allsky/flask/templates/charts.html').read_text(encoding='utf-8'),
         'config/charts.html': (ROOT / 'indi_allsky/flask/templates/config/charts.html').read_text(encoding='utf-8'),

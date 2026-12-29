@@ -132,3 +132,41 @@ def test_explicitly_disabled_daytime_sample_leaves_a_gap_without_reopen(monkeypa
     worker.update_sensors()
     assert worker.sensors[0] is first
     assert worker.sensor_health.metadata(now[0])['sensor_valid_mask'] == 0
+
+
+def test_sparse_slots_keep_identity_and_shared_aliases_during_recovery(monkeypatch):
+    from math import isnan
+    from indi_allsky import constants
+
+    now = [100.]
+    monkeypatch.setattr(sensor.time, 'monotonic', lambda: now[0])
+    alias = constants.SENSOR_USER_WIND_SPEED
+
+    class Probe:
+        METADATA = {'name': 'Wind', 'count': 1, 'labels': ('Speed',),
+                    'types': (constants.SENSOR_WIND_SPEED,), 'alias_slots': (alias,)}
+
+        def __init__(self, config, label, *args, **kwargs):
+            if label == 'Sensor Z' and now[0] < 115:
+                raise OSError('device still booting')
+            self.value = 0 if label == 'Sensor Z' else 12
+
+        def update(self):
+            return {'data': (self.value,), 'wind_speed': self.value}
+
+    monkeypatch.setattr(sensors, 'wind_probe', Probe, raising=False)
+    config = {'TEMP_SENSOR': {'G_CLASSNAME': 'wind_probe', 'G_USER_VAR_SLOT': 'sensor_user_21',
+                              'Z_CLASSNAME': 'wind_probe', 'Z_USER_VAR_SLOT': 'sensor_user_59'}}
+    values = Array('f', 110)
+    worker = sensor.SensorWorker(1, config, None, None, None, values, [0], [0])
+    worker.init_sensors()
+    worker.update_sensors()
+    assert values[21] == 12 and isnan(values[59]) and isnan(values[alias])
+    assert worker.sensor_health.last_good[6] > 0
+    assert worker.sensor_health.last_good[25] == 0
+    now[0] += 16
+    worker.update_sensors()
+    assert values[21] == 12 and values[59] == 0 and isnan(values[alias])
+    readings = worker.sensor_health.metadata(now[0])
+    assert readings['sensor_valid_mask'] == (1 << 11) | (1 << 49)
+    assert readings['sensor_last_good'][25] > 0 and readings['sensor_last_good'][7] == 0
