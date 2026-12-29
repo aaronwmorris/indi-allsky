@@ -1852,6 +1852,9 @@ const initialDarkTaskId = {{ dark_automation_task_id | tojson }};
             {% endif %}
         </div>
     </nav>
+        <div class="tw:flex tw:justify-end tw:mt-1">
+            <a href="{{ url_for('indi_allsky.docs_view_page', page='Dark-Calibration-Frames') }}" class="tw:link tw:link-info tw:text-xs tw:no-underline tw:px-2">Dark Calibration Docs</a>
+        </div>
 
     <div id="dark-action-error" class="tw:alert tw:alert-error tw:hidden"></div>
 
