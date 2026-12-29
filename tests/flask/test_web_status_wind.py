@@ -17,6 +17,7 @@ def test_web_status_wind_speed_template(metadata, expected):
     WEB_STATUS_TEMPLATE_validator(None, SimpleNamespace(data=template))
 
     view = BaseView.__new__(BaseView)
+    view.local_indi_allsky = False
     view.indi_allsky_config = {'WEB_STATUS_TEMPLATE': template}
     view.latest_image_entry = (
         SimpleNamespace(data=metadata, exposure=0.0, exp_elapsed=0.0, gain=0.0,
@@ -36,6 +37,7 @@ def test_web_status_rain_gauge_template(metadata, expected):
     template = '{rain_rate:0.1f} / {rain_24h:0.1f}'
     WEB_STATUS_TEMPLATE_validator(None, SimpleNamespace(data=template))
     view = BaseView.__new__(BaseView)
+    view.local_indi_allsky = False
     view.indi_allsky_config = {'WEB_STATUS_TEMPLATE': template}
     view.latest_image_entry = (
         SimpleNamespace(data=metadata, exposure=0.0, exp_elapsed=0.0, gain=0.0,
