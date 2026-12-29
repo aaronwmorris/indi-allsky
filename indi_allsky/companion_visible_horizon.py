@@ -272,7 +272,7 @@ def _measure_frame(path, revision, model_json):
     evidence = frame_star_evidence(path, model, max_sun_altitude=-12.)
     if evidence is None:
         return None
-    vectors, alts, mags, hits, controls, backgrounds = evidence
+    vectors, alts, mags, hits, controls, backgrounds = evidence[:6]
     reference = (alts >= 30.) & (mags <= 5.)
     true_hits = (hits != 0) & (controls <= .25)
     usable = reference & true_hits

@@ -655,7 +655,7 @@ class CompanionTargets {
         const header = document.getElementById('target-frame-time');
         header.textContent = frameTime ? 'Sky at ' + frameTime : 'Sky unmeasured';
         header.title = this.captureTime || 'No saved frame';
-        const labels = {clear: 'Clear', thin_cloud: 'Possible thin cloud', obscured: 'Obscured', unknown: 'Unassessed'};
+        const labels = {clear: 'Clear', thin_cloud: 'Thin clouds', cloudy: 'Cloudy', obscured: 'Obscured', unknown: 'Unassessed'};
         const limits = {altitude: 'minimum altitude', horizon: 'local horizon', twilight: 'twilight',
             moon: 'Moon separation', obstacle: 'observed obstruction', unmapped: 'unverified skyline', user_marked: 'marked end',
             missing_location: 'camera location unavailable'};

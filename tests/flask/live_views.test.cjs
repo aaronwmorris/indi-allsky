@@ -297,6 +297,30 @@ test('target windows work without alignment and use the camera clock even withou
     assert.match(time.textContent, /1 h 44 min/);
 });
 
+test('five visibility states use the same target labels, evidence and image markers', async () => {
+    const labels = {clear: 'Clear', thin_cloud: 'Thin clouds', cloudy: 'Cloudy', obscured: 'Obscured', unknown: 'Unassessed'};
+    const targets = Object.keys(labels).map((state, i) => ({label: 'Target ' + i, ra_deg: 40 + i, dec_deg: 20}));
+    const saved = new Map([['allsky-companion-targets-3', JSON.stringify(targets)]]);
+    const b = browser('companion', {saved});
+    b.requests.find(r => r.url.searchParams.has('image_only')).reply(status({...frame(1), id: 8}));
+    await b.flush();
+    b.images[0].onload();
+    await b.flush();
+    b.requests.filter(r => r.url.searchParams.has('target_settings')).at(-1).reply({
+        frame: 8, state: 'ready', points: targets.map((_, i) => ({x: .1 + .15*i, y: .5})),
+        qualities: Object.keys(labels).map(state => ({state, reason: 'Reason for ' + state + '.'})),
+    });
+    await b.flush();
+    Object.entries(labels).forEach(([state, label], i) => {
+        const row = b.el('target-conditions-list').options[i].options[0];
+        const sky = row.options[0].options[1];
+        assert.equal(sky.textContent, label);
+        assert.equal(sky.dataset.state, state);
+        assert.ok(row.options[1].textContent.includes('Reason for ' + state + '.'));
+        assert.equal(b.el('target-markers').options[i].dataset.state, state);
+    });
+});
+
 test('companion projects one selected track, breaks at unmapped sectors, and marks an observed crossing', async () => {
     const targets = [{label: 'First', ra_deg: 12, dec_deg: 20}, {label: 'Second', ra_deg: 13, dec_deg: 21}];
     const b = browser('companion', {saved: new Map([['allsky-companion-targets-3', JSON.stringify(targets)]])});

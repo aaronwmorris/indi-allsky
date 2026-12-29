@@ -169,7 +169,7 @@ def station(tmp_path):
                                  night=True, width=1000, height=1000,
                                  data={'utc_offset': 3600, 'star_alignment': model}))
         db.session.commit()
-        view = SimpleNamespace(model=Frame, local_images_allowed=True, s3_prefix='',
+        view = SimpleNamespace(model=Frame, local_images_allowed=True, s3_prefix='', indi_allsky_config={},
                                getCameraPrivacyLatLong=lambda site: (site.latitude, site.longitude))
         view.cameraSetup = lambda camera_id, **_: setattr(view, 'camera', db.session.get(Camera, camera_id))
         app.add_url_rule('/companion', view_func=lambda: companion_status(view))
@@ -243,6 +243,62 @@ def test_manual_path_rejects_ambiguous_or_invalid_requests(station, extra):
     query = [('camera_id', 1), ('frame', 1), ('target', '0,90'), ('target_settings', '{}')]
     response = client.get('/companion', query_string=query + extra)
     assert response.status_code == 400 and response.json['error']
+
+
+def test_quality_history_only_uses_earlier_comparable_images_at_the_same_station(station, monkeypatch):
+    from indi_allsky.flask import companion
+    _, view = station
+    frame = db.session.get(Frame, 1)
+    now = frame.createDate
+    channels = ('sensor_user_10', 'sensor_user_15')
+    def add(fid, **changes):
+        opts = dict(id=fid, camera_id=1, filename=f'ref{fid}.jpg',
+                    createDate=now - timedelta(minutes=80-fid), dayDate=frame.dayDate,
+                    night=True, exposure=30., gain=16., binmode=1, stars=500, adu=1.,
+                    width=1000, height=1000, data=dict(frame.data, temp_display='c',
+                                                      sensor_user_10=6, sensor_user_15=-20))
+        opts.update(changes)
+        row = Frame(**opts)
+        db.session.add(row)
+        return row
+    add(10, camera_id=2)
+    add(11, dayDate=frame.dayDate - timedelta(days=1))
+    add(12, night=False)
+    add(13, gain=8)
+    add(14, binmode=2)
+    add(15, exposure=10.)
+    add(16, exclude=True)
+    add(17, data=dict(frame.data, star_alignment=dict(solution(), id='b'*32)))
+    add(18, width=500)
+    add(19, stars=None)
+    add(20, createDate=now+timedelta(minutes=1))
+    add(21, stars=100, exposure=29.9)
+    add(22, stars=200)
+    current = add(80)
+    add(81, createDate=now-timedelta(minutes=2))
+    db.session.commit()
+    monkeypatch.setattr(companion, 'companion_archive_path', lambda row: Path(row.filename))
+    refs = list(companion.quality_references(view, current, views.virtualsky_frame_alignment(view, current), channels))
+    assert [(ref.path.name, ref.stars, ref.gap) for ref in refs] == [
+        ('ref22.jpg', 200, 26.), ('ref21.jpg', 100, 26.)]
+
+    def previous():
+        pose = views.virtualsky_frame_alignment(view, current)
+        return companion.previous_quality_frame(view, current, pose, channels)[0]
+
+    assert previous() is None  # too long a gap
+    add(74, createDate=now - timedelta(seconds=55))
+    add(75, createDate=now - timedelta(seconds=50), exclude=True)
+    assert previous() is None  # never jump over a rejected frame
+    add(76, createDate=now - timedelta(seconds=45), gain=8)
+    assert previous() is None
+    add(77, createDate=now - timedelta(seconds=40),
+        data=dict(frame.data, star_alignment=dict(solution(), id='b'*32)))
+    assert previous() is None
+    add(78, createDate=now - timedelta(seconds=30), stars=0)
+    add(79, createDate=now - timedelta(seconds=20), camera_id=2)
+    assert previous().path.name == 'ref78.jpg'
+    assert previous().stars == 0
 
 
 def test_skyline_slider_selects_same_overlay_and_forecast_without_changing_shared_profile(station, monkeypatch):

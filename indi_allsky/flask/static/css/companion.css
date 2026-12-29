@@ -108,8 +108,9 @@ body { background: var(--color-base-300); color: var(--color-base-content); marg
 .target-marker { border-color: var(--marker-color, #bfc8cc); }
 .target-marker > span { color: var(--marker-color, #dde4e8); }
 .target-marker[data-state="clear"] { --marker-color: #9bf3ba; }
-.target-marker[data-state="thin_cloud"] { --marker-color: #ffda8b; border-style: dashed; }
-.target-marker[data-state="obscured"] { --marker-color: #ffa1a3; border-radius: .08rem; }
+.target-marker[data-state="thin_cloud"] { --marker-color: #ffe16c; border-style: dashed; }
+.target-marker[data-state="cloudy"] { --marker-color: #ffac58; }
+.target-marker[data-state="obscured"] { --marker-color: #ff7474; border-radius: .08rem; }
 .target-marker[data-state="unknown"] { border-style: dotted; }
 #target-conditions-list { margin: 0; padding: 0; list-style: none; max-height: max(9rem, 34vh); overflow-y: auto; }
 #target-conditions-list li + li { border-top: 1px solid var(--line); }
@@ -121,8 +122,10 @@ body { background: var(--color-base-300); color: var(--color-base-content); marg
 .target-sky { font-size: .88rem; white-space: nowrap; }
 .target-sky::before { content: ''; display: inline-block; margin: 0 .3em 0 .55em; width: .6em; height: .6em; border-radius: 50%; border: 1px solid currentColor; }
 .target-sky[data-state="clear"]::before { background: var(--color-success); }
-.target-sky[data-state="thin_cloud"]::before { background: var(--color-warning); }
+.target-sky[data-state="thin_cloud"]::before { background: #f5d341; }
+.target-sky[data-state="cloudy"]::before { background: #f98a2c; }
 .target-sky[data-state="obscured"]::before { background: var(--color-error); border-radius: .1em; }
+.target-sky[data-state="unknown"]::before { background: #9ca3af; }
 .target-window, .target-detail { display: block; overflow-wrap: anywhere; padding-inline-start: .9rem; line-height: 1.35; }
 .target-window { font-size: .9rem; }
 .target-detail { color: var(--muted); font-size: .82rem; margin: .2rem 0 0; }
