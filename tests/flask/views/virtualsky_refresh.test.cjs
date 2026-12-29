@@ -21,6 +21,7 @@ function page() {
             html() {}, on(event, fn) { this.handlers[event] = fn; },
             text(value) { this.message = value; return this; },
             addClass() { return this; }, removeClass() { return this; }, show() {}, hide() {},
+            is() { return false; }, toggleClass() { return this; },
         });
         return controls.get(selector);
     };
