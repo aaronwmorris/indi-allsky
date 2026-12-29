@@ -471,6 +471,7 @@ class TestSyncApiViewsCoverage:
             assert resp_night.status_code in (200, 201)
 
             # 3. Post again with overwrite=False -> file_exists (lines 120-122, 211)
+            _SYNCAPI_REPLAY_CACHE.clear()
             resp_exists = client.post(
                 endpoint,
                 data={'metadata': (io.BytesIO(meta_night), 'meta.json'), 'media': (io.BytesIO(media_data), media_name)},
@@ -588,6 +589,7 @@ class TestSyncApiViewsCoverage:
             assert resp.status_code in (200, 201)
 
             # 2. Post again with overwrite=False -> file_exists (lines 514-516)
+            _SYNCAPI_REPLAY_CACHE.clear()
             resp_exists = client.post(
                 endpoint,
                 data={'metadata': (io.BytesIO(meta_day_bytes), 'meta.json'), 'media': (io.BytesIO(media_data), 'img.jpg')},
@@ -721,6 +723,7 @@ class TestSyncApiViewsCoverage:
         assert resp_st1.status_code in (200, 201)
 
         # Attempt to post again (file exists, overwrite=False)
+        _SYNCAPI_REPLAY_CACHE.clear()
         resp_st_exists = client.post(
             '/indi-allsky/sync/v1/thumbnail',
             data={'metadata': (io.BytesIO(meta_st), 'meta.json'), 'media': (io.BytesIO(media_data), 'thumb.jpg')},

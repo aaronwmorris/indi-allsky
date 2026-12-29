@@ -519,7 +519,7 @@ class SyncApiCameraView(SyncApiBaseView):
 
     def get(self):
         metadata = self.saveMetadata(request.files['metadata'])
-        self._check_camera_authorized(metadata['camera_uuid'])
+        self._check_camera_authorized(metadata.get('camera_uuid'))
 
         try:
             file_entry = self.getEntry(metadata)
@@ -534,7 +534,7 @@ class SyncApiCameraView(SyncApiBaseView):
 
     def post(self, overwrite=True):
         metadata = self.saveMetadata(request.files['metadata'])
-        self._check_camera_authorized(metadata['camera_uuid'])
+        self._check_camera_authorized(metadata.get('camera_uuid'))
 
         camera_entry = self.processPost(None, metadata, None, overwrite=overwrite)
 
