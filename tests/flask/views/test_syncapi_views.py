@@ -14,6 +14,7 @@ from indi_allsky.flask.models import IndiAllSkyDbUserTable, IndiAllSkyDbCameraTa
 @pytest.fixture
 def sync_user(flask_app, db):
     """Create a user with encrypted apikey for testing HMAC auth."""
+    flask_app.config['SYNCAPI_INBOUND_ENABLE'] = True
     with flask_app.app_context():
         # Ensure config and camera exist for BaseView initialization
         from indi_allsky.flask.models import IndiAllSkyDbConfigTable

@@ -11918,6 +11918,13 @@ class AjaxUserInfoView(BaseView):
             current_user.password = hashed_password
             current_user.passwordDate = datetime.now()
 
+            # Increment session version to invalidate all other active sessions
+            user_data = dict(current_user.data) if current_user.data else {}
+            new_version = user_data.get('session_version', 0) + 1
+            user_data['session_version'] = new_version
+            current_user.data = user_data
+            session['local_session_version'] = new_version
+
 
         db.session.commit()
 

@@ -33,6 +33,7 @@ if 'INDI_ALLSKY_FLASK_CONFIG' not in os.environ:
 
 from indi_allsky.config import IndiAllSkyConfigBase  # noqa: E402
 from indi_allsky.flask import create_app, db  # noqa: E402
+from indi_allsky.flask.syncapi_views import _SYNCAPI_REPLAY_CACHE  # noqa: E402
 from indi_allsky.flask.models import (  # noqa: E402
     IndiAllSkyDbCameraTable,
     IndiAllSkyDbConfigTable,
@@ -66,6 +67,7 @@ def sync_env(tmp_path, monkeypatch):
         'INDI_ALLSKY_AUTH_ALL_VIEWS': False,
         'INDI_ALLSKY_AUTH_MEDIA_VIEWS': False,
         'LOGIN_DISABLED': False,
+        'SYNCAPI_INBOUND_ENABLE': True,
         'ADMIN_NETWORKS': ['127.0.0.1/32'],
         'WTF_CSRF_ENABLED': False,
         'INDISERVER_SERVICE_NAME': 'indiserver.service',
@@ -203,6 +205,8 @@ def test_thumbnail_duplicate_non_overwrite_returns_400(sync_env):
     )
     assert resp1.status_code == 200
 
+    # Clear replay cache to exercise the duplicate file_exists path directly
+    _SYNCAPI_REPLAY_CACHE.clear()
     resp2 = client.post(
         '/indi-allsky/sync/v1/thumbnail',
         headers={'Authorization': f'Bearer syncuser:{sig}'},
