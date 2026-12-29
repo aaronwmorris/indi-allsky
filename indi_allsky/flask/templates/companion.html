@@ -18,10 +18,10 @@
         window.addEventListener('storage', applyCompanionTheme);
     </script>
     <link rel="stylesheet" href="{{ url_for('indi_allsky.static', filename='css/dist.css') }}">
-    <link rel="stylesheet" href="{{ url_for('indi_allsky.static', filename='css/companion.css') }}?v=12">
+    <link rel="stylesheet" href="{{ url_for('indi_allsky.static', filename='css/companion.css') }}?v=14">
     <script defer src="{{ url_for('indi_allsky.static', filename='js/chart.umd.js') }}"></script>
     <script defer src="{{ url_for('indi_allsky.static', filename='js/live_frames.js') }}?v=1"></script>
-    <script defer src="{{ url_for('indi_allsky.static', filename='js/companion_targets.js') }}?v=10"></script>
+    <script defer src="{{ url_for('indi_allsky.static', filename='js/companion_targets.js') }}?v=12"></script>
     <script defer src="{{ url_for('indi_allsky.static', filename='js/companion.js') }}?v=14"></script>
 </head>
 <body class="tw:font-sans">
@@ -71,6 +71,11 @@
                     <label for="target-path-choice">Projected path</label>
                     <select id="target-path-choice"></select>
                     <span id="skyline-key" hidden>Observed skyline</span>
+                    <div id="skyline-tools" hidden title="Lower sensitivity ignores faint edges. Higher sensitivity includes finer branches.">
+                        <label for="skyline-sensitivity">Skyline sensitivity</label>
+                        <input type="range" id="skyline-sensitivity" min="{{ skyline_levels[0] }}" max="{{ skyline_levels[-1] }}" step="1" value="{{ skyline_default }}">
+                        <output for="skyline-sensitivity" id="skyline-level">Normal</output>
+                    </div>
                     <span id="crossing-key" hidden></span>
                     <div id="target-end-tools" hidden>
                         <label for="target-end-time">Path end</label>

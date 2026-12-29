@@ -11,7 +11,8 @@ from sqlalchemy.orm.exc import NoResultFound
 from ..companion_astronomy import camera_timezone, night_ephemeris
 from ..companion_battery import battery_reading
 from ..companion_targets import (
-    OnlineCatalogUnavailable, UnknownTargetName, marker_coordinates, project_horizon_line, project_targets,
+    DEFAULT_SENSITIVITY, SKYLINE_LEVELS, OnlineCatalogUnavailable, UnknownTargetName,
+    marker_coordinates, project_horizon_line, project_targets,
     resolve_coordinates, resolve_name,
 )
 from .base_views import BaseView
@@ -72,6 +73,8 @@ class CompanionView(BaseView):
         return render_template(
             'companion.html',
             camera_id=camera_id,
+            skyline_levels=SKYLINE_LEVELS,
+            skyline_default=DEFAULT_SENSITIVITY,
             refresh_ms=int(min(30, max(5, period + 1)) * 1000),
             stale_ms=int(max(90, 2 * cadence + 15) * 1000),
         )
@@ -135,6 +138,11 @@ def companion_target_request(view):
         if (not details or 'frame' in request.args) and (frame is None or not 0 < frame <= 2**63 - 1):
             raise ValueError('Invalid image ID.')
         coordinates = marker_coordinates(request.args.getlist('target'))
+        sensitivity = request.args.get('skyline_sensitivity')
+        if sensitivity is not None and (not details or len(request.args.getlist('skyline_sensitivity')) != 1
+                                        or sensitivity not in map(str, SKYLINE_LEVELS)):
+            raise ValueError(f'Skyline sensitivity must be an integer from {SKYLINE_LEVELS[0]} '
+                             f'to {SKYLINE_LEVELS[-1]} with window settings.')
         if not details and any(key in request.args for key in ('path_end_at', 'path_end_setup', 'edit_path')):
             raise ValueError('Editing a target path requires window settings.')
         if details:
@@ -187,6 +195,10 @@ def companion_target_request(view):
                                                 exposure=entry.exposure, gain=entry.gain)
             if plan_model is not None and entry.night and path is not None:
                 profile = companion_observed_horizon(view, entry, model)
+                if profile and sensitivity in profile.get('sensitivity_curves', {}):
+                    # The cache is shared across viewers. Select a request-local curve
+                    # for both the overlay and all target and Moon calculations.
+                    profile = dict(profile, envelope=profile['sensitivity_curves'][sensitivity])
 
     setup = setup_id(entry, plan_model) if plan_model else None
     rejected = {}
