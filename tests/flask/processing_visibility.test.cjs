@@ -600,3 +600,106 @@ test('night color hides the day parent without changing its bilateral selection'
         assert.equal(page.$('#bilateral-settings-day').visible, dayMethod === 'bilateral');
     }
 });
+
+
+test('daytime capture toggles preserve the image-saving preference and dependencies', () => {
+    const elements = new Map();
+    const $ = selector => {
+        if (!elements.has(selector)) {
+            elements.set(selector, {
+                checked: false,
+                disabled: false,
+                readonly: false,
+                visible: true,
+                prop(name, value) {
+                    if (arguments.length > 1) { this[name] = value; return this; }
+                    return this[name];
+                },
+                toggleClass(className, hidden) {
+                    assert.equal(className, 'tw:hidden');
+                    this.visible = !hidden;
+                    return this;
+                },
+                removeAttr() { this.disabled = false; this.readonly = false; return this; },
+                attr() { this.disabled = true; this.readonly = true; return this; },
+            });
+        }
+        return elements.get(selector);
+    };
+    const context = vm.createContext({ $ });
+    for (const name of ['updateDaytimeTimelapseVisibility', 'updateDaytimeTimelapseControlState']) {
+        const match = extractFunction(name);
+        vm.runInContext(`fn = function${match[0].slice(match[0].indexOf('('))}`, context);
+        context[name] = context.fn;
+    }
+
+    const capture = $('#DAYTIME_CAPTURE');
+    const save = $('#DAYTIME_CAPTURE_SAVE');
+    const globalTimelapse = $('#TIMELAPSE_ENABLE');
+    const daytimeTimelapse = $('#DAYTIME_TIMELAPSE');
+    const overrides = $('#daytime-timelapse-overrides');
+
+    const captureHandlerStart = source.indexOf(
+        "$('#DAYTIME_CAPTURE').on('change', function() {",
+    );
+    const captureHandlerBodyStart = source.indexOf('{', captureHandlerStart) + 1;
+    const captureHandlerEnd = source.indexOf('\n});', captureHandlerBodyStart);
+    assert.ok(captureHandlerStart >= 0 && captureHandlerEnd > captureHandlerBodyStart);
+    const captureHandlerBody = source.slice(captureHandlerBodyStart, captureHandlerEnd);
+    const onCaptureChange = vm.runInNewContext(
+        `(function() {${captureHandlerBody}\n})`,
+        {
+            $,
+            updateDaytimeCaptureVisibility() {},
+            updateDaytimeTimelapseControlState: context.updateDaytimeTimelapseControlState,
+        },
+    );
+
+    // Disabling and re-enabling capture must not change the saved preference.
+    capture.checked = true;
+    save.checked = false;
+    onCaptureChange();
+    assert.equal(save.checked, false);
+    assert.equal(save.disabled, false);
+    capture.checked = false;
+    onCaptureChange();
+    assert.equal(save.checked, false);
+    assert.equal(save.disabled, true);
+    capture.checked = true;
+    onCaptureChange();
+    assert.equal(save.checked, false);
+    assert.equal(save.disabled, false);
+
+    // The overrides depend on capture + saving, not automatic timelapse.
+    globalTimelapse.checked = false;
+    context.updateDaytimeTimelapseVisibility();
+    assert.equal(overrides.visible, false);
+    save.checked = true;
+    context.updateDaytimeTimelapseVisibility();
+    assert.equal(overrides.visible, true);
+    context.updateDaytimeTimelapseControlState();
+    assert.equal(daytimeTimelapse.disabled, true);
+
+    // Every prerequisite combination must set visibility and control state
+    // without clearing the user's daytime timelapse selection.
+    daytimeTimelapse.checked = true;
+    for (const captureEnabled of [false, true]) {
+        for (const saveEnabled of [false, true]) {
+            for (const timelapseEnabled of [false, true]) {
+                capture.checked = captureEnabled;
+                save.checked = saveEnabled;
+                globalTimelapse.checked = timelapseEnabled;
+                context.updateDaytimeTimelapseVisibility();
+                context.updateDaytimeTimelapseControlState();
+
+                assert.equal(overrides.visible, captureEnabled && saveEnabled);
+                assert.equal(save.disabled, !captureEnabled);
+                assert.equal(
+                    daytimeTimelapse.disabled,
+                    !(captureEnabled && saveEnabled && timelapseEnabled),
+                );
+                assert.equal(daytimeTimelapse.checked, true);
+            }
+        }
+    }
+});
