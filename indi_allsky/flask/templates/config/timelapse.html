@@ -69,7 +69,7 @@
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">FFmpeg scale filter for night timelapses. Reduce resolution on systems with under 4 GB RAM to avoid failures.</span>
                         <div id="FFMPEG_VFSCALE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
-                    <div class="tw:flex tw:flex-col tw:gap-1">
+                    <div id="startrails-scale-settings" class="tw:flex tw:flex-col tw:gap-1{% if not form_config.STARTRAILS_TIMELAPSE.data %} tw:hidden{% endif %}">
                         <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.FFMPEG_VFSCALE_STARTRAIL.label.text }}</span>
                         {{ form_config.FFMPEG_VFSCALE_STARTRAIL(class='tw:select tw:select-bordered tw:select-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Separate FFmpeg scale filter for star-trail timelapses.</span>
@@ -102,7 +102,7 @@
         </div>
 
         <!-- Daytime Specific Timelapse Card -->
-        <div class="tw:card tw:bg-base-200 tw:border tw:border-base-300 tw:rounded-[var(--radius-box)] shadow-sm">
+        <div id="daytime-timelapse-overrides" class="tw:card tw:bg-base-200 tw:border tw:border-base-300 tw:rounded-[var(--radius-box)] shadow-sm{% if not form_config.DAYTIME_CAPTURE.data or not form_config.DAYTIME_CAPTURE_SAVE.data %} tw:hidden{% endif %}">
             <div class="tw:card-body tw:p-6 tw:flex tw:flex-col tw:gap-4">
                 <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-widest tw:text-base-content/50">Daytime Specific Overrides</span>
 
@@ -118,6 +118,7 @@
                     </div>
                 </div>
 
+                <div id="daytime-timelapse-custom-settings"{% if form_config.TIMELAPSE__USE_NIGHT_CONFIG.data %} class="tw:hidden"{% endif %}>
                 <!-- Daytime Pre-Processor -->
                 <div class="tw:grid tw:grid-cols-1 md:tw:grid-cols-4 tw:gap-2 md:tw:gap-4 tw:items-center tw:py-3 tw:border-b tw:border-base-300/60">
                     <div class="tw:flex tw:flex-col">
@@ -159,6 +160,7 @@
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Additional FFmpeg options; values are not validated. “-level 3.1” can reduce artifacts and improve iOS compatibility.</span>
                         <div id="FFMPEG_EXTRA_OPTIONS_DAY-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
+                </div>
                 </div>
 
             </div>
