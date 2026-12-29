@@ -159,10 +159,22 @@ class LoginView(TemplateView):
             return jsonify(form_errors), 400
 
 
+        if user.data:
+            user_data = dict(user.data)
+        else:
+            user_data = dict()
+
+        remember = bool(form_login.REMEMBER.data)
+        now_ts = int(time.time())
+
         app.logger.info('User successfully authenticated: %s', user.username)
 
-        session.permanent = True
-        login_user(user, remember=False)
+        session.permanent = remember
+        login_user(user, remember=remember)
+        session['local_login_time'] = now_ts
+        session['local_last_active'] = now_ts
+        session['local_remember'] = remember
+        session['local_session_version'] = user_data.get('session_version', 0)
 
 
         # record the login
@@ -170,12 +182,6 @@ class LoginView(TemplateView):
             remote_addr = request.headers.get('X-Forwarded-For')
         else:
             remote_addr = request.remote_addr
-
-
-        if user.data:
-            user_data = dict(user.data)
-        else:
-            user_data = dict()
 
 
         now = datetime.now()
