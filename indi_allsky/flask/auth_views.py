@@ -162,7 +162,7 @@ class LoginView(TemplateView):
         app.logger.info('User successfully authenticated: %s', user.username)
 
         session.permanent = True
-        login_user(user, remember=True)
+        login_user(user, remember=False)
 
 
         # record the login

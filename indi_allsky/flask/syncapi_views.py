@@ -433,17 +433,21 @@ class SyncApiBaseView(BaseView):
         return resolved_target
 
 
+    def _check_camera_authorized(self, camera_uuid):
+        user = getattr(self, '_authenticated_user', None)
+        if user and not user.is_admin:
+            allowed_cameras = (user.data or {}).get('sync_camera_uuids')
+            if not allowed_cameras or camera_uuid not in allowed_cameras:
+                raise AuthenticationFailure('Camera not authorized for user')
+
+
     def getCamera(self, metadata):
         # not catching NoResultFound
         camera = IndiAllSkyDbCameraTable.query\
             .filter(IndiAllSkyDbCameraTable.uuid == metadata['camera_uuid'])\
             .one()
 
-        user = getattr(self, '_authenticated_user', None)
-        if user and not user.is_admin:
-            allowed_cameras = (user.data or {}).get('sync_camera_uuids')
-            if not allowed_cameras or camera.uuid not in allowed_cameras:
-                raise AuthenticationFailure('Camera not authorized for user')
+        self._check_camera_authorized(camera.uuid)
 
 
         if camera.utc_offset != metadata['utc_offset']:
@@ -465,6 +469,7 @@ class SyncApiCameraView(SyncApiBaseView):
 
     def get(self):
         metadata = self.saveMetadata(request.files['metadata'])
+        self._check_camera_authorized(metadata['camera_uuid'])
 
         try:
             file_entry = self.getEntry(metadata)
@@ -479,7 +484,7 @@ class SyncApiCameraView(SyncApiBaseView):
 
     def post(self, overwrite=True):
         metadata = self.saveMetadata(request.files['metadata'])
-
+        self._check_camera_authorized(metadata['camera_uuid'])
 
         camera_entry = self.processPost(None, metadata, None, overwrite=overwrite)
 
