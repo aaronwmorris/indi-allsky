@@ -55,7 +55,6 @@ Flask-Login
 Authlib
 werkzeug
 simple-websocket >= 1.0.0
-is-safe-url
 certifi
 # https://www.piwheels.org/project/cryptography/
 cryptography >= 42.0.5

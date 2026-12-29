@@ -221,7 +221,7 @@ def test_temp_api_ambient_weather_update():
         # PRESSURE_DISPLAY options: psi, inHg, mmHg, default (hpa)
         sensor.next_run = 0
         sensor.config['PRESSURE_DISPLAY'] = 'psi'
-        assert sensor.update()['data'][3] == pytest.approx(433.95, abs=0.1)
+        assert sensor.update()['data'][3] == pytest.approx(14.695, abs=0.01)
 
         sensor.next_run = 0
         sensor.config['PRESSURE_DISPLAY'] = 'inHg'
@@ -649,7 +649,7 @@ def test_temp_api_ecowitt_update():
         # PRESSURE_DISPLAY options: psi, inHg, mmHg, hpa
         sensor.next_run = 0
         sensor.config['PRESSURE_DISPLAY'] = 'psi'
-        assert sensor.update()['data'][3] == pytest.approx(433.95, abs=0.1)
+        assert sensor.update()['data'][3] == pytest.approx(14.695, abs=0.01)
 
         sensor.next_run = 0
         sensor.config['PRESSURE_DISPLAY'] = 'inHg'

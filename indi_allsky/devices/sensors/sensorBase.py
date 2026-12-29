@@ -147,7 +147,7 @@ class SensorBase(object):
 
     def inHg2psi(self, inHg):
         # inches mercurty to pounds/sq in
-        return inHg * 14.5037744
+        return inHg * 0.4911542
 
 
     def inHg2hpa(self, inHg):
