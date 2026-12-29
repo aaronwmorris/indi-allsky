@@ -23,7 +23,6 @@ class MockImporter:
         'ephem',
         'skyfield',
         'pyindi_client',
-        'is_safe_url',
         'authlib',
         'pycurl',
         'dbus',
