@@ -52,7 +52,6 @@ Flask-Login >= 0.6.3
 Authlib >= 1.9.12
 werkzeug >= 3.1.9
 simple-websocket >= 1.1.0
-is-safe-url
 certifi >= 2026.11.20
 # https://www.wheelodex.org/projects/cryptography/
 cryptography >= 51.0.1
