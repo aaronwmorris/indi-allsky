@@ -56,6 +56,12 @@ jobs:
           fi
           echo "Bumping to version: ${RELEASE_TAG}"
 
+          # 0. Guard against duplicate tag creation on repeated dispatches
+          if git rev-parse "${RELEASE_TAG}" >/dev/null 2>&1; then
+            echo "Tag ${RELEASE_TAG} already exists; skipping bump and push."
+            exit 0
+          fi
+
           # 1. Run version bump script
           npm run version:bump -- "${RELEASE_TAG}"
 
