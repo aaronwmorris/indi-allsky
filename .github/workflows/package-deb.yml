@@ -742,3 +742,14 @@ jobs:
           else
             echo "::warning::No Filename entry found in trixie/${COMP}/binary-arm64/Packages"
           fi
+
+  publish-docker:
+    name: Build & Publish Docker Image (GHCR)
+    needs: [deploy-apt-repo]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker-publish.yml
+    with:
+      apt_channel: auto
+    secrets: inherit
