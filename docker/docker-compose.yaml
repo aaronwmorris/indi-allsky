@@ -142,7 +142,11 @@ services:
           sleep 1
         done
         if [ ! -f /mosquitto/data/passwd ] && [ -n "$${INDIALLSKY_MOSQUITTO_USER}" ]; then
-          mosquitto_passwd -b -c /mosquitto/data/passwd "$${INDIALLSKY_MOSQUITTO_USER}" "$${INDIALLSKY_MOSQUITTO_PASS:-password}"
+          if [ -z "$${INDIALLSKY_MOSQUITTO_PASS}" ]; then
+            echo "ERROR: INDIALLSKY_MOSQUITTO_PASS must be set when INDIALLSKY_MOSQUITTO_USER is configured." >&2
+            exit 1
+          fi
+          mosquitto_passwd -b -c /mosquitto/data/passwd "$${INDIALLSKY_MOSQUITTO_USER}" "$${INDIALLSKY_MOSQUITTO_PASS}"
         fi
         if [ -f /mosquitto/data/passwd ]; then
           chown mosquitto:mosquitto /mosquitto/data/passwd 2>/dev/null || true

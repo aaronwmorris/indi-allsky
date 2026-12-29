@@ -1,7 +1,9 @@
 import time
 import random
 import string
+import unicodedata
 from datetime import datetime
+from urllib.parse import urlparse
 
 from passlib.hash import argon2
 
@@ -10,7 +12,6 @@ from flask import session
 from flask import Blueprint
 from flask import redirect
 from flask import url_for
-from is_safe_url import is_safe_url
 from flask import abort
 #from flask import render_template
 #from flask import flash
@@ -27,6 +28,47 @@ from flask_login import current_user
 from .base_views import BaseView
 from .base_views import TemplateView
 from .misc import check_rate_limit
+
+
+def is_safe_url(url, allowed_hosts, require_https=False):
+    """Return True if ``url`` is a safe relative path or matches ``allowed_hosts``."""
+    if not url or not isinstance(url, str):
+        return False
+
+    # Reject ASCII/Unicode control characters (including CR/LF/TAB) that browsers may strip.
+    if any(unicodedata.category(ch)[0] == 'C' for ch in url):
+        return False
+
+    # Browsers treat backslashes like forward slashes in URLs (e.g. \\evil.com).
+    url = url.replace('\\', '/').strip()
+    if not url:
+        return False
+
+    # Guard against browsers collapsing leading triple slashes (///evil.com -> //evil.com).
+    if url.startswith('///'):
+        return False
+
+    parsed = urlparse(url)
+    # Relative URLs without scheme or netloc are safe.
+    if not parsed.scheme and not parsed.netloc:
+        return True
+
+    allowed_schemes = ('https',) if require_https else ('http', 'https')
+    if parsed.scheme and parsed.scheme.lower() not in allowed_schemes:
+        return False
+
+    if parsed.username is not None or parsed.password is not None:
+        return False
+
+    if require_https and not parsed.scheme:
+        return False
+
+    if isinstance(allowed_hosts, str):
+        allowed_hosts = {allowed_hosts.lower()}
+    else:
+        allowed_hosts = {h.lower() for h in allowed_hosts if h}
+
+    return parsed.netloc.lower() in allowed_hosts
 
 from . import db
 from . import oauth
@@ -159,10 +201,22 @@ class LoginView(TemplateView):
             return jsonify(form_errors), 400
 
 
+        if user.data:
+            user_data = dict(user.data)
+        else:
+            user_data = dict()
+
+        remember = bool(form_login.REMEMBER.data)
+        now_ts = int(time.time())
+
         app.logger.info('User successfully authenticated: %s', user.username)
 
-        session.permanent = True
-        login_user(user, remember=True)
+        session.permanent = remember
+        login_user(user, remember=remember)
+        session['local_login_time'] = now_ts
+        session['local_last_active'] = now_ts
+        session['local_remember'] = remember
+        session['local_session_version'] = user_data.get('session_version', 0)
 
 
         # record the login
@@ -170,12 +224,6 @@ class LoginView(TemplateView):
             remote_addr = request.headers.get('X-Forwarded-For')
         else:
             remote_addr = request.remote_addr
-
-
-        if user.data:
-            user_data = dict(user.data)
-        else:
-            user_data = dict()
 
 
         now = datetime.now()

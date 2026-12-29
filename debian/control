@@ -51,7 +51,8 @@ Recommends: indiserver | indi-bin,
 Suggests: mosquitto,
  gpsd,
  udiskie,
- gsc
+ gsc,
+ python3-matplotlib
 Breaks: indi-allsky-web (<< ${binary:Version})
 Replaces: indi-allsky-web (<< ${binary:Version})
 Provides: indi-allsky-web (= ${binary:Version})

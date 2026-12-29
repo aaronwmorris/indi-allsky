@@ -2,6 +2,7 @@ import time
 import math
 import fcntl
 import filecmp
+import threading
 import uuid
 from datetime import datetime
 from datetime import timedelta
@@ -24,6 +25,7 @@ from flask import current_app as app
 from .. import constants
 
 from .base_views import BaseView
+from .misc import check_rate_limit
 from .miscDb import image_capture_offset
 
 from . import db
@@ -56,6 +58,39 @@ bp_syncapi_allsky = Blueprint(
 )
 
 
+_SYNCAPI_REPLAY_LOCK = threading.Lock()
+_SYNCAPI_REPLAY_CACHE = {}
+_SYNCAPI_REPLAY_MAX_ENTRIES = 10000
+
+
+def _check_and_record_replay(key, ttl_seconds):
+    """Return True if key is fresh and record it; False if it was already seen."""
+    now = time.monotonic()
+    with _SYNCAPI_REPLAY_LOCK:
+        # Prune expired entries when cache grows large
+        if len(_SYNCAPI_REPLAY_CACHE) >= _SYNCAPI_REPLAY_MAX_ENTRIES:
+            expired = [k for k, ts in _SYNCAPI_REPLAY_CACHE.items() if now - ts >= ttl_seconds]
+            for k in expired:
+                _SYNCAPI_REPLAY_CACHE.pop(k, None)
+            if len(_SYNCAPI_REPLAY_CACHE) >= _SYNCAPI_REPLAY_MAX_ENTRIES:
+                # Evict oldest entry to stay strictly bounded
+                oldest_key = min(_SYNCAPI_REPLAY_CACHE, key=_SYNCAPI_REPLAY_CACHE.get)
+                _SYNCAPI_REPLAY_CACHE.pop(oldest_key, None)
+
+        seen_at = _SYNCAPI_REPLAY_CACHE.get(key)
+        if seen_at is not None and (now - seen_at) < ttl_seconds:
+            return False
+
+        _SYNCAPI_REPLAY_CACHE[key] = now
+        return True
+
+
+@bp_syncapi_allsky.before_request
+def check_syncapi_inbound_enabled():
+    if not app.config.get('SYNCAPI_INBOUND_ENABLE', False):
+        return jsonify({'error' : 'sync api disabled'}), 404
+
+
 class SyncApiBaseView(BaseView):
     decorators = []
 
@@ -77,6 +112,18 @@ class SyncApiBaseView(BaseView):
 
 
     def dispatch_request(self):
+        client_ip = request.remote_addr or 'unknown'
+        rate_max = app.config.get('SYNCAPI_RATE_LIMIT_REQUESTS', 120)
+        rate_window = app.config.get('SYNCAPI_RATE_LIMIT_WINDOW', 60)
+        if rate_max > 0 and not check_rate_limit(f'syncapi:ip:{client_ip}', max_attempts=rate_max, window_seconds=rate_window):
+            app.logger.warning('Sync API rate limit exceeded from %s', client_ip)
+            return jsonify({'error' : 'rate limit exceeded'}), 429
+
+        max_upload_bytes = app.config.get('SYNCAPI_MAX_UPLOAD_BYTES', 100 * 1024 * 1024)
+        if max_upload_bytes > 0 and request.content_length and request.content_length > max_upload_bytes:
+            app.logger.warning('Sync API upload exceeded limit (%d > %d)', request.content_length, max_upload_bytes)
+            return jsonify({'error' : 'payload too large'}), 413
+
         try:
             #time.sleep(10)  # testing
             self.authorize(request.files['metadata'].stream.read())  # authenticate the request
@@ -419,6 +466,9 @@ class SyncApiBaseView(BaseView):
             ).hexdigest()
 
             if hmac.compare_digest(message_hmac, received_hmac):
+                replay_key = (username, request.method, request.path, received_hmac)
+                if not _check_and_record_replay(replay_key, self.time_skew * 2):
+                    raise AuthenticationFailure('Replayed request')
                 self._authenticated_user = user
                 break
         else:
@@ -433,17 +483,21 @@ class SyncApiBaseView(BaseView):
         return resolved_target
 
 
+    def _check_camera_authorized(self, camera_uuid):
+        user = getattr(self, '_authenticated_user', None)
+        if user and not user.is_admin:
+            allowed_cameras = (user.data or {}).get('sync_camera_uuids')
+            if not allowed_cameras or camera_uuid not in allowed_cameras:
+                raise AuthenticationFailure('Camera not authorized for user')
+
+
     def getCamera(self, metadata):
         # not catching NoResultFound
         camera = IndiAllSkyDbCameraTable.query\
             .filter(IndiAllSkyDbCameraTable.uuid == metadata['camera_uuid'])\
             .one()
 
-        user = getattr(self, '_authenticated_user', None)
-        if user and not user.is_admin:
-            allowed_cameras = (user.data or {}).get('sync_camera_uuids')
-            if not allowed_cameras or camera.uuid not in allowed_cameras:
-                raise AuthenticationFailure('Camera not authorized for user')
+        self._check_camera_authorized(camera.uuid)
 
 
         if camera.utc_offset != metadata['utc_offset']:
@@ -465,6 +519,7 @@ class SyncApiCameraView(SyncApiBaseView):
 
     def get(self):
         metadata = self.saveMetadata(request.files['metadata'])
+        self._check_camera_authorized(metadata.get('camera_uuid'))
 
         try:
             file_entry = self.getEntry(metadata)
@@ -479,7 +534,7 @@ class SyncApiCameraView(SyncApiBaseView):
 
     def post(self, overwrite=True):
         metadata = self.saveMetadata(request.files['metadata'])
-
+        self._check_camera_authorized(metadata.get('camera_uuid'))
 
         camera_entry = self.processPost(None, metadata, None, overwrite=overwrite)
 

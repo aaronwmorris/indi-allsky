@@ -163,7 +163,7 @@ os.replace(tmp_out, dest_path)
 "
 
     chown indi-allsky:indi-allsky "${ALLSKY_ETC}/flask.json" 2>/dev/null || true
-    chmod 664 "${ALLSKY_ETC}/flask.json"
+    chmod 640 "${ALLSKY_ETC}/flask.json"
 }
 
 bootstrap_ssl_certificates() {
@@ -182,7 +182,8 @@ bootstrap_ssl_certificates() {
         fi
     fi
     chmod 755 "$cert_dir" 2>/dev/null || true
-    chmod 644 "${cert_dir}/ssl.key" "${cert_dir}/ssl.crt" 2>/dev/null || true
+    chmod 640 "${cert_dir}/ssl.key" 2>/dev/null || true
+    chmod 644 "${cert_dir}/ssl.crt" 2>/dev/null || true
 }
 
 bootstrap_nginx_conf() {
@@ -190,10 +191,15 @@ bootstrap_nginx_conf() {
     local nginx_template="${ALLSKY_DIRECTORY}/service/nginx_indi-allsky.conf"
     if [ ! -f "$nginx_out" ] && [ -f "$nginx_template" ]; then
         echo "Rendering Nginx configuration to ${nginx_out}..."
+        NGINX_TEMPLATE="$nginx_template" \
+        NGINX_OUT="$nginx_out" \
+        DOCROOT_FOLDER="$DOCROOT_FOLDER" \
+        IMAGE_FOLDER="$IMAGE_FOLDER" \
+        ALLSKY_DIRECTORY="$ALLSKY_DIRECTORY" \
         python3 -c "
-import re
+import os, re
 
-with open('${nginx_template}', 'r') as f:
+with open(os.environ['NGINX_TEMPLATE'], 'r') as f:
     conf = f.read()
 
 # Fix port-stripping HTTPS redirect so non-standard exposed ports work properly (run before replacing %HTTPS_PORT%)
@@ -202,9 +208,9 @@ conf = re.sub(r'rewrite\s+\^/\$\s+https://\$host(?::(?:443|%HTTPS_PORT%))?/indi-
 conf = conf.replace('%UPSTREAM_SERVER%', 'gunicorn.indi.allsky:8000')
 conf = conf.replace('%HTTP_PORT%', '80')
 conf = conf.replace('%HTTPS_PORT%', '443')
-conf = conf.replace('%DOCROOT_FOLDER%', '${DOCROOT_FOLDER}')
-conf = conf.replace('%IMAGE_FOLDER%', '${IMAGE_FOLDER}')
-conf = conf.replace('%ALLSKY_DIRECTORY%', '${ALLSKY_DIRECTORY}')
+conf = conf.replace('%DOCROOT_FOLDER%', os.environ['DOCROOT_FOLDER'])
+conf = conf.replace('%IMAGE_FOLDER%', os.environ['IMAGE_FOLDER'])
+conf = conf.replace('%ALLSKY_DIRECTORY%', os.environ['ALLSKY_DIRECTORY'])
 conf = conf.replace('/etc/nginx/ssl/indi-allsky_nginx.pem', '/etc/indi-allsky/certs/ssl.crt')
 conf = conf.replace('/etc/nginx/ssl/indi-allsky_nginx.key', '/etc/indi-allsky/certs/ssl.key')
 
@@ -230,7 +236,7 @@ def strip_nested_block(text, marker):
 
 conf = strip_nested_block(conf, r'location\s+/indi-allsky/static\s*\{')
 
-with open('${nginx_out}', 'w') as f:
+with open(os.environ['NGINX_OUT'], 'w') as f:
     f.write(conf)
 " 2>/dev/null || true
         chmod 644 "$nginx_out" 2>/dev/null || true
@@ -242,8 +248,11 @@ bootstrap_mosquitto_conf() {
     local mosq_template="${ALLSKY_DIRECTORY}/service/mosquitto_indi-allsky.conf"
     if [ ! -f "$mosq_out" ] && [ -f "$mosq_template" ]; then
         echo "Rendering Mosquitto configuration to ${mosq_out}..."
+        MOSQ_TEMPLATE="$mosq_template" \
+        MOSQ_OUT="$mosq_out" \
         python3 -c "
-with open('${mosq_template}', 'r') as f:
+import os
+with open(os.environ['MOSQ_TEMPLATE'], 'r') as f:
     conf = f.read()
 
 conf = conf.replace('/etc/mosquitto/passwd', '/mosquitto/data/passwd')
@@ -253,7 +262,7 @@ conf = conf.replace('/etc/mosquitto/certs/indi-allsky_mosquitto.key', '/etc/indi
 # Enable persistent storage in Mosquitto data volume
 conf += '\n\npersistence true\npersistence_location /mosquitto/data/\n'
 
-with open('${mosq_out}', 'w') as f:
+with open(os.environ['MOSQ_OUT'], 'w') as f:
     f.write(conf)
 " 2>/dev/null || true
         chmod 644 "$mosq_out" 2>/dev/null || true
@@ -370,11 +379,13 @@ start_gunicorn() {
     fi
 
     chown -R indi-allsky:indi-allsky "$ALLSKY_ETC" "$DB_FOLDER" 2>/dev/null || true
-    chmod -R a+r "$ALLSKY_ETC" 2>/dev/null || true
     chmod 755 "$ALLSKY_ETC" "${ALLSKY_ETC}/certs" 2>/dev/null || true
+    chmod 640 "${ALLSKY_ETC}/flask.json" "${ALLSKY_ETC}/certs/ssl.key" 2>/dev/null || true
+    chmod 644 "${ALLSKY_ETC}/certs/ssl.crt" "${ALLSKY_ETC}/nginx.conf" "${ALLSKY_ETC}/mosquitto.conf" 2>/dev/null || true
     chown -R indi-allsky:www-data "$DOCROOT_FOLDER" 2>/dev/null || true
 
     export GUNICORN_ERROR_LOG_HANDLER=wsgi
+    # Do not expose Gunicorn port 8000 directly to untrusted networks; place behind Nginx reverse proxy.
     export FORWARDED_ALLOW_IPS="${FORWARDED_ALLOW_IPS:-*}"
 
     echo "Starting Gunicorn application server..."

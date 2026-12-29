@@ -12,11 +12,13 @@ from types import SimpleNamespace
 
 import cv2
 import numpy
+import pytest
 
 from indi_allsky import constants
 
 
-def test_regular_images_survive_the_repeated_local_second(tmp_path, monkeypatch):
+@pytest.mark.parametrize('unsupported_links', [False, True])
+def test_regular_images_survive_the_repeated_local_second(tmp_path, monkeypatch, unsupported_links):
     # Load the production writer and directory selection without starting capture workers.
     path = Path(__file__).resolve().parents[2] / 'indi_allsky/image.py'
     worker_class = next(node for node in ast.parse(path.read_text()).body
@@ -41,6 +43,10 @@ def test_regular_images_survive_the_repeated_local_second(tmp_path, monkeypatch)
         with monkeypatch.context() as local:
             local.setenv('TZ', 'Europe/Berlin')
             time.tzset()
+            if unsupported_links:
+                def unsupported_link(*args):
+                    raise OSError(errno.ENOTSUP, 'hard links are not supported')
+                local.setattr(os, 'link', unsupported_link)
             for fold, (stamp, color) in enumerate(zip(timestamps, colors)):
                 # This is how the worker converts the original POSIX capture time.
                 exp_date = datetime.fromtimestamp(stamp)

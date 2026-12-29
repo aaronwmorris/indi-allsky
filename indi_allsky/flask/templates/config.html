@@ -222,24 +222,6 @@ const field_names = [
     'WEB_STATUS_TEMPLATE',
     'WEB_EXTRA_TEXT',
     'WEBSOCKET_API_KEY',
-    'CHARTS__CUSTOM_SLOT_1',
-    'CHARTS__CUSTOM_SLOT_1_MIN',
-    'CHARTS__CUSTOM_SLOT_2',
-    'CHARTS__CUSTOM_SLOT_2_MIN',
-    'CHARTS__CUSTOM_SLOT_3',
-    'CHARTS__CUSTOM_SLOT_3_MIN',
-    'CHARTS__CUSTOM_SLOT_4',
-    'CHARTS__CUSTOM_SLOT_4_MIN',
-    'CHARTS__CUSTOM_SLOT_5',
-    'CHARTS__CUSTOM_SLOT_5_MIN',
-    'CHARTS__CUSTOM_SLOT_6',
-    'CHARTS__CUSTOM_SLOT_6_MIN',
-    'CHARTS__CUSTOM_SLOT_7',
-    'CHARTS__CUSTOM_SLOT_7_MIN',
-    'CHARTS__CUSTOM_SLOT_8',
-    'CHARTS__CUSTOM_SLOT_8_MIN',
-    'CHARTS__CUSTOM_SLOT_9',
-    'CHARTS__CUSTOM_SLOT_9_MIN',
     'CLAHE_CLIPLIMIT',
     'CLAHE_GRIDSIZE',
     'IMAGE_STRETCH__CLASSNAME',
@@ -1153,42 +1135,37 @@ function group_on_ready(trigger_checkbox_field, group_fields, group_checkbox_fie
 }
 
 
-// Global timelapse
-$('#TIMELAPSE_ENABLE').on('change', function() {
-    if ($('#TIMELAPSE_ENABLE').prop('checked')) {
-        $('#DAYTIME_TIMELAPSE').prop('checked', true);
-        $('#DAYTIME_TIMELAPSE').removeAttr('readonly disabled');
-    } else {
-        $('#DAYTIME_TIMELAPSE').prop('checked', false);
-        $('#DAYTIME_TIMELAPSE').attr({'readonly': true, 'disabled': true});
-    }
-});
+// Daytime timelapse dependencies
+function updateDaytimeTimelapseControlState() {
+    var captureEnabled = $('#DAYTIME_CAPTURE').prop('checked');
+    var timelapseEnabled = $('#TIMELAPSE_ENABLE').prop('checked')
+        && captureEnabled
+        && $('#DAYTIME_CAPTURE_SAVE').prop('checked');
 
-// Daytime timelapse
-$('#DAYTIME_CAPTURE').on('change', function() {
-    if ($('#DAYTIME_CAPTURE').prop('checked')) {
-        $('#DAYTIME_CAPTURE_SAVE').prop('checked', true);
+    if (captureEnabled) {
         $('#DAYTIME_CAPTURE_SAVE').removeAttr('readonly disabled');
+    } else {
+        $('#DAYTIME_CAPTURE_SAVE').attr({'readonly': true, 'disabled': true});
+    }
 
-        $('#DAYTIME_TIMELAPSE').prop('checked', true);
+    if (timelapseEnabled) {
         $('#DAYTIME_TIMELAPSE').removeAttr('readonly disabled');
     } else {
-        $('#DAYTIME_CAPTURE_SAVE').prop('checked', false);
-        $('#DAYTIME_CAPTURE_SAVE').attr({'readonly': true, 'disabled': true});
-
-        $('#DAYTIME_TIMELAPSE').prop('checked', false);
         $('#DAYTIME_TIMELAPSE').attr({'readonly': true, 'disabled': true});
     }
+}
+
+$('#TIMELAPSE_ENABLE').on('change', updateDaytimeTimelapseControlState);
+
+$('#DAYTIME_CAPTURE').on('change', function() {
+    // Preserve the user's image-saving preference when capture is toggled.
+    updateDaytimeCaptureVisibility();
+    updateDaytimeTimelapseControlState();
 });
 
 $('#DAYTIME_CAPTURE_SAVE').on('change', function() {
-    if ($('#DAYTIME_CAPTURE_SAVE').prop('checked')) {
-        $('#DAYTIME_TIMELAPSE').prop('checked', true);
-        $('#DAYTIME_TIMELAPSE').removeAttr('readonly disabled');
-    } else {
-        $('#DAYTIME_TIMELAPSE').prop('checked', false);
-        $('#DAYTIME_TIMELAPSE').attr({'readonly': true, 'disabled': true});
-    }
+    updateDaytimeTimelapseVisibility();
+    updateDaytimeTimelapseControlState();
 });
 
 
@@ -1321,32 +1298,29 @@ $('#IMAGE_DENOISE').on('change', updateNightDenoiseVisibility);
 $('#IMAGE_DENOISE_DAY').on('change', updateDayDenoiseVisibility);
 
 
-// Night timelapse settings
-$('#TIMELAPSE__USE_NIGHT_CONFIG').on('change', function() {
-    if ($('#TIMELAPSE__USE_NIGHT_CONFIG').prop('checked')) {
-        $('#TIMELAPSE__PRE_PROCESSOR_DAY').attr({'readonly': true, 'disabled': true});
-        $('#TIMELAPSE__PRE_PROCESSOR_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#FFMPEG_FRAMERATE_DAY').attr({'readonly': true, 'disabled': true});
-        $('#FFMPEG_FRAMERATE_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#FFMPEG_BITRATE_DAY').attr({'readonly': true, 'disabled': true});
-        $('#FFMPEG_BITRATE_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#FFMPEG_VFSCALE_DAY').attr({'readonly': true, 'disabled': true});
-        $('#FFMPEG_VFSCALE_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#FFMPEG_EXTRA_OPTIONS_DAY').attr({'readonly': true, 'disabled': true});
-        $('#FFMPEG_EXTRA_OPTIONS_DAY').addClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-    } else {
-        $('#TIMELAPSE__PRE_PROCESSOR_DAY').removeAttr('readonly disabled');
-        $('#TIMELAPSE__PRE_PROCESSOR_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#FFMPEG_FRAMERATE_DAY').removeAttr('readonly disabled');
-        $('#FFMPEG_FRAMERATE_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#FFMPEG_BITRATE_DAY').removeAttr('readonly disabled');
-        $('#FFMPEG_BITRATE_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#FFMPEG_VFSCALE_DAY').removeAttr('readonly disabled');
-        $('#FFMPEG_VFSCALE_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-        $('#FFMPEG_EXTRA_OPTIONS_DAY').removeAttr('readonly disabled');
-        $('#FFMPEG_EXTRA_OPTIONS_DAY').removeClass('tw:opacity-50 tw:bg-base-300 tw:cursor-not-allowed');
-    }
-});
+// Daytime video overrides are also used by manually generated videos.
+function updateDaytimeTimelapseVisibility() {
+    var enabled = $('#DAYTIME_CAPTURE').prop('checked')
+        && $('#DAYTIME_CAPTURE_SAVE').prop('checked');
+    $('#daytime-timelapse-overrides').toggleClass('tw:hidden', !enabled);
+}
+
+function updateDaytimeTimelapseCustomSettingsVisibility() {
+    $('#daytime-timelapse-custom-settings').toggleClass(
+        'tw:hidden',
+        $('#TIMELAPSE__USE_NIGHT_CONFIG').prop('checked')
+    );
+}
+
+function updateDaytimeCaptureVisibility() {
+    $('#daytime-capture-save-settings').toggleClass(
+        'tw:hidden',
+        !$('#DAYTIME_CAPTURE').prop('checked')
+    );
+}
+
+$('#TIMELAPSE__USE_NIGHT_CONFIG').on('change', updateDaytimeTimelapseCustomSettingsVisibility);
+$('#DAYTIME_CAPTURE').on('change', updateDaytimeCaptureVisibility);
 
 
 function updateDewHeaterThresholdVisibility() {
@@ -1519,6 +1493,7 @@ function updateStartrailsTimelapseVisibility() {
     var hidden = !$('#STARTRAILS_TIMELAPSE').prop('checked');
     $('#startrails-timelapse-minframes-settings').toggleClass('tw:hidden', hidden);
     $('#startrails-timelapse-mask-settings').toggleClass('tw:hidden', hidden);
+    $('#startrails-scale-settings').toggleClass('tw:hidden', hidden);
 }
 
 $('#CAMERA_SQM__ENABLE').on('change', updateCameraSqmVisibility);
@@ -1606,23 +1581,13 @@ $( document ).ready(function() {
     updateImageExportVisibility();
     updateCameraSqmVisibility();
     updateStartrailsTimelapseVisibility();
+    updateDaytimeTimelapseVisibility();
+    updateDaytimeTimelapseCustomSettingsVisibility();
+    updateDaytimeCaptureVisibility();
     updateLongtermKeogramVisibility();
     updateStartrailsCircleMaskVisibility();
 
-    // Global timelapse
-    if (!$('#TIMELAPSE_ENABLE').prop('checked')) {
-        $('#DAYTIME_TIMELAPSE').attr({'readonly': true, 'disabled': true});
-    }
-
-    // Daytime timelapse
-    if (!$('#DAYTIME_CAPTURE').prop('checked')) {
-        $('#DAYTIME_CAPTURE_SAVE').attr({'readonly': true, 'disabled': true});
-        $('#DAYTIME_TIMELAPSE').attr({'readonly': true, 'disabled': true});
-    }
-
-    if (!$('#DAYTIME_CAPTURE_SAVE').prop('checked')) {
-        $('#DAYTIME_TIMELAPSE').attr({'readonly': true, 'disabled': true});
-    }
+    updateDaytimeTimelapseControlState();
 
     // CCD_COOLING
     group_on_ready('CCD_COOLING', group_fields_cooling, []);

@@ -37,6 +37,7 @@ from indi_allsky.flask.models import (
 )
 from indi_allsky.flask.base_views import BaseView, TemplateView, FakeCamera, JsonView
 from indi_allsky.flask.syncapi_views import (
+    _SYNCAPI_REPLAY_CACHE,
     SyncApiBaseView,
     SyncApiCameraView,
     SyncApiImageView,
@@ -112,7 +113,9 @@ def _base_sync_db(flask_app, tmp_path, db):
 
 
 @pytest.fixture
-def sync_env():
+def sync_env(flask_app):
+    flask_app.config['SYNCAPI_INBOUND_ENABLE'] = True
+    _SYNCAPI_REPLAY_CACHE.clear()
     return 'syncapiuser', "sync_api_key_secret_123", "sync-cam-uuid-1"
 
 
@@ -468,6 +471,7 @@ class TestSyncApiViewsCoverage:
             assert resp_night.status_code in (200, 201)
 
             # 3. Post again with overwrite=False -> file_exists (lines 120-122, 211)
+            _SYNCAPI_REPLAY_CACHE.clear()
             resp_exists = client.post(
                 endpoint,
                 data={'metadata': (io.BytesIO(meta_night), 'meta.json'), 'media': (io.BytesIO(media_data), media_name)},
@@ -585,6 +589,7 @@ class TestSyncApiViewsCoverage:
             assert resp.status_code in (200, 201)
 
             # 2. Post again with overwrite=False -> file_exists (lines 514-516)
+            _SYNCAPI_REPLAY_CACHE.clear()
             resp_exists = client.post(
                 endpoint,
                 data={'metadata': (io.BytesIO(meta_day_bytes), 'meta.json'), 'media': (io.BytesIO(media_data), 'img.jpg')},
@@ -718,6 +723,7 @@ class TestSyncApiViewsCoverage:
         assert resp_st1.status_code in (200, 201)
 
         # Attempt to post again (file exists, overwrite=False)
+        _SYNCAPI_REPLAY_CACHE.clear()
         resp_st_exists = client.post(
             '/indi-allsky/sync/v1/thumbnail',
             data={'metadata': (io.BytesIO(meta_st), 'meta.json'), 'media': (io.BytesIO(media_data), 'thumb.jpg')},

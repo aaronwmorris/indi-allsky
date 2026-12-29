@@ -4,6 +4,9 @@ on:
   push:
     tags:
       - 'indi_v*'
+  release:
+    types:
+      - published
   schedule:
     # Nightly build every night at 02:00 UTC
     - cron: '0 2 * * *'
@@ -26,6 +29,7 @@ jobs:
   check-changes:
     name: Check for new commits
     runs-on: ubuntu-latest
+    if: github.event_name != 'release'
     outputs:
       should_build: ${{ steps.check.outputs.should_build }}
     steps:
@@ -122,26 +126,6 @@ jobs:
       - name: Generate Dynamic Version & debian/changelog
         run: |
           python3 misc/bump_version.py "${{ env.VERSION }}" "${{ env.SUITE }}"
-
-      - name: Generate Release Notes Summary & Git Changelog
-        run: |
-          {
-            echo "### Bundled INDI & Driver Versions"
-            echo "* **INDI Core / Server**: \`${{ env.INDI_CORE_TAG }}\`"
-            echo "* **INDI 3rd-Party Drivers**: \`${{ env.INDI_3RDPARTY_TAG }}\` (ZWO ASI, QHY, Player One, ToupTek, SVBONY, Starlight Xpress, etc.)"
-            echo "* **Supported Architectures**: \`arm64\` (Raspberry Pi 4/5, aarch64), \`amd64\` (x86_64)"
-            echo "* **Distributions**: Debian 12 (Bookworm), Debian 13 (Trixie), Ubuntu 24.04 (Noble), Ubuntu 26.04 (Resolute)"
-            echo ""
-            echo "### What's Changed"
-            # Ensure all git tags are fetched locally
-            git fetch --tags --force 2>/dev/null || true
-            PREV_TAG=$(git tag -l "indi_v*" | sort -V | grep -vx "${GITHUB_REF_NAME}" | tail -n 1)
-            echo "Commits since **${PREV_TAG}**:"
-            echo ""
-            git log --no-merges "${PREV_TAG}..HEAD" --pretty=format:"* %s ([%h](https://github.com/${{ github.repository }}/commit/%H)) - %an"
-            echo ""
-            echo "---"
-          } > release_notes.md
 
       - name: Cache Pre-built INDI Packages
         id: cache-indi
@@ -380,13 +364,6 @@ jobs:
           name: debs-${{ matrix.distro }}-${{ matrix.arch }}
           path: "*.deb"
 
-      - name: Upload Release Notes
-        if: matrix.distro == 'bookworm' && matrix.arch == 'amd64'
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-notes
-          path: release_notes.md
-
   publish:
     name: Publish Releases
     needs: [check-changes, build-deb]
@@ -395,6 +372,8 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Download all built .deb artifacts
         uses: actions/download-artifact@v8
@@ -402,11 +381,79 @@ jobs:
           path: downloaded-debs
           merge-multiple: true
 
+      - name: Generate Release Notes Summary & Git Changelog
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          IS_RELEASE="false"
+          if [[ "${GITHUB_REF}" == refs/tags/indi_v* ]] || [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            IS_RELEASE="true"
+          fi
+          INDI_CORE_TAG="${{ inputs.indi_core_tag || env.INDI_CORE_TAG }}"
+          INDI_3RDPARTY_TAG="${{ inputs.indi_3rdparty_tag || env.INDI_3RDPARTY_TAG }}"
+
+          {
+            if [ "${IS_RELEASE}" = "true" ]; then
+              echo "### Highlights"
+              echo "<!-- Add a friendly summary of the main changes in this release before publishing. -->"
+              echo ""
+              echo "### Breaking Changes"
+              echo "<!-- List any breaking changes or manual migration steps, or remove this section if none. -->"
+              echo ""
+            fi
+            echo "### Bundled INDI & Driver Versions"
+            echo "* **INDI Core / Server**: \`${INDI_CORE_TAG}\`"
+            echo "* **INDI 3rd-Party Drivers**: \`${INDI_3RDPARTY_TAG}\` (ZWO ASI, QHY, Player One, ToupTek, SVBONY, Starlight Xpress, etc.)"
+            echo "* **Supported Architectures**: \`arm64\` (Raspberry Pi 4/5, aarch64), \`amd64\` (x86_64)"
+            echo "* **Distributions**: Debian 12 (Bookworm), Debian 13 (Trixie), Ubuntu 24.04 (Noble), Ubuntu 26.04 (Resolute)"
+            echo ""
+            git fetch --tags --force 2>/dev/null || true
+            PREV_TAG=$(git tag -l "indi_v*" | sort -V | grep -vx "${GITHUB_REF_NAME}" | tail -n 1)
+            if [ -n "${PREV_TAG}" ]; then
+              LOG_RANGE="${PREV_TAG}..HEAD"
+            else
+              LOG_RANGE="HEAD"
+            fi
+            if [ "${IS_RELEASE}" = "true" ]; then
+              echo "### Contributors"
+              echo "Thank you to everyone who contributed to this release:"
+              echo ""
+              CONTRIBS=""
+              if [ -n "${PREV_TAG}" ]; then
+                CONTRIBS=$(gh api --paginate "repos/${{ github.repository }}/compare/${PREV_TAG}...${GITHUB_REF_NAME}" \
+                  --jq '.commits[].author.login // empty' 2>/dev/null \
+                  | grep -viE '(\[bot\]$|^Copilot$|^github-actions|^dependabot)' \
+                  | sort -fu \
+                  | sed 's/^/* @/' || true)
+              fi
+              if [ -n "${CONTRIBS}" ]; then
+                echo "${CONTRIBS}"
+              else
+                git log --no-merges "${LOG_RANGE}" --pretty=format:"%an" \
+                  | grep -viE '(\[bot\]$|^Copilot$|^GitHub Action$|^dependabot)' \
+                  | sort -fu \
+                  | sed 's/^/* /'
+              fi
+              echo ""
+            fi
+            echo "### What's Changed"
+            if [ -n "${PREV_TAG}" ]; then
+              echo "Commits since **${PREV_TAG}**:"
+            else
+              echo "Commits included:"
+            fi
+            echo ""
+            git log --no-merges "${LOG_RANGE}" --pretty=format:"* %s ([%h](https://github.com/${{ github.repository }}/commit/%H)) - %an"
+            echo ""
+            echo "---"
+          } > release_notes.md
+
       - name: Attach .deb to Stable GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/indi_v')
         uses: softprops/action-gh-release@v3
         with:
-          body_path: downloaded-debs/release_notes.md
+          draft: true
+          body_path: release_notes.md
           generate_release_notes: false
           files: downloaded-debs/*.deb
         env:
@@ -423,8 +470,8 @@ jobs:
 
           # Create fresh nightly release with target commit SHA
           NOTES_FLAG="--notes 'Automated INDI Allsky Nightly Build'"
-          if [ -f "downloaded-debs/release_notes.md" ]; then
-            NOTES_FLAG="--notes-file downloaded-debs/release_notes.md"
+          if [ -f "release_notes.md" ]; then
+            NOTES_FLAG="--notes-file release_notes.md"
           fi
 
           gh release create nightly downloaded-debs/*.deb \
@@ -437,18 +484,34 @@ jobs:
     name: Build & Deploy APT Repo (Cloudflare R2)
     needs: [check-changes, build-deb, publish]
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/indi_v') || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    concurrency:
+      group: deploy-apt-repo
+      cancel-in-progress: false
+    if: |
+      always() && (
+        (github.event_name == 'release' && !github.event.release.prerelease && !github.event.release.draft) ||
+        (needs.publish.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/v') && !startsWith(github.ref, 'refs/tags/indi_v'))))
+      )
     permissions:
       contents: write
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
 
-      - name: Download all built .deb packages
+      - name: Download all built .deb packages (nightly artifact)
+        if: github.event_name != 'release'
         uses: actions/download-artifact@v8
         with:
           path: debs
           merge-multiple: true
+
+      - name: Download published stable .deb packages (release event)
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p debs
+          gh release download "${{ github.event.release.tag_name }}" --pattern '*.deb' --dir debs
 
       - name: Setup Reprepro APT Repository
         env:
@@ -530,10 +593,10 @@ jobs:
           EOF
 
           # Determine whether current build is stable or nightly and organize packages
-          if [[ "${{ github.ref }}" == refs/tags/indi_v* ]] || [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+          if [[ "${{ github.event_name }}" == "release" ]] || [[ "${{ github.ref }}" == refs/tags/indi_v* ]] || [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             echo "Processing tagged release -> indexing to 'stable' component"
             cp debs/*.deb debs-stable/ 2>/dev/null || true
-            CURRENT_TAG="${GITHUB_REF_NAME}"
+            CURRENT_TAG="${{ github.event.release.tag_name || github.ref_name }}"
           else
             echo "Processing dev/nightly build -> indexing to 'nightly' component"
             cp debs/*.deb debs-nightly/ 2>/dev/null || true
@@ -664,6 +727,22 @@ jobs:
             --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" \
             --cache-control "public, max-age=3600, must-revalidate" || true
 
+      - name: Smoke Check Published APT Repository
+        run: |
+          echo "=== Verifying APT metadata and referenced package availability ==="
+          curl -sfI "https://apt.indi-allsky.org/dists/trixie/InRelease" > /dev/null
+          COMP="nightly"
+          if [[ "${{ github.event_name }}" == "release" ]]; then
+            COMP="stable"
+          fi
+          DEB_PATH=$(curl -sf "https://apt.indi-allsky.org/dists/trixie/${COMP}/binary-arm64/Packages" | awk '/^Filename: /{print $2; exit}')
+          if [ -n "${DEB_PATH}" ]; then
+            echo "Checking https://apt.indi-allsky.org/${DEB_PATH}"
+            curl -sfI "https://apt.indi-allsky.org/${DEB_PATH}" > /dev/null
+          else
+            echo "::warning::No Filename entry found in trixie/${COMP}/binary-arm64/Packages"
+          fi
+
   publish-docker:
     name: Build & Publish Docker Image (GHCR)
     needs: [deploy-apt-repo]
@@ -674,4 +753,3 @@ jobs:
     with:
       apt_channel: auto
     secrets: inherit
-

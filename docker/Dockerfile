@@ -11,7 +11,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     jq \
     tzdata \
     procps \
-    sudo \
     gosu \
     mariadb-client \
     ffmpeg \
