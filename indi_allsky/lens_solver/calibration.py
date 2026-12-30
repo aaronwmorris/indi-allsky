@@ -8,8 +8,6 @@ import hashlib
 import json
 
 import numpy as np
-from scipy.optimize import least_squares
-from scipy.spatial import cKDTree, ConvexHull, QhullError
 
 from .projection import predictAltAz, projectToPixels, cameraAltAz, RADIAL_MIN, RADIAL_MAX
 
@@ -104,6 +102,7 @@ def validateCalibration(model):
 
 
 def _pairs(predicted, detected, radius):
+    from scipy.spatial import cKDTree  # lazy, keeps scipy out of the workers
     if len(predicted) < 2 or len(detected) < 2:
         return np.array([], dtype=int), np.array([], dtype=int)
     distance, index = cKDTree(detected).query(predicted, k=2)
@@ -120,6 +119,9 @@ def fitCorrection(predicted, detected, expected, radius):
     or reacquiring training matches. Masks limit expected coverage, not merely
     the number of detections. No rim detection or square-sensor assumption.
     """
+    from scipy.spatial import ConvexHull  # lazy, keeps scipy out of the workers
+    from scipy.spatial import QhullError  # lazy, keeps scipy out of the workers
+    from scipy.optimize import least_squares  # lazy, keeps scipy out of the workers
     ids, matches = _pairs(predicted, detected, radius)
     best = None
     reason = 'Too few reliable stars for distortion calibration.'

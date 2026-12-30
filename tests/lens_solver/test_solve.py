@@ -905,12 +905,12 @@ def test_lens_solver_remaining_coverage():
     # Line 316, 328, 341, 348, 355, 361 in _validateLensModel
     fit_model = {'params': numpy.array([0, 0, 0, 500, 0, 0, 0.0]), 'final_match_radius': 10.0}
     # Test line 316: result.success is False
-    with patch('indi_allsky.lens_solver.orientation.least_squares') as mock_ls:
+    with patch('scipy.optimize.least_squares') as mock_ls:
         mock_ls.return_value = type('Res', (), {'success': False})()
         assert orientation._validateLensModel(fit_model, numpy.zeros((10, 3)), 1000, 1000, mock_proj_bad, lambda p: (90.0, 0.0, 0.0)) is None
 
     # Test line 348: altitude < 89 and uncertainty > 2
-    with patch('indi_allsky.lens_solver.orientation.least_squares') as mock_ls, \
+    with patch('scipy.optimize.least_squares') as mock_ls, \
          patch('indi_allsky.lens_solver.fitting._matchStars', return_value=(numpy.arange(10), numpy.arange(10))), \
          patch('numpy.linalg.svd', return_value=(None, numpy.array([1.0]*7), numpy.eye(7))):
         res_ls = type('Res', (), {'success': True, 'fun': numpy.full(20, 10.0), 'x': numpy.array([0, 0, 0, 500, 0, 0, 0.0]), 'jac': numpy.eye(7)})()

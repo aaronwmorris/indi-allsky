@@ -153,7 +153,7 @@ def test_calibration_fit_correction_unstable_fit():
         m.x = np.zeros(len(x0))
         return m
 
-    with patch('indi_allsky.lens_solver.calibration.least_squares', side_effect=mock_ls):
+    with patch('scipy.optimize.least_squares', side_effect=mock_ls):
         res, reason = calibration.fitCorrection(predicted, detected, expected, radius=0.1)
         assert res is None
         assert reason == 'The proposed correction is too large or unstable.'
@@ -174,7 +174,7 @@ def test_calibration_fit_correction_successful_improvement():
         m.x = c.ravel()
         return m
 
-    with patch('indi_allsky.lens_solver.calibration.least_squares', side_effect=mock_ls), \
+    with patch('scipy.optimize.least_squares', side_effect=mock_ls), \
          patch('indi_allsky.lens_solver.calibration._safeMapping', return_value=True):
         best_tuple, reason = calibration.fitCorrection(predicted, detected, expected, radius=0.2)
         assert best_tuple is not None

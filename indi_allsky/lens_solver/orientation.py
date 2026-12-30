@@ -8,9 +8,6 @@ allowing them to vary as well would describe the same rotation twice.
 import itertools
 
 import numpy
-from scipy.optimize import least_squares
-from scipy.spatial import cKDTree
-from scipy.spatial.transform import Rotation
 
 from . import fitting
 from .projection import SIN45, predictAltAz, cameraAltAz, projectToPixels, RADIAL_MIN, RADIAL_MAX
@@ -24,6 +21,7 @@ MAX_SEEDS = 8
 
 
 def _triangles(rays):
+    from scipy.spatial import cKDTree  # lazy, keeps scipy out of the workers
     neighbors = cKDTree(rays).query(rays, k=min(PATTERN_NEIGHBORS+1, len(rays)))[1][:, 1:]
     triangles = numpy.array([(i, j, k) for i, row in enumerate(neighbors)
                              for j, k in itertools.combinations(row, 2)])
@@ -103,6 +101,9 @@ def pointingFromFit(params, latitude, longitude, timestamp, lens_altitude, point
 
 def recoverOrientation(detections, catalog, latitude, longitude, timestamp, initial, width, height, radial=None,
                        *, flip_h=False, flip_v=False):
+    from scipy.spatial.transform import Rotation  # lazy, keeps scipy out of the workers
+    from scipy.spatial import cKDTree  # lazy, keeps scipy out of the workers
+    from scipy.optimize import least_squares  # lazy, keeps scipy out of the workers
     flips = dict(flip_h=flip_h, flip_v=flip_v)
     if len(detections) < fitting.EFFECTIVE_MIN_MATCHED_STARS:
         return None
@@ -258,6 +259,7 @@ def refineLensModel(detections, catalog, latitude, longitude, timestamp, initial
 
 
 def _fitLensModel(detections, initial, width, height, project, seed, scale):
+    from scipy.optimize import least_squares  # lazy, keeps scipy out of the workers
     p = numpy.r_[initial[:6], seed]
     diameter = initial[3]
     p[3] *= scale
@@ -304,6 +306,7 @@ def _validateLensModel(fit, detections, width, height, project, pointing):
     random uncertainty and sensitivity to removing parts of the star field;
     the latter exposes systematic distortion that covariance alone can miss.
     """
+    from scipy.optimize import least_squares  # lazy, keeps scipy out of the workers
     p = fit['params']
     detections = fitting._truncateDetections(detections, width/2+p[4], height/2-p[5],
                                              fitting.MAX_DETECTED_STARS)
