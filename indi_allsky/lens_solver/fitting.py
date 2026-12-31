@@ -2,8 +2,6 @@ import collections
 import time
 
 import numpy
-from scipy.optimize import least_squares
-from scipy.spatial import cKDTree
 
 from .projection import predictAltAz
 from .projection import projectToPixels
@@ -196,6 +194,7 @@ def _truncateDetections(detections, center_x, center_y, max_count):
 def _matchStars(detections, pred_xy, radius):
     # greedy unique nearest-neighbor, closest pairs first; pairs are
     # frozen per round (least_squares needs a constant residual length)
+    from scipy.spatial import cKDTree  # lazy, keeps scipy out of the workers
     if len(detections) == 0 or len(pred_xy) == 0:
         return numpy.zeros((0,), dtype=int), numpy.zeros((0,), dtype=int)
 
@@ -417,6 +416,7 @@ class FitEngine(object):
         return len(cat_idx), rms
 
     def _fitStage(self, params, free_idx, lower, upper, radius, precomputed_alt_az=None):
+        from scipy.optimize import least_squares  # lazy, keeps scipy out of the workers
         ctx = self.ctx
         cat_idx, det_idx = self._matchAtParams(
             params, radius, precomputed_alt_az=precomputed_alt_az)
