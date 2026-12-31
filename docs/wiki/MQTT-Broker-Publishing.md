@@ -80,7 +80,7 @@ The default base topic is `indi-allsky/`. This can be overridden in the config s
 ## Local broker
 Included in the repository is a script that can quickly deploy a Mosquitto MQTT broker to your system.
 
-* **Debian Package (`.deb`)**: `sudo indi-allsky-ctl setup-mqtt`
+* **Debian Package (`.deb`)**: `indi-allsky-ctl setup-mqtt` (as your normal user, not with `sudo`)
 * **Source / Git**: `./misc/setup_mosquitto_mqtt.sh`
 
 The script will prompt for a password for the `indi-allsky` MQTT user.

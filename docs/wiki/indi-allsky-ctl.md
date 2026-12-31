@@ -378,8 +378,9 @@ indi-allsky-ctl setup-ha-discovery
 ### Setup GPS / GPSD
 Configure `gpsd` and serial GPS receivers for hardware time synchronization:
 ```bash
-sudo indi-allsky-ctl setup-gps
+indi-allsky-ctl setup-gps
 ```
+*(Run as your normal user with sudo privileges; do not run directly as root).*
 
 ### Setup WiFi Hotspot Failover
 Set up automatic WiFi hotspot fallback using NetworkManager when home WiFi is unreachable:
@@ -390,8 +391,9 @@ sudo indi-allsky-ctl setup-hotspot
 ### Setup Hardware RTC (Real-Time Clock)
 Configure an I2C DS3231 or PCF8563 real-time clock module:
 ```bash
-sudo indi-allsky-ctl setup-rtc
+indi-allsky-ctl setup-rtc
 ```
+*(Run as your normal user with sudo privileges; do not run directly as root).*
 
 ### Setup USB Drive Automount
 Configure `udisks2` rules to automatically mount external USB flash storage:
