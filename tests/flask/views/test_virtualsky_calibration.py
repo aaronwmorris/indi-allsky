@@ -13,6 +13,7 @@ from flask_sqlalchemy import SQLAlchemy
 
 from indi_allsky.exceptions import ConfigSaveException
 from indi_allsky.lens_solver.calibration import displacement
+from indi_allsky.sensor_slots import SENSOR_DEFAULTS
 from tests.flask.views.test_virtualsky import run_node
 from tests.lens_solver.test_calibration import saved_model
 from tests.flask.views.test_virtualsky_requests import endpoint, VALUES
@@ -131,7 +132,7 @@ def config_store(endpoint, request):
     scope = dict(__name__='indi_allsky.config', __package__='indi_allsky',
                  OrderedDict=OrderedDict, Path=Path, app=app, datetime=datetime,
                  timezone=timezone, ConfigSaveException=ConfigSaveException,
-                 IndiAllSkyDbUserTable=MagicMock())
+                 IndiAllSkyDbUserTable=MagicMock(), SENSOR_DEFAULTS=SENSOR_DEFAULTS)
     exec(compile(tree, str(path), 'exec'), scope)
     cls = scope['IndiAllSkyConfig']
     # Keep the real save, validation, encryption and reload paths. Only replace

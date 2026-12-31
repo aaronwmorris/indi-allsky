@@ -18,6 +18,7 @@ import pytest
 from sqlalchemy import select
 
 from indi_allsky.exceptions import ConfigSaveException
+from indi_allsky.sensor_slots import SENSOR_DEFAULTS, sensor_form_data
 
 
 @pytest.fixture
@@ -30,7 +31,8 @@ def config_endpoint(sync_env):
     config_class = next(node for node in tree.body
                         if isinstance(node, ast.ClassDef) and node.name == 'IndiAllSkyConfig')
     base_class = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'IndiAllSkyConfigBase')
-    defaults = ast.literal_eval(base_class.body[0].value.args[0])
+    defaults = eval(compile(ast.Expression(base_class.body[0].value.args[0]), str(config_source), 'eval'),
+                    {'SENSOR_DEFAULTS': SENSOR_DEFAULTS})
     methods = [node for node in config_class.body if isinstance(node, ast.FunctionDef)
                and node.name in ('_setConfigEntry', '_validateConfig', 'config')]
     config_namespace = dict(__name__='indi_allsky.config', __package__='indi_allsky',
@@ -86,7 +88,7 @@ def config_endpoint(sync_env):
     namespace = dict(__name__='indi_allsky.flask.views', __package__='indi_allsky.flask', BaseView=BaseView,
         login_required=login_required, current_user=current_user, app=flask.current_app, request=flask.request,
         admin_required=importlib.import_module('indi_allsky.flask.misc').admin_required,
-        jsonify=flask.jsonify, db=env.db, constants=env.sync.constants, ConfigSaveException=ConfigSaveException,
+        sensor_form_data=sensor_form_data, jsonify=flask.jsonify, db=env.db, constants=env.sync.constants, ConfigSaveException=ConfigSaveException,
         IndiAllskyConfigForm=lambda data: SimpleNamespace(errors={}, validate=lambda: not data.get('invalid_other_field')),
         IndiAllSkyDbTaskQueueTable=env.models.IndiAllSkyDbTaskQueueTable,
         IndiAllSkyDbConfigTable=env.models.IndiAllSkyDbConfigTable,

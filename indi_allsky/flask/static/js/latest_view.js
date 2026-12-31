@@ -2,7 +2,7 @@
 
 (() => {
     const page = document.getElementById('live-view');
-    const canvas = page.querySelector('canvas');
+    const canvas = document.getElementById('canvas');
     const overlay = document.getElementById('status-overlay');
     const message = document.getElementById('message');
     const loader = document.getElementById('latest-image-loader');
@@ -29,7 +29,7 @@
         canvas.getContext('2d').drawImage(frame, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
     }
 
-    const frames = new LiveFrameLoader(image => {
+    const frames = new LiveFrameLoader((image, entry) => {
         frame = image;
         if (canvas) {
             draw();
@@ -40,6 +40,9 @@
             image.alt = previous.alt;
             previous.replaceWith(image);
         }
+        page.querySelector('[data-live-screen]').dispatchEvent(new CustomEvent('chart-image-loaded', {
+            detail: {...entry, width: image.naturalWidth, height: image.naturalHeight},
+        }));
         transferStatus = '';
         status();
     }, issue => {
@@ -75,7 +78,7 @@
         });
 
     function fullscreen() {
-        const element = canvas || page.querySelector('[data-live-screen]');
+        const element = page.querySelector('[data-live-screen]');
         if (document.fullscreenElement || document.webkitFullscreenElement) {
             (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
         } else {

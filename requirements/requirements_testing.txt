@@ -5,6 +5,7 @@ photutils >= 1.5.0
 sep >= 1.4.1
 pyerfa >= 2.0.1.4
 numpy >= 2.1.0
+matplotlib >= 3.5.3
 opencv-python-headless >= 4.10.0.84
 scipy >= 1.11.3
 ccdproc >= 2.4.2
@@ -33,7 +34,6 @@ Flask-Login >= 0.6.3
 Authlib >= 1.7.2
 werkzeug >= 3.1.6
 simple-websocket >= 1.0.0
-is-safe-url
 certifi >= 2024.7.4
 cryptography >= 50.0.0
 bcrypt

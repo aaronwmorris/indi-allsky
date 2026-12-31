@@ -15,7 +15,7 @@
                         {{ form_config.DAYTIME_CAPTURE(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
                         <div id="DAYTIME_CAPTURE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
-                    <div class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
+                    <div id="daytime-capture-save-settings" class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300{% if not form_config.DAYTIME_CAPTURE.data %} tw:hidden{% endif %}">
                         <div class="tw:flex tw:flex-col">
                             <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.DAYTIME_CAPTURE_SAVE.label.text }}</span>
                             <span class="tw:text-[0.625rem] tw:text-base-content/40">Save daytime images</span>

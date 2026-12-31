@@ -57,3 +57,39 @@ def test_multiple_rain_gauges_keep_slots_separate_and_disable_global_aliases():
     assert list(worker.sensors_user_av[30:32]) == pytest.approx([1.2, 2.4])
     assert math.isnan(worker.sensors_user_av[constants.SENSOR_USER_RAIN_RATE])
     assert math.isnan(worker.sensors_user_av[constants.SENSOR_USER_RAIN_24H])
+
+
+@pytest.mark.parametrize('failed', ['wind', 'gauge'])
+@pytest.mark.parametrize('error_type', [SensorReadException, OSError])
+def test_rain_wind_and_wet_detection_keep_independent_aliases(failed, error_type):
+    from indi_allsky import constants
+
+    def update(name, data):
+        def read():
+            if name == failed:
+                raise error_type('read failed')
+            return data
+        return read
+
+    devices = [
+        SimpleNamespace(name='wet', slot=10, METADATA=sensors.blinka_rain_sensor_fc37.METADATA,
+                        update=update('wet', {'rain': 1, 'data': (1,)})),
+        SimpleNamespace(name='wind', slot=20, METADATA=sensors.blinka_wind_speed_sensor_wh_sp_ws01.METADATA,
+                        update=update('wind', {'wind_speed': 2.5, 'data': (2.5,)})),
+        SimpleNamespace(name='gauge', slot=30, METADATA=sensors.blinka_rain_sensor_wh_sp_rg.METADATA,
+                        update=update('gauge', {'rain_rate': 0.3, 'rain_24h': 0.6, 'data': (0.3, 0.6)})),
+    ]
+    worker = SimpleNamespace(sensors=devices, sensors_user_av=Array('f', [0.0] * 120))
+
+    SensorWorker.update_sensors(worker)
+
+    assert worker.sensors_user_av[constants.SENSOR_USER_RAIN] == 1
+    wind = worker.sensors_user_av[constants.SENSOR_USER_WIND_SPEED]
+    rate = worker.sensors_user_av[constants.SENSOR_USER_RAIN_RATE]
+    total = worker.sensors_user_av[constants.SENSOR_USER_RAIN_24H]
+    if failed == 'wind':
+        assert math.isnan(wind)
+        assert (rate, total) == pytest.approx((0.3, 0.6))
+    else:
+        assert wind == pytest.approx(2.5)
+        assert math.isnan(rate) and math.isnan(total)

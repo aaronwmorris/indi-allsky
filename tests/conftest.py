@@ -205,6 +205,20 @@ def clean_database_tables(flask_app):
         _db.session.remove()
 
 
+@pytest.fixture(autouse=True)
+def restore_default_config():
+    """Undo changes to the shared default configuration, which later tests read."""
+    import copy
+    from indi_allsky.config import IndiAllSkyConfigBase
+
+    defaults = IndiAllSkyConfigBase._base_config
+    original = copy.deepcopy(defaults)
+    yield
+    if defaults != original:
+        defaults.clear()
+        defaults.update(original)
+
+
 @pytest.fixture
 def base_config(tmp_path):
     """Return a standard full configuration dictionary for workers and processors."""
@@ -315,6 +329,8 @@ def sync_env(tmp_path, monkeypatch, request):
     base_package.BaseView = BaseView
     monkeypatch.setitem(sys.modules, base_package.__name__, base_package)
     receiver = load('indi_allsky.flask.syncapi_views', 'indi_allsky/flask/syncapi_views.py')
+    # Archive runs may exceed the request limit; its own test enables it.
+    receiver_app.config.update(SYNCAPI_INBOUND_ENABLE=True, SYNCAPI_RATE_LIMIT_REQUESTS=0)
     receiver_app.register_blueprint(receiver.bp_syncapi_allsky)
     monkeypatch.setattr(tempfile, 'tempdir', str(tmp_path))
     events = types.ModuleType('indi_allsky.events')

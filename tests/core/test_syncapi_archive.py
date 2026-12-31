@@ -1,5 +1,6 @@
 from copy import deepcopy
 from datetime import datetime, timedelta
+import importlib
 import logging
 from queue import Queue
 import ssl
@@ -628,3 +629,37 @@ def test_temporary_http_classification_preserves_automatic_upload_behavior(sync_
     expected = env.errors.ConnectionFailure if quiet else env.errors.TransferFailure
     with pytest.raises(expected, match='503'):
         client.put(local_file='camera', metadata={}, empty_file=True)
+
+
+def test_repeated_runs_and_lookups_are_not_rejected_as_replays(sync_env):
+    env = sync_env
+    entry = env.asset()
+    assert env.run()['state'] == 'complete'
+    # A lost acknowledgement repeats the same lookup within the replay window.
+    for _ in range(2):
+        entry.sync_id = None
+        env.db.session.commit()
+        result = env.run()
+        assert result['state'] == 'complete', result
+        assert result['files'] == 0 and entry.sync_id
+
+
+def test_receiver_rate_limit_pauses_the_run_instead_of_failing_it(sync_env, monkeypatch):
+    env = sync_env
+    misc = importlib.import_module('indi_allsky.flask.misc')
+    misc.reset_rate_limits()
+    env.nas.config.update(SYNCAPI_RATE_LIMIT_REQUESTS=4, SYNCAPI_RATE_LIMIT_WINDOW=60)
+    entries = [env.asset() for _ in range(5)]
+    waits = []
+
+    def wait(worker, delay):
+        waits.append(delay)
+        if sum(waits[-3:]) >= 50:  # 5 + 15 + 30 seconds: the window has passed
+            misc.reset_rate_limits()
+
+    monkeypatch.setattr(env.sync.SyncApiSyncWorker, 'wait_for_retry', wait)
+    result = env.run()
+    misc.reset_rate_limits()
+    assert result['state'] == 'complete', result
+    assert result['completed'] == 5 and all(entry.sync_id for entry in entries)
+    assert waits[:3] == [5, 15, 30]

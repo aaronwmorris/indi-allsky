@@ -16,15 +16,18 @@ import traceback
 
 import ephem
 
+from multiprocessing import Event
 from multiprocessing import Process
 #from threading import Thread
-import queue
 
 from . import constants
 from . import camera as camera_module
 
 from .utils import IndiAllSkyDateCalcs
 from .utils import IndiAllSkyExposureUtils
+from .capture_state import CameraCapabilities
+from .capture_state import restore_camera_geometry
+from .capture_control import drain_worker_control_queue
 
 from .flask.models import TaskQueueQueue
 from .flask.models import TaskQueueState
@@ -45,6 +48,7 @@ from .flask import db
 from .flask.miscDb import miscDb
 
 from sqlalchemy.orm.exc import MultipleResultsFound
+from sqlalchemy.orm.exc import NoResultFound
 
 
 app = create_app()
@@ -226,6 +230,8 @@ class CaptureWorker(Process):
 
         self.name = 'Capture-{0:d}'.format(idx)
 
+        self.camera_ready = Event()  # set when the camera is initialized
+
         self.config = config
         self.error_q = error_q
         self.capture_q = capture_q
@@ -324,6 +330,18 @@ class CaptureWorker(Process):
         raise TimeOutException()
 
 
+    def _processCaptureControlQueue(self):
+        stop_requested, time_offset, unknown_actions = drain_worker_control_queue(
+            self.capture_q,
+        )
+        if stop_requested:
+            self._shutdown = True
+        if time_offset is not None:
+            self.update_time_offset = time_offset
+        for action in unknown_actions:
+            logger.error('Unknown action: %s', str(action))
+
+
     def run(self):
         configure_worker_logging()
 
@@ -364,6 +382,11 @@ class CaptureWorker(Process):
             self._initialize()
 
             self._pre_run_tasks()
+
+            # initial exposures and settings can change the frame again
+            self._restoreDarkCaptureGeometry(finished=True)
+
+            self.camera_ready.set()
 
 
         next_frame_time = time.time()  # start immediately
@@ -413,18 +436,7 @@ class CaptureWorker(Process):
                 return
 
 
-            try:
-                c_dict = self.capture_q.get(False)
-
-                if c_dict.get('stop'):
-                    self._shutdown = True
-                elif c_dict.get('settime'):
-                    self.update_time_offset = int(c_dict['settime'])
-                else:
-                    logger.error('Unknown action: %s', str(c_dict))
-
-            except queue.Empty:
-                pass
+            self._processCaptureControlQueue()
 
 
             self.detectNight()
@@ -615,6 +627,11 @@ class CaptureWorker(Process):
                 while True:
                     time.sleep(0.05)
 
+                    # A maintenance handoff may be accepted while the current
+                    # exposure is still running.  Latch that request now and
+                    # drain only after the camera reports ready.
+                    self._processCaptureControlQueue()
+
                     now_time = time.time()
                     if now_time >= loop_end:
                         break
@@ -747,6 +764,13 @@ class CaptureWorker(Process):
 
 
                         self.capture_pre_hook()
+
+                        # The pre-hook may take long enough for maintenance to
+                        # be accepted.  Never start another exposure after the
+                        # stop request has reached this worker.
+                        self._processCaptureControlQueue()
+                        if self._shutdown:
+                            continue
 
 
                         frame_start_time = now_time
@@ -1018,6 +1042,8 @@ class CaptureWorker(Process):
         # configuration needs to be performed before getting CCD_INFO
         self.indiclient.configureCcdDevice(self.indi_config)  # night config by default
 
+        self._restoreDarkCaptureGeometry()
+
 
         # Get Properties
         #ccd_properties = self.indiclient.getCcdDeviceProperties()
@@ -1114,6 +1140,10 @@ class CaptureWorker(Process):
         }
 
 
+        camera_capabilities = CameraCapabilities.from_ccd_info(ccd_info)
+        camera_metadata['data']['camera_capabilities'] = camera_capabilities.to_dict()
+
+
         # virtualsky
         camera_metadata['data']['vs_pointing_azimuth'] = self.config.get('VIRTUALSKY', {}).get('POINTING_AZIMUTH', 0.0)
         calibration = self.config.get('VIRTUALSKY', {}).get('CALIBRATION')
@@ -1153,24 +1183,9 @@ class CaptureWorker(Process):
 
 
         # Charts
-        camera_metadata['data']['custom_chart_1_key'] = self.config.get('CHARTS', {}).get('CUSTOM_SLOT_1', 'sensor_user_10')
-        camera_metadata['data']['custom_chart_1_min'] = self.config.get('CHARTS', {}).get('CUSTOM_SLOT_1_MIN', 0.0)
-        camera_metadata['data']['custom_chart_2_key'] = self.config.get('CHARTS', {}).get('CUSTOM_SLOT_2', 'sensor_user_11')
-        camera_metadata['data']['custom_chart_2_min'] = self.config.get('CHARTS', {}).get('CUSTOM_SLOT_2_MIN', 0.0)
-        camera_metadata['data']['custom_chart_3_key'] = self.config.get('CHARTS', {}).get('CUSTOM_SLOT_3', 'sensor_user_12')
-        camera_metadata['data']['custom_chart_3_min'] = self.config.get('CHARTS', {}).get('CUSTOM_SLOT_3_MIN', 0.0)
-        camera_metadata['data']['custom_chart_4_key'] = self.config.get('CHARTS', {}).get('CUSTOM_SLOT_4', 'sensor_user_13')
-        camera_metadata['data']['custom_chart_4_min'] = self.config.get('CHARTS', {}).get('CUSTOM_SLOT_4_MIN', 0.0)
-        camera_metadata['data']['custom_chart_5_key'] = self.config.get('CHARTS', {}).get('CUSTOM_SLOT_5', 'sensor_user_14')
-        camera_metadata['data']['custom_chart_5_min'] = self.config.get('CHARTS', {}).get('CUSTOM_SLOT_5_MIN', 0.0)
-        camera_metadata['data']['custom_chart_6_key'] = self.config.get('CHARTS', {}).get('CUSTOM_SLOT_6', 'sensor_user_15')
-        camera_metadata['data']['custom_chart_6_min'] = self.config.get('CHARTS', {}).get('CUSTOM_SLOT_6_MIN', 0.0)
-        camera_metadata['data']['custom_chart_7_key'] = self.config.get('CHARTS', {}).get('CUSTOM_SLOT_7', 'sensor_user_16')
-        camera_metadata['data']['custom_chart_7_min'] = self.config.get('CHARTS', {}).get('CUSTOM_SLOT_7_MIN', 0.0)
-        camera_metadata['data']['custom_chart_8_key'] = self.config.get('CHARTS', {}).get('CUSTOM_SLOT_8', 'sensor_user_17')
-        camera_metadata['data']['custom_chart_8_min'] = self.config.get('CHARTS', {}).get('CUSTOM_SLOT_8_MIN', 0.0)
-        camera_metadata['data']['custom_chart_9_key'] = self.config.get('CHARTS', {}).get('CUSTOM_SLOT_9', 'sensor_user_18')
-        camera_metadata['data']['custom_chart_9_min'] = self.config.get('CHARTS', {}).get('CUSTOM_SLOT_9_MIN', 0.0)
+        from .charts import chart_metadata
+
+        camera_metadata['data'].update(chart_metadata(self.config))
 
 
         try:
@@ -1328,7 +1343,8 @@ class CaptureWorker(Process):
 
         config_night_gain = math.floor(float(self.config['CCD_CONFIG']['NIGHT']['GAIN']) * 1000) / 1000
         config_moonmode_gain = math.floor(float(self.config['CCD_CONFIG']['MOONMODE']['GAIN']) * 1000) / 1000
-        config_day_gain = math.ceil(float(self.config['CCD_CONFIG']['DAY']['GAIN']) * 1000) / 1000
+        # 16.1 * 1000 is 16100.000000000002, which must not become 16.101
+        config_day_gain = math.ceil(round(float(self.config['CCD_CONFIG']['DAY']['GAIN']) * 1000, 6)) / 1000
         config_sqm_gain = math.floor(float(self.config.get('CAMERA_SQM', {}).get('GAIN', 10.0)) * 1000) / 1000
 
 
@@ -1379,6 +1395,11 @@ class CaptureWorker(Process):
         else:
             gain_sqm = config_sqm_gain
 
+
+        gain_normalizer = CameraCapabilities.from_ccd_info(ccd_info).snap_gain
+        gain_night, gain_moonmode, gain_day, gain_sqm = map(
+            gain_normalizer, (gain_night, gain_moonmode, gain_day, gain_sqm),
+        )
 
         # Validate binning settings
         ccd_min_binning = int(ccd_info['BINNING_INFO']['min'])
@@ -1477,7 +1498,11 @@ class CaptureWorker(Process):
                 last_camera_sqm_adu = last_image.data.get('sensor_user_9', 0.0)
 
 
-                if not isinstance(last_image.temp, type(None)):
+                if (
+                        last_image.temp is not None
+                        and math.isfinite(float(last_image.temp))
+                        and -100.0 <= float(last_image.temp) <= 100.0
+                ):
                     # some cameras only report temperature after taking an exposure
                     # seed the temperature before an exposure is taken
                     self.indiclient.ccd_temp = last_image.temp
@@ -1545,6 +1570,7 @@ class CaptureWorker(Process):
         logger.info('Default CCD exposure: %0.6f', ccd_exposure_default)
 
 
+        ccd_gain_default = gain_normalizer(ccd_gain_default)
         self._expUtils.GAIN_CURRENT = ccd_gain_default
         self._expUtils.GAIN_NEXT = ccd_gain_default
 
@@ -1618,10 +1644,40 @@ class CaptureWorker(Process):
         self.upload_q.put({'task_id' : upload_task.id})
 
 
+    def _restoreDarkCaptureGeometry(self, finished=False):
+        """Undo the frame and binning of a dark capture that could not do so itself."""
+        try:
+            restore = json.loads(self._miscDb.getState('DARK_CAPTURE_RESTORE'))
+        except (NoResultFound, TypeError, ValueError):
+            return
+
+        if restore.get('camera_name') != self.camera_name:
+            return  # keep it for the camera it belongs to
+
+        try:
+            restore_camera_geometry(self.indiclient, restore['geometry'])
+        except Exception as e:
+            # Images with a wrong frame are visible and can be fixed. A worker
+            # that never starts again cannot.
+            logger.error('Unable to restore the camera frame after dark capture: %s', str(e))
+            self._miscDb.addNotification(
+                NotificationCategory.CAMERA,
+                'dark_capture_restore',
+                'The camera frame could not be restored after dark capture. Restart the camera and check the image size.',
+                expire=timedelta(hours=24),
+            )
+
+        if finished:
+            self._miscDb.removeState('DARK_CAPTURE_RESTORE')
+
+
     def _pre_run_tasks(self):
         # Tasks that need to be run before the main program loop
 
-        # Update status
+        # Publish a fresh heartbeat with the running state.  A restarted capture
+        # worker may otherwise inherit a watchdog timestamp that expired while a
+        # supervised maintenance task had the camera stopped.
+        self._miscDb.setState('WATCHDOG', int(time.time()))
         self._miscDb.setState('STATUS', constants.STATUS_RUNNING)
 
         if self.camera_server in ['indi_rpicam']:
@@ -2444,179 +2500,32 @@ class CaptureWorker(Process):
         import psutil
         from .devices import sensors as indi_allsky_sensors
 
-        temp_sensor__a_classname = self.config.get('TEMP_SENSOR', {}).get('A_CLASSNAME', '')
-        temp_sensor__a_label = self.config.get('TEMP_SENSOR', {}).get('A_LABEL', 'Sensor A')
-        temp_sensor__a_user_var_slot = self.config.get('TEMP_SENSOR', {}).get('A_USER_VAR_SLOT', 'sensor_user_10')
-        temp_sensor__a_title_template = self.config.get('TEMP_SENSOR', {}).get('A_TITLE_TEMPLATE', '{name:s} - {label:s} - {probe:s}')
-        temp_sensor__a_pin_1_name = self.config.get('TEMP_SENSOR', {}).get('A_PIN_1', '')
+        from .sensor_slots import SENSOR_DEFAULTS, sensor_reading_count, sensor_slot_index
 
-        temp_sensor__b_classname = self.config.get('TEMP_SENSOR', {}).get('B_CLASSNAME', '')
-        temp_sensor__b_label = self.config.get('TEMP_SENSOR', {}).get('B_LABEL', 'Sensor B')
-        temp_sensor__b_user_var_slot = self.config.get('TEMP_SENSOR', {}).get('B_USER_VAR_SLOT', 'sensor_user_20')
-        temp_sensor__b_title_template = self.config.get('TEMP_SENSOR', {}).get('B_TITLE_TEMPLATE', '{name:s} - {label:s} - {probe:s}')
-        temp_sensor__b_pin_1_name = self.config.get('TEMP_SENSOR', {}).get('B_PIN_1', '')
-
-        temp_sensor__c_classname = self.config.get('TEMP_SENSOR', {}).get('C_CLASSNAME', '')
-        temp_sensor__c_label = self.config.get('TEMP_SENSOR', {}).get('C_LABEL', 'Sensor C')
-        temp_sensor__c_user_var_slot = self.config.get('TEMP_SENSOR', {}).get('C_USER_VAR_SLOT', 'sensor_user_30')
-        temp_sensor__c_title_template = self.config.get('TEMP_SENSOR', {}).get('C_TITLE_TEMPLATE', '{name:s} - {label:s} - {probe:s}')
-        temp_sensor__c_pin_1_name = self.config.get('TEMP_SENSOR', {}).get('C_PIN_1', '')
-
-        temp_sensor__d_classname = self.config.get('TEMP_SENSOR', {}).get('D_CLASSNAME', '')
-        temp_sensor__d_label = self.config.get('TEMP_SENSOR', {}).get('D_LABEL', 'Sensor D')
-        temp_sensor__d_user_var_slot = self.config.get('TEMP_SENSOR', {}).get('D_USER_VAR_SLOT', 'sensor_user_40')
-        temp_sensor__d_title_template = self.config.get('TEMP_SENSOR', {}).get('D_TITLE_TEMPLATE', '{name:s} - {label:s} - {probe:s}')
-        temp_sensor__d_pin_1_name = self.config.get('TEMP_SENSOR', {}).get('D_PIN_1', '')
-
-        temp_sensor__e_classname = self.config.get('TEMP_SENSOR', {}).get('E_CLASSNAME', '')
-        temp_sensor__e_label = self.config.get('TEMP_SENSOR', {}).get('E_LABEL', 'Sensor E')
-        temp_sensor__e_user_var_slot = self.config.get('TEMP_SENSOR', {}).get('E_USER_VAR_SLOT', 'sensor_user_50')
-        temp_sensor__e_title_template = self.config.get('TEMP_SENSOR', {}).get('E_TITLE_TEMPLATE', '{name:s} - {label:s} - {probe:s}')
-        temp_sensor__e_pin_1_name = self.config.get('TEMP_SENSOR', {}).get('E_PIN_1', '')
-
-        temp_sensor__f_classname = self.config.get('TEMP_SENSOR', {}).get('F_CLASSNAME', '')
-        temp_sensor__f_label = self.config.get('TEMP_SENSOR', {}).get('F_LABEL', 'Sensor F')
-        temp_sensor__f_user_var_slot = self.config.get('TEMP_SENSOR', {}).get('F_USER_VAR_SLOT', 'sensor_user_55')
-        temp_sensor__f_title_template = self.config.get('TEMP_SENSOR', {}).get('F_TITLE_TEMPLATE', '{name:s} - {label:s} - {probe:s}')
-        temp_sensor__f_pin_1_name = self.config.get('TEMP_SENSOR', {}).get('F_PIN_1', '')
-
-
-        ### Sensor A
-        if temp_sensor__a_classname:
+        settings = self.config.get('TEMP_SENSOR', {})
+        for letter, defaults in SENSOR_DEFAULTS.items():
+            classname = settings.get(letter + '_CLASSNAME', '')
+            if not classname:
+                continue
             try:
-                temp_sensor__a_class = getattr(indi_allsky_sensors, temp_sensor__a_classname)
-                sensor_a_index = constants.SENSOR_INDEX_MAP[str(temp_sensor__a_user_var_slot)]
-                temp_sensor__a_labels = temp_sensor__a_class.get_labels(temp_sensor__a_pin_1_name)
-
-                for x in range(temp_sensor__a_class.METADATA['count']):
+                sensor_class = getattr(indi_allsky_sensors, classname)
+                count = sensor_reading_count(sensor_class)
+                sensor_index = sensor_slot_index(settings.get(letter + '_USER_VAR_SLOT', defaults['USER_VAR_SLOT']))
+                labels = sensor_class.get_labels(settings.get(letter + '_PIN_1', ''))
+                if not isinstance(labels, (tuple, list)) or len(labels) < count:
+                    raise ValueError('Driver labels must cover each reading')
+                for x in range(count):
                     try:
-                        sensor_label_data = {
-                            'name'  : temp_sensor__a_class.METADATA['name'],
-                            'label' : temp_sensor__a_label,
-                            'probe' : temp_sensor__a_labels[x],
+                        label_data = {
+                            'name': sensor_class.METADATA['name'],
+                            'label': settings.get(letter + '_LABEL', defaults['LABEL']),
+                            'probe': labels[x],
                         }
-
-                        self.SENSOR_SLOTS[sensor_a_index + x][1] = temp_sensor__a_title_template.format(**sensor_label_data)
+                        self.SENSOR_SLOTS[sensor_index + x][1] = settings.get(letter + '_TITLE_TEMPLATE', defaults['TITLE_TEMPLATE']).format(**label_data)
                     except IndexError:
                         logger.error('Not enough slots for sensor values')
-                        pass
-            except AttributeError:
-                logger.error('Unknown sensor class: %s', temp_sensor__a_classname)
-
-
-        ### Sensor B
-        if temp_sensor__b_classname:
-            try:
-                temp_sensor__b_class = getattr(indi_allsky_sensors, temp_sensor__b_classname)
-                sensor_b_index = constants.SENSOR_INDEX_MAP[str(temp_sensor__b_user_var_slot)]
-                temp_sensor__b_labels = temp_sensor__b_class.get_labels(temp_sensor__b_pin_1_name)
-
-                for x in range(temp_sensor__b_class.METADATA['count']):
-                    try:
-                        sensor_label_data = {
-                            'name'  : temp_sensor__b_class.METADATA['name'],
-                            'label' : temp_sensor__b_label,
-                            'probe' : temp_sensor__b_labels[x],
-                        }
-
-                        self.SENSOR_SLOTS[sensor_b_index + x][1] = temp_sensor__b_title_template.format(**sensor_label_data)
-                    except IndexError:
-                        logger.error('Not enough slots for sensor values')
-                        pass
-            except AttributeError:
-                logger.error('Unknown sensor class: %s', temp_sensor__b_classname)
-
-
-        ### Sensor C
-        if temp_sensor__c_classname:
-            try:
-                temp_sensor__c_class = getattr(indi_allsky_sensors, temp_sensor__c_classname)
-                sensor_c_index = constants.SENSOR_INDEX_MAP[str(temp_sensor__c_user_var_slot)]
-                temp_sensor__c_labels = temp_sensor__c_class.get_labels(temp_sensor__c_pin_1_name)
-
-                for x in range(temp_sensor__c_class.METADATA['count']):
-                    try:
-                        sensor_label_data = {
-                            'name'  : temp_sensor__c_class.METADATA['name'],
-                            'label' : temp_sensor__c_label,
-                            'probe' : temp_sensor__c_labels[x],
-                        }
-
-                        self.SENSOR_SLOTS[sensor_c_index + x][1] = temp_sensor__c_title_template.format(**sensor_label_data)
-                    except IndexError:
-                        logger.error('Not enough slots for sensor values')
-                        pass
-            except AttributeError:
-                logger.error('Unknown sensor class: %s', temp_sensor__c_classname)
-
-
-        ### Sensor D
-        if temp_sensor__d_classname:
-            try:
-                temp_sensor__d_class = getattr(indi_allsky_sensors, temp_sensor__d_classname)
-                sensor_d_index = constants.SENSOR_INDEX_MAP[str(temp_sensor__d_user_var_slot)]
-                temp_sensor__d_labels = temp_sensor__d_class.get_labels(temp_sensor__d_pin_1_name)
-
-                for x in range(temp_sensor__d_class.METADATA['count']):
-                    try:
-                        sensor_label_data = {
-                            'name'  : temp_sensor__d_class.METADATA['name'],
-                            'label' : temp_sensor__d_label,
-                            'probe' : temp_sensor__d_labels[x],
-                        }
-
-                        self.SENSOR_SLOTS[sensor_d_index + x][1] = temp_sensor__d_title_template.format(**sensor_label_data)
-                    except IndexError:
-                        logger.error('Not enough slots for sensor values')
-                        pass
-            except AttributeError:
-                logger.error('Unknown sensor class: %s', temp_sensor__d_classname)
-
-
-        ### Sensor E
-        if temp_sensor__e_classname:
-            try:
-                temp_sensor__e_class = getattr(indi_allsky_sensors, temp_sensor__e_classname)
-                sensor_e_index = constants.SENSOR_INDEX_MAP[str(temp_sensor__e_user_var_slot)]
-                temp_sensor__e_labels = temp_sensor__e_class.get_labels(temp_sensor__e_pin_1_name)
-
-                for x in range(temp_sensor__e_class.METADATA['count']):
-                    try:
-                        sensor_label_data = {
-                            'name'  : temp_sensor__e_class.METADATA['name'],
-                            'label' : temp_sensor__e_label,
-                            'probe' : temp_sensor__e_labels[x],
-                        }
-
-                        self.SENSOR_SLOTS[sensor_e_index + x][1] = temp_sensor__e_title_template.format(**sensor_label_data)
-                    except IndexError:
-                        logger.error('Not enough slots for sensor values')
-                        pass
-            except AttributeError:
-                logger.error('Unknown sensor class: %s', temp_sensor__e_classname)
-
-
-        ### Sensor F
-        if temp_sensor__f_classname:
-            try:
-                temp_sensor__f_class = getattr(indi_allsky_sensors, temp_sensor__f_classname)
-                sensor_f_index = constants.SENSOR_INDEX_MAP[str(temp_sensor__f_user_var_slot)]
-                temp_sensor__f_labels = temp_sensor__f_class.get_labels(temp_sensor__f_pin_1_name)
-
-                for x in range(temp_sensor__f_class.METADATA['count']):
-                    try:
-                        sensor_label_data = {
-                            'name'  : temp_sensor__f_class.METADATA['name'],
-                            'label' : temp_sensor__f_label,
-                            'probe' : temp_sensor__f_labels[x],
-                        }
-
-                        self.SENSOR_SLOTS[sensor_f_index + x][1] = temp_sensor__f_title_template.format(**sensor_label_data)
-                    except IndexError:
-                        logger.error('Not enough slots for sensor values')
-                        pass
-            except AttributeError:
-                logger.error('Unknown sensor class: %s', temp_sensor__f_classname)
+            except (AttributeError, KeyError, TypeError, ValueError) as e:
+                logger.error('Error building labels for sensor %s (%s): %s', letter, classname, str(e))
 
 
         # Set system temp names
@@ -2638,4 +2547,3 @@ class CaptureWorker(Process):
 
         for x, label in enumerate(temp_label_list[:50]):  # limit to 50
             self.SENSOR_SLOTS[x + 80][1] = '{0:s}'.format(label)
-

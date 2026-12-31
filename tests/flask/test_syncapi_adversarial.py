@@ -8,11 +8,14 @@ import os
 from pathlib import Path
 import subprocess
 import time
+import uuid
 
 import pytest
 
 
 def signed(env, route, metadata, *, header=None, bucket_offset=0, method='POST', media=None):
+    if isinstance(metadata, dict):
+        metadata = dict(metadata, nonce=uuid.uuid4().hex)  # a repeated signature is a replay
     payload = metadata if isinstance(metadata, bytes) else json.dumps(metadata).encode()
     digest = hmac.new(b'test-api-key', str(math.floor(time.time() / 300) + bucket_offset).encode() + payload,
                       hashlib.sha3_512).hexdigest()

@@ -36,12 +36,15 @@ def test_streamed_media_survives_delimiter_splits(sync_env, monkeypatch, tmp_pat
         _, files = MultiPartParser(buffer_size=chunk_size).parse(io.BytesIO(body), BOUNDARY.encode(), len(body))
         try:
             assert files['media'].read() == media
-            assert files['metadata'].read() == json.dumps(metadata).encode()
+            received = json.loads(files['metadata'].read())
+            nonces.append(received.pop('nonce'))
+            assert received == metadata
         finally:
             for part in files.values():
                 part.close()
         return SimpleNamespace(status_code=200, text='{"id": 1}')
 
+    nonces = []
     monkeypatch.setattr(env.transport.requests, 'put', receive)
     # Sweep both the media delimiter and the final closing delimiter across
     # read boundaries, including binary files with legitimate CR/LF endings.
@@ -50,6 +53,7 @@ def test_streamed_media_survives_delimiter_splits(sync_env, monkeypatch, tmp_pat
         path.write_bytes(media)
         metadata = {'type': 1}
         assert client.put(local_file=path, metadata=metadata, empty_file=False)['id'] == 1
+    assert len(set(nonces)) == 512  # every request has its own signature
 
 
 @pytest.mark.parametrize('kind', ['panoramaimage', 'video'])

@@ -2,6 +2,7 @@ from .generic import GenericFileTransfer
 from .exceptions import AuthenticationFailure
 from .exceptions import ConnectionFailure
 from .exceptions import CertificateValidationFailure
+from .exceptions import RateLimitFailure
 from .exceptions import TransferFailure
 #from .exceptions import PermissionFailure
 
@@ -18,6 +19,7 @@ import json
 import hashlib
 import hmac
 import logging
+import uuid
 
 
 requests.packages.urllib3.disable_warnings(requests.packages.urllib3.exceptions.InsecureRequestWarning)
@@ -128,7 +130,9 @@ class requests_syncapi_v1(GenericFileTransfer):
                 metadata['file_size'] = 0
 
 
-        json_metadata = json.dumps(metadata)
+        # The receiver refuses a signature it has already seen. Retries and
+        # repeated lookups send the same metadata, so make every request unique.
+        json_metadata = json.dumps(dict(metadata, nonce=uuid.uuid4().hex))
         f_metadata = io.StringIO(json_metadata)
 
 
@@ -243,7 +247,8 @@ class requests_syncapi_v1(GenericFileTransfer):
         # Use the archive worker's bounded retries and lookup-before-resend path
         # for these responses too. Keep legacy automatic-upload handling intact.
         if (self.quiet or kwargs.get('availability_probe')) and r.status_code in (429, 500, 502, 503, 504):
-            raise ConnectionFailure('Receiver is temporarily unavailable (HTTP {0:d}).'.format(r.status_code))
+            failure = RateLimitFailure if r.status_code == 429 else ConnectionFailure
+            raise failure('Receiver is temporarily unavailable (HTTP {0:d}).'.format(r.status_code))
 
         if kwargs.get('availability_probe'):
             try:

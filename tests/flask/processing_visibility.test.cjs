@@ -17,6 +17,52 @@ function extractFunction(name) {
     return match;
 }
 
+test('all sensor slots share GPIO I2C address handling', () => {
+    const elements = new Map();
+    const $ = selector => {
+        if (!elements.has(selector)) {
+            elements.set(selector, {
+                value: '', disabled: false, handlers: [], errorsHidden: false,
+                val() { return this.value; },
+                on(event, handler) { this.handlers.push(handler); return this; },
+                prop(name, value) { this[name] = value; return this; },
+                toggleClass() { return this; },
+                removeClass() { return this; },
+                hide() { this.errorsHidden = true; return this; },
+            });
+        }
+        return elements.get(selector);
+    };
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const gpioSensors = [
+        'blinka_rain_sensor_fc37',
+        'blinka_rain_sensor_wh_sp_rg',
+        'blinka_wind_speed_sensor_wh_sp_ws01',
+    ];
+    const start = source.indexOf('function updateSensorI2cAddressState(');
+    const end = source.indexOf("$('#form_config').on('submit'", start);
+    assert.ok(start >= 0 && end > start);
+    assert.equal((source.match(/function updateSensorI2cAddressState\(/g) || []).length, 1);
+    const setup = source.slice(start, end)
+        .replace('{{ form_config.non_i2c_sensors|tojson }}', JSON.stringify(gpioSensors))
+        .replace('{{ form_config.sensor_letters|tojson }}', JSON.stringify(letters));
+    vm.runInNewContext(setup, { $ });
+    for (const letter of letters) {
+        const sensor = $(`#TEMP_SENSOR__${letter}_CLASSNAME`);
+        const address = $(`#TEMP_SENSOR__${letter}_I2C_ADDRESS`);
+        assert.equal(sensor.handlers.length, 1);
+        for (const classname of gpioSensors) {
+            sensor.value = classname;
+            sensor.handlers[0]();
+            assert.equal(address.disabled, true);
+            assert.equal($(`#TEMP_SENSOR__${letter}_I2C_ADDRESS-error`).errorsHidden, true);
+        }
+        sensor.value = 'blinka_temp_sensor_bme280_i2c';
+        sensor.handlers[0]();
+        assert.equal(address.disabled, false);
+    }
+});
+
 function createPage(
     method = 'template',
     circularEnabled = false,
@@ -376,6 +422,70 @@ test('validation reveals a field in a hidden group', () => {
     assert.equal(group.visible, true);
 });
 
+test('GPIO sensors share one I2C handler and wind visibility remains independent', () => {
+    const script = source.match(/<script>\s*([\s\S]*?)<\/script>/)[1]
+        .replace(/\{\{[\s\S]*?\}\}/g, 'null')
+        .replace(/\{%[\s\S]*?%\}/g, '');
+    assert.doesNotThrow(() => new vm.Script(script));
+
+    const elements = new Map();
+    const $ = selector => {
+        if (!elements.has(selector)) {
+            elements.set(selector, {
+                value: '', visible: true, handlers: [], disabled: false,
+                data: () => 'blinka_wind_speed_sensor_wh_sp_ws01',
+                val() { return this.value; },
+                on(event, handler) { this.handlers.push(handler); return this; },
+                toggleClass(name, hidden) { if (name === 'tw:hidden') this.visible = !hidden; return this; },
+                prop(name, value) { this[name] = value; return this; },
+                removeClass() { this.visible = true; return this; },
+                hide() { this.visible = false; return this; },
+                parents() { return $('#denoise-strength-settings'); },
+            });
+        }
+        return elements.get(selector);
+    };
+    const settings = $('#windspeed-sensor-settings');
+    const fields = { IMAGE_DENOISE_STRENGTH: { input: $('#IMAGE_DENOISE_STRENGTH') } };
+    const start = source.indexOf('function updateWindSpeedSensorVisibility()');
+    const end = source.indexOf("$('#form_config').on('submit'", start);
+    assert.ok(start >= 0 && end > start);
+    assert.equal((source.match(/function updateSensorI2cAddressState\(/g) || []).length, 1);
+    const gpioSensors = [
+        'blinka_rain_sensor_fc37',
+        'blinka_rain_sensor_wh_sp_rg',
+        'blinka_wind_speed_sensor_wh_sp_ws01',
+    ];
+    const setup = source.slice(start, end)
+        .replace('{{ form_config.non_i2c_sensors|tojson }}', JSON.stringify(gpioSensors))
+        .replaceAll('{{ form_config.sensor_letters|tojson }}', JSON.stringify('ABCDEFGHIJKLMNOPQRSTUVWXYZ'));
+    const context = vm.createContext({ $, fields });
+    vm.runInContext(setup, context);
+
+    assert.equal(settings.visible, false);
+    for (const slot of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
+        const input = $(`#TEMP_SENSOR__${slot}_CLASSNAME`);
+        const address = $(`#TEMP_SENSOR__${slot}_I2C_ADDRESS`);
+        assert.equal(input.handlers.length, 2);
+        for (const sensor of gpioSensors) {
+            input.value = sensor;
+            input.handlers.forEach(handler => handler());
+            assert.equal(address.disabled, true);
+            assert.equal(settings.visible, sensor === gpioSensors[2]);
+        }
+        input.value = 'blinka_temp_sensor_bme280_i2c';
+        input.handlers.forEach(handler => handler());
+        assert.equal(settings.visible, false);
+        assert.equal(address.disabled, false);
+        input.value = '';
+    }
+    const denoiseSettings = $('#denoise-strength-settings');
+    denoiseSettings.visible = false;
+    context.revealErroredFields({ IMAGE_DENOISE_STRENGTH: ['Invalid value'] });
+    assert.equal(denoiseSettings.visible, true);
+    assert.equal(settings.visible, false);
+});
+
 test('conditional processing settings survive simulated save and reload', () => {
     const first = createPage('sep', true, true);
     first.apply('sep');
@@ -488,5 +598,108 @@ test('night color hides the day parent without changing its bilateral selection'
         page.nightColor();
         assert.equal(page.$('#day-processing-settings').visible, true);
         assert.equal(page.$('#bilateral-settings-day').visible, dayMethod === 'bilateral');
+    }
+});
+
+
+test('daytime capture toggles preserve the image-saving preference and dependencies', () => {
+    const elements = new Map();
+    const $ = selector => {
+        if (!elements.has(selector)) {
+            elements.set(selector, {
+                checked: false,
+                disabled: false,
+                readonly: false,
+                visible: true,
+                prop(name, value) {
+                    if (arguments.length > 1) { this[name] = value; return this; }
+                    return this[name];
+                },
+                toggleClass(className, hidden) {
+                    assert.equal(className, 'tw:hidden');
+                    this.visible = !hidden;
+                    return this;
+                },
+                removeAttr() { this.disabled = false; this.readonly = false; return this; },
+                attr() { this.disabled = true; this.readonly = true; return this; },
+            });
+        }
+        return elements.get(selector);
+    };
+    const context = vm.createContext({ $ });
+    for (const name of ['updateDaytimeTimelapseVisibility', 'updateDaytimeTimelapseControlState']) {
+        const match = extractFunction(name);
+        vm.runInContext(`fn = function${match[0].slice(match[0].indexOf('('))}`, context);
+        context[name] = context.fn;
+    }
+
+    const capture = $('#DAYTIME_CAPTURE');
+    const save = $('#DAYTIME_CAPTURE_SAVE');
+    const globalTimelapse = $('#TIMELAPSE_ENABLE');
+    const daytimeTimelapse = $('#DAYTIME_TIMELAPSE');
+    const overrides = $('#daytime-timelapse-overrides');
+
+    const captureHandlerStart = source.indexOf(
+        "$('#DAYTIME_CAPTURE').on('change', function() {",
+    );
+    const captureHandlerBodyStart = source.indexOf('{', captureHandlerStart) + 1;
+    const captureHandlerEnd = source.indexOf('\n});', captureHandlerBodyStart);
+    assert.ok(captureHandlerStart >= 0 && captureHandlerEnd > captureHandlerBodyStart);
+    const captureHandlerBody = source.slice(captureHandlerBodyStart, captureHandlerEnd);
+    const onCaptureChange = vm.runInNewContext(
+        `(function() {${captureHandlerBody}\n})`,
+        {
+            $,
+            updateDaytimeCaptureVisibility() {},
+            updateDaytimeTimelapseControlState: context.updateDaytimeTimelapseControlState,
+        },
+    );
+
+    // Disabling and re-enabling capture must not change the saved preference.
+    capture.checked = true;
+    save.checked = false;
+    onCaptureChange();
+    assert.equal(save.checked, false);
+    assert.equal(save.disabled, false);
+    capture.checked = false;
+    onCaptureChange();
+    assert.equal(save.checked, false);
+    assert.equal(save.disabled, true);
+    capture.checked = true;
+    onCaptureChange();
+    assert.equal(save.checked, false);
+    assert.equal(save.disabled, false);
+
+    // The overrides depend on capture + saving, not automatic timelapse.
+    globalTimelapse.checked = false;
+    context.updateDaytimeTimelapseVisibility();
+    assert.equal(overrides.visible, false);
+    save.checked = true;
+    context.updateDaytimeTimelapseVisibility();
+    assert.equal(overrides.visible, true);
+    context.updateDaytimeTimelapseControlState();
+    assert.equal(daytimeTimelapse.disabled, true);
+
+    // Every prerequisite combination must set visibility and control state
+    // without clearing the user's daytime timelapse selection.
+    daytimeTimelapse.checked = true;
+    for (const captureEnabled of [false, true]) {
+        for (const saveEnabled of [false, true]) {
+            for (const timelapseEnabled of [false, true]) {
+                capture.checked = captureEnabled;
+                save.checked = saveEnabled;
+                globalTimelapse.checked = timelapseEnabled;
+                context.updateDaytimeTimelapseVisibility();
+                context.updateDaytimeTimelapseControlState();
+
+                assert.equal(overrides.visible, captureEnabled && saveEnabled);
+                assert.equal(save.disabled, !captureEnabled);
+                assert.equal(
+                    daytimeTimelapse.disabled,
+                    !(captureEnabled && saveEnabled && timelapseEnabled),
+                );
+                assert.equal(daytimeTimelapse.checked, true);
+            }
+        }
     }
 });
