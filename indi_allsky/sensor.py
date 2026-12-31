@@ -169,6 +169,9 @@ class SensorWorker(Process):
         signal.signal(signal.SIGINT, self.sigint_handler_worker)
         #signal.signal(signal.SIGALRM, self.sigalarm_handler_worker)
 
+        from .otel import init_otel
+        init_otel(service_name='indi-allsky', component='sensor-worker', loggers=[logger])
+
 
         ### use this as a method to log uncaught exceptions
         try:
@@ -477,6 +480,10 @@ class SensorWorker(Process):
 
 
     def update_sensors(self):
+        from .otel import get_pipeline_instruments, get_tracer
+        tracer = get_tracer('indi_allsky.sensor')
+        otel_inst = get_pipeline_instruments()
+
         # Global aliases are only meaningful when exactly one configured sensor owns them.
         alias_counts = {}
         for configured_sensor in self.sensors:
@@ -492,56 +499,68 @@ class SensorWorker(Process):
                     self.sensors_user_av[slot] = float('nan')
 
         # update sensor readings
-        for sensor in self.sensors:
-            try:
-                sensor_data = sensor.update()
+        with tracer.start_as_current_span('sensor.update'):
+            for sensor in self.sensors:
+                try:
+                    sensor_data = sensor.update()
 
-                read_errors = getattr(self, '_sensor_read_errors', {})
-                previous_error = read_errors.pop(id(sensor), None)
-                if previous_error is not None:
-                    logger.info(
-                        '[%s] Sensor read recovered after: %s',
-                        getattr(sensor, 'name', 'unknown'), previous_error,
-                    )
+                    read_errors = getattr(self, '_sensor_read_errors', {})
+                    previous_error = read_errors.pop(id(sensor), None)
+                    if previous_error is not None:
+                        logger.info(
+                            '[%s] Sensor read recovered after: %s',
+                            getattr(sensor, 'name', 'unknown'), previous_error,
+                        )
 
-                with self.sensors_user_av.get_lock():
-                    _map_sensor_readings(sensor, sensor_data, self.sensors_user_av, ambiguous_alias_slots)
-            except SensorReadException as e:
-                error_key = (type(e), str(e))
-                read_errors = getattr(self, '_sensor_read_errors', None)
-                if read_errors is None:
-                    read_errors = self._sensor_read_errors = {}
-                if read_errors.get(id(sensor)) != error_key:
-                    read_errors[id(sensor)] = error_key
-                    logger.exception(
-                        '[%s] SensorReadException: %s',
-                        getattr(sensor, 'name', 'unknown'), str(e),
-                    )
-                with self.sensors_user_av.get_lock():
-                    slot_count = sensor.METADATA.get('count', 1)
-                    for i in range(slot_count):
-                        self.sensors_user_av[sensor.slot + i] = float('nan')
+                    with self.sensors_user_av.get_lock():
+                        _map_sensor_readings(sensor, sensor_data, self.sensors_user_av, ambiguous_alias_slots)
 
-                    # Named readings live outside the sensor's configured slots.
-                    for i in sensor.METADATA.get('alias_slots', ()):
-                        if alias_counts.get(i, 0) == 1:
-                            self.sensors_user_av[i] = float('nan')
-            except OSError as e:
-                # IOError is an alias of OSError on supported Python versions.
-                logger.error('Sensor OSError: {0:s}'.format(str(e)))
-                with self.sensors_user_av.get_lock():
-                    slot_count = sensor.METADATA.get('count', 1)
-                    for i in range(slot_count):
-                        self.sensors_user_av[sensor.slot + i] = float('nan')
+                    for i, v in enumerate(sensor_data['data']):
+                        if v is not None:
+                            try:
+                                fv = float(v)
+                                otel_inst['sensor_value'].set(
+                                    fv,
+                                    {'sensor.name': sensor.__class__.__name__, 'sensor.slot': str(sensor.slot + i)},
+                                )
+                            except (TypeError, ValueError):
+                                pass
+                except SensorReadException as e:
+                    error_key = (type(e), str(e))
+                    read_errors = getattr(self, '_sensor_read_errors', None)
+                    if read_errors is None:
+                        read_errors = self._sensor_read_errors = {}
+                    if read_errors.get(id(sensor)) != error_key:
+                        read_errors[id(sensor)] = error_key
+                        logger.exception(
+                            '[%s] SensorReadException: %s',
+                            getattr(sensor, 'name', 'unknown'), str(e),
+                        )
+                    with self.sensors_user_av.get_lock():
+                        slot_count = sensor.METADATA.get('count', 1)
+                        for i in range(slot_count):
+                            self.sensors_user_av[sensor.slot + i] = float('nan')
 
-                    # Named readings live outside the sensor's configured slots.
-                    for alias_slot in sensor.METADATA.get('alias_slots', ()):
-                        if alias_counts.get(alias_slot, 0) == 1:
-                            self.sensors_user_av[alias_slot] = float('nan')
-            except IndexError as e:
-                logger.error('Sensor slot error: {0:s}'.format(str(e)))
-            except Exception as e:
-                logger.exception('Sensor update exception on %s: %s', getattr(sensor, 'name', 'unknown'), str(e))
+                        # Named readings live outside the sensor's configured slots.
+                        for i in sensor.METADATA.get('alias_slots', ()):
+                            if alias_counts.get(i, 0) == 1:
+                                self.sensors_user_av[i] = float('nan')
+                except OSError as e:
+                    # IOError is an alias of OSError on supported Python versions.
+                    logger.error('Sensor OSError: {0:s}'.format(str(e)))
+                    with self.sensors_user_av.get_lock():
+                        slot_count = sensor.METADATA.get('count', 1)
+                        for i in range(slot_count):
+                            self.sensors_user_av[sensor.slot + i] = float('nan')
+
+                        # Named readings live outside the sensor's configured slots.
+                        for alias_slot in sensor.METADATA.get('alias_slots', ()):
+                            if alias_counts.get(alias_slot, 0) == 1:
+                                self.sensors_user_av[alias_slot] = float('nan')
+                except IndexError as e:
+                    logger.error('Sensor slot error: {0:s}'.format(str(e)))
+                except Exception as e:
+                    logger.exception('Sensor update exception on %s: %s', getattr(sensor, 'name', 'unknown'), str(e))
 
 
     def check_dew_heater_thresholds(self):

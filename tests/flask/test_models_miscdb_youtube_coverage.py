@@ -47,6 +47,8 @@ if 'google.auth.transport.requests' not in sys.modules:
     mock_requests_mod = MagicMock()
     mock_transport.requests = mock_requests_mod
     mock_google_auth.transport = mock_transport
+    if 'google' in sys.modules and not hasattr(sys.modules['google'], 'auth'):
+        sys.modules['google'].auth = mock_google_auth
     sys.modules['google.auth'] = mock_google_auth
     sys.modules['google.auth.transport'] = mock_transport
     sys.modules['google.auth.transport.requests'] = mock_requests_mod
