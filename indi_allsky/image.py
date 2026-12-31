@@ -50,6 +50,7 @@ from .flask.models import IndiAllSkyDbFitsImageTable
 from .flask.models import IndiAllSkyDbImageTable
 from .flask.models import IndiAllSkyDbTaskQueueTable
 
+from .lowmem import bgr_to_pillow
 from .processing import ImageProcessor
 from .panorama import panoramaSourceCircleClipped
 from .miscUpload import miscUpload
@@ -277,6 +278,9 @@ class ImageWorker(Process):
             # new context for every task, reduces the effects of caching
             with app.app_context():
                 self.processImage(i_dict)
+
+
+            self.image_processor.releaseImages()
 
 
     def processImage(self, i_dict):
@@ -596,6 +600,9 @@ class ImageWorker(Process):
             self.export_raw_image(i_ref, camera, jpeg_exif=jpeg_exif)
 
 
+        self.image_processor.releaseStackData()  # raw and debayered images are not used after this
+
+
         # Calculate ADU before stretch
         adu = self.image_processor.calculate_8bit_adu()
         # adu value may be updated below
@@ -756,6 +763,7 @@ class ImageWorker(Process):
 
 
                 self.write_panorama_img(pano_data, i_ref, camera, jpeg_exif=jpeg_exif)
+                pano_data = None  # free memory
 
 
         if self.config.get('CIRCULAR_DISPLAY', {}).get('ENABLE'):
@@ -2275,18 +2283,18 @@ class ImageWorker(Process):
             # write to temporary file
             if self.config['IMAGE_FILE_TYPE'] in ('jpg', 'jpeg'):
                 # opencv is faster but we have exif data
-                img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
+                img_rgb = bgr_to_pillow(data)
                 img_rgb.save(str(tmpfile_name), quality=self.config['IMAGE_FILE_COMPRESSION']['jpg'], exif=jpeg_exif or b"")
             elif self.config['IMAGE_FILE_TYPE'] in ('png',):
                 # opencv is faster than Pillow with PNG
                 if not cv2.imwrite(str(tmpfile_name), data, [cv2.IMWRITE_PNG_COMPRESSION, self.config['IMAGE_FILE_COMPRESSION']['png']]):
                     raise OSError('Failed to write PNG image: {0}'.format(tmpfile_name))
             elif self.config['IMAGE_FILE_TYPE'] in ('webp',):
-                img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
+                img_rgb = bgr_to_pillow(data)
                 img_rgb.save(str(tmpfile_name), quality=90, lossless=False, exif=jpeg_exif or b"")
             elif self.config['IMAGE_FILE_TYPE'] in ('tif', 'tiff'):
                 # exif does not appear to work with tiff
-                img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
+                img_rgb = bgr_to_pillow(data)
                 img_rgb.save(str(tmpfile_name), compression='tiff_lzw')
             else:
                 raise Exception('Unknown file type: %s', self.config['IMAGE_FILE_TYPE'])
@@ -2544,7 +2552,7 @@ class ImageWorker(Process):
 
         # write to temporary file
         if self.config['IMAGE_FILE_TYPE'] in ('jpg', 'jpeg'):
-            img_rgb = Image.fromarray(cv2.cvtColor(pano_data, cv2.COLOR_BGR2RGB))
+            img_rgb = bgr_to_pillow(pano_data)
             img_rgb.save(str(tmpfile_name), quality=self.config['IMAGE_FILE_COMPRESSION']['jpg'], exif=jpeg_exif or b"")
         elif self.config['IMAGE_FILE_TYPE'] in ('png',):
             # exif does not appear to work with png
@@ -2554,11 +2562,11 @@ class ImageWorker(Process):
             # opencv is faster than Pillow with PNG
             cv2.imwrite(str(tmpfile_name), pano_data, [cv2.IMWRITE_PNG_COMPRESSION, self.config['IMAGE_FILE_COMPRESSION']['png']])
         elif self.config['IMAGE_FILE_TYPE'] in ('webp',):
-            img_rgb = Image.fromarray(cv2.cvtColor(pano_data, cv2.COLOR_BGR2RGB))
+            img_rgb = bgr_to_pillow(pano_data)
             img_rgb.save(str(tmpfile_name), quality=90, lossless=False, exif=jpeg_exif or b"")
         elif self.config['IMAGE_FILE_TYPE'] in ('tif', 'tiff'):
             # exif does not appear to work with tiff
-            img_rgb = Image.fromarray(cv2.cvtColor(pano_data, cv2.COLOR_BGR2RGB))
+            img_rgb = bgr_to_pillow(pano_data)
             img_rgb.save(str(tmpfile_name), compression='tiff_lzw')
         else:
             tmpfile_name.unlink()
@@ -2685,7 +2693,7 @@ class ImageWorker(Process):
 
         # write to temporary file
         if self.config['IMAGE_FILE_TYPE'] in ('jpg', 'jpeg'):
-            img_rgb = Image.fromarray(cv2.cvtColor(circular_image_data, cv2.COLOR_BGR2RGB))
+            img_rgb = bgr_to_pillow(circular_image_data)
             img_rgb.save(str(tmpfile_name), quality=self.config['IMAGE_FILE_COMPRESSION']['jpg'], exif=jpeg_exif or b"")
         elif self.config['IMAGE_FILE_TYPE'] in ('png',):
             # exif does not appear to work with png
@@ -2695,11 +2703,11 @@ class ImageWorker(Process):
             # opencv is faster than Pillow with PNG
             cv2.imwrite(str(tmpfile_name), circular_image_data, [cv2.IMWRITE_PNG_COMPRESSION, self.config['IMAGE_FILE_COMPRESSION']['png']])
         elif self.config['IMAGE_FILE_TYPE'] in ('webp',):
-            img_rgb = Image.fromarray(cv2.cvtColor(circular_image_data, cv2.COLOR_BGR2RGB))
+            img_rgb = bgr_to_pillow(circular_image_data)
             img_rgb.save(str(tmpfile_name), quality=90, lossless=False, exif=jpeg_exif or b"")
         elif self.config['IMAGE_FILE_TYPE'] in ('tif', 'tiff'):
             # exif does not appear to work with tiff
-            img_rgb = Image.fromarray(cv2.cvtColor(circular_image_data, cv2.COLOR_BGR2RGB))
+            img_rgb = bgr_to_pillow(circular_image_data)
             img_rgb.save(str(tmpfile_name), compression='tiff_lzw')
         else:
             tmpfile_name.unlink()
@@ -2770,11 +2778,11 @@ class ImageWorker(Process):
             # opencv is faster than Pillow with PNG
             cv2.imwrite(str(tmpfile_name), data, [cv2.IMWRITE_PNG_COMPRESSION, self.config['IMAGE_FILE_COMPRESSION']['png']])
         elif self.config['IMAGE_FILE_TYPE'] in ('webp',):
-            img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
+            img_rgb = bgr_to_pillow(data)
             img_rgb.save(str(tmpfile_name), quality=90, lossless=False)
         elif self.config['IMAGE_FILE_TYPE'] in ('tif', 'tiff'):
             # exif does not appear to work with tiff
-            img_rgb = Image.fromarray(cv2.cvtColor(data, cv2.COLOR_BGR2RGB))
+            img_rgb = bgr_to_pillow(data)
             img_rgb.save(str(tmpfile_name), compression='tiff_lzw')
         else:
             tmpfile_name.unlink()

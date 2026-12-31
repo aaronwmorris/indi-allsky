@@ -24,6 +24,7 @@ from sqlalchemy import or_
 
 from . import constants
 from . import asi676mc
+from . import lowmem
 
 from . import stretch as stretch_classes
 from .overlay.orb import IndiAllskyOrbGenerator
@@ -1816,8 +1817,12 @@ class ImageProcessor(object):
         max_value = (2 ** self.max_bit_depth) - 1
 
         ### Method 1
-        # do not convert to uint16 yet
-        ccm_image = numpy.matmul(self.image, numpy.array(libcamera_ccm).T)
+        # processed in chunks, the intermediate data is float64
+        ccm = numpy.array(libcamera_ccm).T
+        ccm_image = numpy.empty(self.image.shape, dtype=self.image.dtype)
+        for rows in lowmem.row_chunks(self.image.shape[0]):
+            # do not convert to uint16 until clipped
+            ccm_image[rows] = numpy.clip(numpy.matmul(self.image[rows], ccm), 0, max_value).astype(self.image.dtype)
         ###
 
 
@@ -1833,11 +1838,34 @@ class ImageProcessor(object):
         ###
 
 
-        self.image = numpy.clip(ccm_image, 0, max_value).astype(self.image.dtype)
+        self.image = ccm_image
 
 
         #ccm_elapsed_s = time.time() - ccm_start
         #logger.info('CCM in %0.4f s', ccm_elapsed_s)
+
+
+    def releaseStackData(self):
+        # The raw and debayered images are only needed again if they will be stacked with later images
+        if self.stack_count > 1:
+            return
+
+        i_ref = self.getLatestImage()
+        i_ref.hdulist = None
+        i_ref.opencv_data = None
+
+
+    def releaseImages(self):
+        # Free the image data while waiting on the next exposure
+        self.image = None
+
+        if self.stack_count > 1:
+            # needed for stacking
+            return
+
+        self.image_list.clear()
+
+        lowmem.release_memory()
 
 
     def convert_16bit_to_8bit(self):
@@ -1855,7 +1883,11 @@ class ImageProcessor(object):
         # shifting is 5x faster than division
         shift_factor = self.max_bit_depth - 8
 
-        return numpy.right_shift(self.image, shift_factor).astype(numpy.uint8)
+        image_8 = numpy.empty(self.image.shape, dtype=numpy.uint8)
+        for rows in lowmem.row_chunks(self.image.shape[0]):
+            image_8[rows] = numpy.right_shift(self.image[rows], shift_factor).astype(numpy.uint8)
+
+        return image_8
 
 
     def rotate_90(self):
@@ -2370,9 +2402,9 @@ class ImageProcessor(object):
         b, g, r = cv2.split(self.image)
 
 
-        mtf_b = self._wbb_mtf_lut.take(b, mode='raise')
-        mtf_g = self._wbg_mtf_lut.take(g, mode='raise')
-        mtf_r = self._wbr_mtf_lut.take(r, mode='raise')
+        mtf_b = lowmem.apply_lut(b, self._wbb_mtf_lut)
+        mtf_g = lowmem.apply_lut(g, self._wbg_mtf_lut)
+        mtf_r = lowmem.apply_lut(r, self._wbr_mtf_lut)
 
 
         self.image = cv2.merge((mtf_b, mtf_g, mtf_r))
@@ -2503,26 +2535,39 @@ class ImageProcessor(object):
 
         max_value = (2 ** self.max_bit_depth) - 1
 
-        # float32 normalized values
-        norm_image = (self.image / max_value).astype(numpy.float32)
+        def _bgr2lab(data):
+            # cvtColor() only accepts uint8 and normalized float32
+            return cv2.cvtColor((data / max_value).astype(numpy.float32), cv2.COLOR_BGR2LAB)
 
 
         # color, apply to luminance
-        # cvtColor() only accepts uint8 and normalized float32
-        lab = cv2.cvtColor(norm_image, cv2.COLOR_BGR2LAB)
+        # A full size float32 LAB image is very large, so only the luminance is kept and
+        # the LAB conversion is performed again (in chunks) for the color data
+        image_height = self.image.shape[0]
+        lum = numpy.empty(self.image.shape[:2], dtype=numpy_dtype)
 
-        # clahe only accepts uint8 and uint16
-        # luminance is a float between 0-100, which needs to be remapped to a 16bit int
-        cl_u16 = clahe.apply((lab[:, :, 0] * 655).astype(numpy_dtype))  # a little less than 65535 / 100
+        for rows in lowmem.row_chunks(image_height):
+            # clahe only accepts uint8 and uint16
+            # luminance is a float between 0-100, which needs to be remapped to a 16bit int
+            lum[rows] = (_bgr2lab(self.image[rows])[:, :, 0] * 655).astype(numpy_dtype)  # a little less than 65535 / 100
 
-        # map luminance back to 0-100
-        lab[:, :, 0] = (cl_u16 / 656).astype(numpy.float32)  # a little more than 655.35
 
-        #logger.info('L min: %0.4f', numpy.min(lab[:, :, 0]))
-        #logger.info('L max: %0.4f', numpy.max(lab[:, :, 0]))
+        lum = clahe.apply(lum)
 
-        # convert back to uint8 or uint16
-        self.image = (cv2.cvtColor(lab, cv2.COLOR_LAB2BGR) * max_value).astype(numpy_dtype)
+
+        clahe_image = numpy.empty(self.image.shape, dtype=numpy_dtype)
+
+        for rows in lowmem.row_chunks(image_height):
+            lab = _bgr2lab(self.image[rows])
+
+            # map luminance back to 0-100
+            lab[:, :, 0] = (lum[rows] / 656).astype(numpy.float32)  # a little more than 655.35
+
+            # convert back to uint8 or uint16
+            clahe_image[rows] = (cv2.cvtColor(lab, cv2.COLOR_LAB2BGR) * max_value).astype(numpy_dtype)
+
+
+        self.image = clahe_image
 
 
     def apply_gamma_correction(self):
@@ -2558,7 +2603,7 @@ class ImageProcessor(object):
             self._gamma_lut_gamma = gamma
 
 
-        self.image = self._gamma_lut.take(self.image, mode='raise')
+        self.image = lowmem.apply_lut(self.image, self._gamma_lut)
 
 
     def sharpen(self):
@@ -2630,7 +2675,7 @@ class ImageProcessor(object):
 
         #alpha_start = time.time()
 
-        self.image = (self.image * self._image_circle_alpha_mask_dict[binning]).astype(numpy.uint8)
+        self.image = lowmem.apply_alpha(self.image, self._image_circle_alpha_mask_dict[binning])
 
 
         if self.config.get('IMAGE_CIRCLE_MASK', {}).get('OUTLINE'):
@@ -2674,7 +2719,7 @@ class ImageProcessor(object):
 
         #alpha_start = time.time()
 
-        self.image = (self.image * (1 - self._alpha_mask_dict[binning]) + self._overlay_dict[binning] * self._alpha_mask_dict[binning]).astype(numpy.uint8)
+        self.image = lowmem.blend_overlay(self.image, self._overlay_dict[binning], self._alpha_mask_dict[binning])
 
         #alpha_elapsed_s = time.time() - alpha_start
         #logger.info('Alpha transparency in %0.4f s', alpha_elapsed_s)
@@ -3602,7 +3647,7 @@ class ImageProcessor(object):
 
 
     def _label_image_pillow(self, i_ref, adsb_aircraft_list, custom_hook_data):
-        img_rgb = Image.fromarray(cv2.cvtColor(self.image, cv2.COLOR_BGR2RGB))
+        img_rgb = lowmem.bgr_to_pillow(self.image)
         image_width, image_height  = img_rgb.size  # backwards from opencv
 
 
@@ -3642,7 +3687,8 @@ class ImageProcessor(object):
             )
 
             # convert back to numpy array
-            self.image = cv2.cvtColor(numpy.array(img_rgb), cv2.COLOR_RGB2BGR)
+            self.image = None  # free memory before allocating the new image
+            self.image = lowmem.pillow_to_bgr(img_rgb)
 
             return
 
@@ -3670,7 +3716,8 @@ class ImageProcessor(object):
 
 
         # convert back to numpy array
-        self.image = cv2.cvtColor(numpy.array(img_rgb), cv2.COLOR_RGB2BGR)
+        self.image = None  # free memory before allocating the new image
+        self.image = lowmem.pillow_to_bgr(img_rgb)
 
 
     def drawText_pillow(self, draw, text, font_file, font_size, pt, color_rgb, anchor='la'):
@@ -4001,11 +4048,14 @@ class ImageProcessor(object):
         #logger.info('New: %d x %d', recenter_width, recenter_height)
 
 
-        recenter_image = numpy.zeros([recenter_height, recenter_width, 3], dtype=numpy.uint8)
-        recenter_image[
-            int((recenter_height / 2) - (image_height / 2) + y_offset):int((recenter_height / 2) + (image_height / 2) + y_offset),
-            int((recenter_width / 2) - (image_width / 2) - x_offset):int((recenter_width / 2) + (image_width / 2) - x_offset),
-        ] = self.image  # recenter the image circle in the new image
+        if x_offset or y_offset:
+            recenter_image = numpy.zeros([recenter_height, recenter_width, 3], dtype=numpy.uint8)
+            recenter_image[
+                int((recenter_height / 2) - (image_height / 2) + y_offset):int((recenter_height / 2) + (image_height / 2) + y_offset),
+                int((recenter_width / 2) - (image_width / 2) - x_offset):int((recenter_width / 2) + (image_width / 2) - x_offset),
+            ] = self.image  # recenter the image circle in the new image
+        else:
+            recenter_image = self.image  # already centered, not modified below
 
 
         angle = self.config.get('FISH2PANO', {}).get('ROTATE_ANGLE', 0)
@@ -4027,6 +4077,8 @@ class ImageProcessor(object):
             rotated_image = cv2.warpAffine(recenter_image, rot, (bound_w, bound_h))
         else:
             rotated_image = recenter_image
+
+        recenter_image = None  # free memory
 
 
         #cv2.imwrite('/tmp/rot_fish2pano.jpg', rotated_image, [cv2.IMWRITE_JPEG_QUALITY, 90])  # debugging
@@ -4496,13 +4548,10 @@ class ImageProcessor(object):
 
 
         overlay_bgr = overlay_img[:, :, :3]
-        overlay_alpha = (overlay_img[:, :, 3] / 255).astype(numpy.float32)
+        overlay_alpha = numpy.divide(overlay_img[:, :, 3], 255, dtype=numpy.float32)  # single channel
 
 
-        alpha_mask = numpy.dstack((overlay_alpha, overlay_alpha, overlay_alpha))
-
-
-        return overlay_bgr, alpha_mask
+        return overlay_bgr, overlay_alpha
 
 
     def _generateAduMask(self, img, binning):
@@ -4580,11 +4629,7 @@ class ImageProcessor(object):
             )
 
 
-        channel_alpha = (channel_mask / 255).astype(numpy.float32)
-
-        alpha_mask = numpy.dstack((channel_alpha, channel_alpha, channel_alpha))
-
-        return alpha_mask
+        return numpy.divide(channel_mask, 255, dtype=numpy.float32)  # single channel
 
 
 class ImageData(object):
@@ -4660,6 +4705,10 @@ class ImageData(object):
     @property
     def hdulist(self):
         return self._hdulist
+
+    @hdulist.setter
+    def hdulist(self, new_hdulist):
+        self._hdulist = new_hdulist
 
     @property
     def hole_mask(self):

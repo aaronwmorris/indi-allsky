@@ -4,6 +4,8 @@ import cv2
 import astroalign
 import logging
 
+from .lowmem import row_chunks
+
 logger = logging.getLogger('indi_allsky')
 
 
@@ -93,8 +95,13 @@ class IndiAllskyStacker(object):
 
 
     def average(self, stack_data_list, numpy_type):
-        mean_image = numpy.mean(stack_data_list, axis=0)
-        return mean_image.astype(numpy_type)  # no floats
+        # numpy.mean() copies all of the images into a single array and the result is float64
+        mean_image = numpy.empty(stack_data_list[0].shape, dtype=numpy_type)  # no floats
+
+        for rows in row_chunks(mean_image.shape[0]):
+            mean_image[rows] = numpy.mean([x[rows] for x in stack_data_list], axis=0).astype(numpy_type)
+
+        return mean_image
 
 
     def maximum(self, stack_data_list, numpy_type):

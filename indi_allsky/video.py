@@ -2033,6 +2033,9 @@ class VideoWorker(Process):
                 continue
 
 
+            image_data = None  # free the previous image before reading the next
+
+
             #logger.info('Reading file: %s', p_entry)
             if image_file_p.suffix in ('.jpg', '.jpeg'):
                 import simplejpeg

@@ -2,9 +2,11 @@
 
 import time
 import numpy
+import cv2
 import logging
 
 from .stretchBase import IndiAllSky_Stretch_Base
+from ..lowmem import apply_lut
 
 
 logger = logging.getLogger('indi_allsky')
@@ -66,7 +68,7 @@ class IndiAllSky_Mode1_Stretch(IndiAllSky_Stretch_Base):
 
 
         # apply lookup table
-        gamma_data = lut.take(data, mode='raise')
+        gamma_data = apply_lut(data, lut)
 
         #gamma_elapsed_s = time.time() - gamma_start
         #logger.info('Image gamma in %0.4f s', gamma_elapsed_s)
@@ -109,7 +111,7 @@ class IndiAllSky_Mode1_Stretch(IndiAllSky_Stretch_Base):
 
 
         # apply lookup table
-        stretched_image = lut.take(data, mode='raise')
+        stretched_image = apply_lut(data, lut)
 
         #levels_elapsed_s = time.time() - levels_start
         #logger.info('Image levels in %0.4f s', levels_elapsed_s)
@@ -122,30 +124,16 @@ class IndiAllSky_Mode1_Stretch(IndiAllSky_Stretch_Base):
         #mean_std_start = time.time()
 
 
-        # mask arrays allow using the detection mask to perform calculations on
+        # the mask allows using the detection mask to perform calculations on
         # arbitrary boundaries in the image
-        if len(data.shape) == 2:
-            ma = numpy.ma.masked_array(data, mask=self._numpy_mask_dict[binning])
+        # numpy.ma needs multiple float64 copies of the image, meanStdDev() does not
+        cv2_mask = numpy.logical_not(self._numpy_mask_dict[binning]).astype(numpy.uint8)  # True values are masked
 
-            # mono
-            mean = numpy.ma.mean(ma)
-            stddev = numpy.ma.std(ma)
-        else:
-            # color
-            b_ma = numpy.ma.masked_array(data[:, :, 0], mask=self._numpy_mask_dict[binning])
-            g_ma = numpy.ma.masked_array(data[:, :, 1], mask=self._numpy_mask_dict[binning])
-            r_ma = numpy.ma.masked_array(data[:, :, 2], mask=self._numpy_mask_dict[binning])
+        channel_mean, channel_stddev = cv2.meanStdDev(data, mask=cv2_mask)
 
-            b_mean = numpy.ma.mean(b_ma)
-            g_mean = numpy.ma.mean(g_ma)
-            r_mean = numpy.ma.mean(r_ma)
-
-            b_stddev = numpy.ma.std(b_ma)
-            g_stddev = numpy.ma.std(g_ma)
-            r_stddev = numpy.ma.std(r_ma)
-
-            mean = (b_mean + g_mean + r_mean) / 3
-            stddev = (b_stddev + g_stddev + r_stddev) / 3
+        # average of the channels for color
+        mean = float(numpy.mean(channel_mean))
+        stddev = float(numpy.mean(channel_stddev))
 
 
         #mean_std_elapsed_s = time.time() - mean_std_start

@@ -8,6 +8,7 @@ import numpy
 import logging
 
 from .stretchBase import IndiAllSky_Stretch_Base
+from ..lowmem import apply_lut
 
 logger = logging.getLogger('indi_allsky')
 
@@ -68,7 +69,7 @@ class IndiAllSky_Mode2_MTF_Stretch(IndiAllSky_Stretch_Base):
 
         stretched_image = data
         for x in range(self.operation_count):
-            stretched_image = self._mtf_lut.take(stretched_image, mode='raise')
+            stretched_image = apply_lut(stretched_image, self._mtf_lut)
 
 
         stretch_elapsed_s = time.time() - stretch_start

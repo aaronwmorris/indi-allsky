@@ -991,6 +991,7 @@ def saved_chart_worker():
     from collections import deque
     from PIL import Image
     from indi_allsky.charts import _CaptureChartHistoryCache
+    from indi_allsky.lowmem import bgr_to_pillow
     from sqlalchemy import create_engine, Table, MetaData, Column, DateTime, Float, Integer, JSON, func
     from sqlalchemy.orm import Session
     from indi_allsky import constants
@@ -1011,7 +1012,8 @@ def saved_chart_worker():
                  'BUILTIN_CHARTS': BUILTIN_CHARTS,
                  'render_saved_charts': renderer,
                  'cv2': cv2, 'errno': errno, 'fcntl': fcntl, 'tempfile': tempfile, 'shutil': shutil,
-                 'os': __import__('os'), 'Path': Path, 'Image': Image}
+                 'os': __import__('os'), 'Path': Path, 'Image': Image,
+                 'bgr_to_pillow': bgr_to_pillow}
     tree = ast.parse((ROOT / 'indi_allsky/image.py').read_text(encoding='utf-8'))
     owner = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'ImageWorker')
     methods = [node for node in owner.body if isinstance(node, ast.FunctionDef)
