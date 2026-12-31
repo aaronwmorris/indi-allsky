@@ -46,6 +46,10 @@ if __name__ == "__main__":
     except RuntimeError:
         pass
 
+    if start_method == 'forkserver':
+        # share the memory of the imported modules between the workers
+        multiprocessing.set_forkserver_preload(['indi_allsky.worker_preload'])
+
     from indi_allsky.allsky import IndiAllSky
 
 
