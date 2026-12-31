@@ -155,6 +155,22 @@ def interrupt_previous_run():
         set_state(STATUS_KEY, result)
 
 
+def drop_invalid_numbers(value):
+    """Leave out NaN/infinity, which are not valid JSON.
+
+    A failed sensor reading is stored as NaN. SQLite keeps it, but a MariaDB
+    receiver rejects the whole row and would block every later item. Omit the
+    key instead of sending null: readers have defaults for missing values only.
+    """
+    if isinstance(value, dict):
+        return {k: drop_invalid_numbers(v) for k, v in value.items()
+                if not isinstance(v, float) or math.isfinite(v)}
+    if isinstance(value, (list, tuple)):
+        # Positions in a list carry meaning, so keep them.
+        return [None if isinstance(v, float) and not math.isfinite(v) else drop_invalid_numbers(v) for v in value]
+    return value
+
+
 def metadata_for(entry, media_type, parent=None):
     """Keep portable columns/custom data; never send sender-local identifiers."""
     excluded = {'id', 'camera_id', 'filename', 'sync_id', 'uploaded', 'local', 'data'}
@@ -171,7 +187,7 @@ def metadata_for(entry, media_type, parent=None):
             value = value.strftime('%Y%m%d')
         metadata[column.name] = deepcopy(value)
     metadata['type'] = media_type
-    metadata['data'] = deepcopy(entry.data or {})
+    metadata['data'] = drop_invalid_numbers(deepcopy(entry.data or {}))
     if media_type == constants.CAMERA:
         return metadata
     metadata['camera_uuid'] = entry.camera.uuid

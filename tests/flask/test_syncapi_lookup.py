@@ -5,6 +5,7 @@ from datetime import timedelta
 from datetime import timezone
 import hashlib
 import importlib
+import math
 
 import pytest
 from werkzeug.wrappers import Response
@@ -144,3 +145,25 @@ def test_lookup_recovers_image_stored_with_the_wall_clock_of_another_offset(sync
         image.createDate = datetime.fromtimestamp(metadata['createDate'], zone).replace(tzinfo=None)
         env.db.session.commit()
     assert lookup() == {'lookup_supported': True, 'present': True, 'id': remote_id}
+
+
+def test_failed_sensor_reading_does_not_block_the_archive(sync_env):
+    env = sync_env
+    nan = float('nan')
+    first = env.asset(age=3, data={'sensor_user_10': nan, 'sensor_user_11': 6.6, 'uptime': 5,
+                                   'aircraft': [{'alt': nan, 'id': 'x'}], 'range': [1.0, float('inf')]})
+    env.asset(age=2, data={'sensor_user_10': 9.4})
+    with env.nas.app_context():
+        # A MariaDB receiver checks JSON columns; SQLite would accept NaN.
+        env.db.session.execute(env.sync.db.text(
+            "CREATE TRIGGER valid_json BEFORE INSERT ON image WHEN NOT json_valid(NEW.data) "
+            "BEGIN SELECT RAISE(ABORT, 'CONSTRAINT image.data failed'); END"))
+        env.db.session.commit()
+    result = env.run()
+    assert (result['state'], result['completed']) == ('complete', 2)
+    assert first.data['uptime'] == 5 and math.isnan(first.data['sensor_user_10'])  # source is unchanged
+    with env.nas.app_context():
+        row = env.models.IndiAllSkyDbImageTable.query.order_by(env.models.IndiAllSkyDbImageTable.createDate).first()
+        assert 'sensor_user_10' not in row.data
+        assert row.data['sensor_user_11'] == 6.6 and row.data['aircraft'] == [{'id': 'x'}]
+        assert row.data['range'] == [1.0, None]
