@@ -12,8 +12,9 @@ Ensure your USB GPS receiver (e.g. u-blox, MediaTek) is connected to the host sy
 
 ### Debian Package (`.deb`) Installations
 ```bash
-sudo indi-allsky-ctl setup-gps
+indi-allsky-ctl setup-gps
 ```
+*(Run as your normal user with sudo privileges; do not run directly as root).*
 
 ### Source / Git (`setup.sh`) Installations
 ```bash
