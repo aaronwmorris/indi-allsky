@@ -57,7 +57,11 @@ PRELOAD = textwrap.dedent('''
     import importlib
     import runpy
 
-    importlib.import_module = lambda name: None
+    # Skip loading all of indi_allskys modules
+    import_module = importlib.import_module
+    importlib.import_module = lambda name, *args: (
+        None if name.startswith('indi_allsky.') else import_module(name, *args)
+    )
     runpy.run_path({0!r})
 ''')
 
