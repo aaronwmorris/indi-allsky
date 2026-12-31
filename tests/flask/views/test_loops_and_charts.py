@@ -357,7 +357,7 @@ def test_json_chart_histogram_png(flask_app, loops_db):
 
     # Color PNG
     img_path = Path('/tmp/image1.png')
-    img = np.ones((100, 100, 3), dtype=np.uint8) * 128
+    img = np.random.default_rng(0).integers(0, 256, (100, 100, 3), dtype=np.uint8)
     cv2.imwrite(str(img_path), img)
 
     try:
@@ -366,6 +366,11 @@ def test_json_chart_histogram_png(flask_app, loops_db):
             assert res.status_code == 200
             data = res.get_json()['chart_data']
             assert len(data['histogram']['red']) == 256
+
+            # only the region in the center of the image is used
+            for i, color in enumerate(('blue', 'green', 'red')):
+                expected = np.bincount(img[25:75, 25:75, i].ravel(), minlength=256).tolist()
+                assert [h['y'] for h in data['histogram'][color]] == expected
     finally:
         if img_path.exists():
             img_path.unlink()
