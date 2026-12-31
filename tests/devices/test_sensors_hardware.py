@@ -779,3 +779,24 @@ def test_mqtt_broker_sensor_lifecycle():
                 pin_1_name='topic1',
             )
 
+
+def test_mqtt_broker_sensor_strips_topic_whitespace():
+    # The docs show the topic list as "topic1, base/topic2"
+    mock_client = MagicMock()
+    config = {'TEMP_SENSOR': {'MQTT_TLS': False}}
+
+    with patch('paho.mqtt.client.Client', return_value=mock_client):
+        sensor = MqttBrokerSensor(
+            config, "MQTT_Sensor", Array('i', [0]*10), Array('f', [0.0]*10),
+            pin_1_name='topic1, base/topic2 ,  topic3',
+        )
+
+    assert sensor.topic_list == ['topic1', 'base/topic2', 'topic3']
+
+    sensor.on_connect(mock_client, sensor.data, None, MagicMock(is_failure=False), None)
+    subscribed = [c.args[0] for c in mock_client.subscribe.call_args_list]
+    assert subscribed == ['topic1', 'base/topic2', 'topic3']
+
+    msg = MagicMock(payload=b'12.5', topic='base/topic2')
+    sensor.on_message(mock_client, sensor.data, msg)
+    assert sensor.data['data'][1] == 12.5

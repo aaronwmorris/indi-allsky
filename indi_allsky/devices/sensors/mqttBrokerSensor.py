@@ -76,7 +76,7 @@ class MqttBrokerSensor(SensorBase):
 
         topics_str = kwargs['pin_1_name']
         topics = topics_str.split(',')
-        self.topic_list = list(topics[:10])
+        self.topic_list = [topic.strip() for topic in topics[:10]]
 
         import ssl
         import paho.mqtt.client as mqtt
