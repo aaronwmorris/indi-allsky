@@ -41,25 +41,25 @@ sudo chmod a+r /etc/apt/keyrings/indi-allsky.gpg
 
 ### Step 2: Add Repository Source (DEB822 format)
 
-#### Nightly Channel (Default / Recommended)
+#### Stable Channel (Default / Recommended)
 ```bash
 sudo tee /etc/apt/sources.list.d/indi-allsky.sources <<EOF
 Types: deb
 URIs: https://apt.indi-allsky.org
 Suites: $(lsb_release -cs)
-Components: nightly
+Components: stable
 Architectures: $(dpkg --print-architecture)
 Signed-By: /etc/apt/keyrings/indi-allsky.gpg
 EOF
 ```
 
-#### Stable Channel
+#### Nightly Channel
 ```bash
-sudo tee /etc/apt/sources.list.d/indi-allsky-stable.sources <<EOF
+sudo tee /etc/apt/sources.list.d/indi-allsky-nightly.sources <<EOF
 Types: deb
 URIs: https://apt.indi-allsky.org
 Suites: $(lsb_release -cs)
-Components: stable
+Components: nightly
 Architectures: $(dpkg --print-architecture)
 Signed-By: /etc/apt/keyrings/indi-allsky.gpg
 EOF
