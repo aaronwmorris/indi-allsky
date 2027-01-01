@@ -1,4 +1,5 @@
 import time
+import math
 import signal
 import traceback
 import logging
@@ -11,6 +12,7 @@ from multiprocessing import Process
 
 from . import constants
 from .worker_init import configure_worker_logging
+from .cloudiness_sensor import record_sensor_read_times
 
 from .devices import generic as indi_allsky_gpios
 from .devices import dew_heaters
@@ -21,8 +23,12 @@ from .devices.exceptions import DeviceControlException
 logger = logging.getLogger('indi_allsky')
 
 
-def _map_sensor_readings(sensor, sensor_data, values, ambiguous_alias_slots):
-    """Write sensor readings while the caller holds the shared values lock."""
+def _map_sensor_readings(sensor, sensor_data, values, ambiguous_alias_slots, track_freshness=False):
+    """Write sensor readings and optionally return finite mapped channel offsets.
+
+    The caller must hold the shared values lock.
+    """
+    valid_offsets = []
     if sensor_data.get('dew_point') is not None:
         values[constants.SENSOR_USER_DEW_POINT] = float(sensor_data['dew_point'])
 
@@ -54,9 +60,14 @@ def _map_sensor_readings(sensor, sensor_data, values, ambiguous_alias_slots):
             values[sensor.slot + i] = float('nan')
         else:
             try:
-                values[sensor.slot + i] = float(v)
+                reading = float(v)
+                values[sensor.slot + i] = reading
+                if track_freshness and math.isfinite(reading):
+                    valid_offsets.append(i)
             except (TypeError, ValueError):
                 values[sensor.slot + i] = float('nan')
+
+    return tuple(valid_offsets)
 
 
 ### lgpio module appears to not be thread safe when using with multiprocessing
@@ -72,6 +83,7 @@ class SensorWorker(Process):
         sensors_user_av,
         night_av,
         astro_av,
+        sensors_user_read_time_av=None,
     ):
         super(SensorWorker, self).__init__()
 
@@ -83,6 +95,8 @@ class SensorWorker(Process):
 
         self.sensors_temp_av = sensors_temp_av
         self.sensors_user_av = sensors_user_av
+        # Optional cloudiness-only timestamps; None keeps the standard worker path unchanged.
+        self.sensors_user_read_time_av = sensors_user_read_time_av
         self.astro_av = astro_av
         self.night_av = night_av
         self.night = None  # None forces day/night change at startup
@@ -477,7 +491,12 @@ class SensorWorker(Process):
 
 
     def update_sensors(self):
-        # Global aliases are only meaningful when exactly one configured sensor owns them.
+        # This array is supplied only when cloudiness is enabled. With None, skip
+        # freshness conversion and timestamp writes so ordinary sensor updates stay unchanged.
+        # Use the instance dictionary because MagicMock fabricates missing attributes.
+        sensor_read_times = vars(self).get('sensors_user_read_time_av')
+
+        # Count named aliases so a failed sensor only invalidates aliases it owns exclusively.
         alias_counts = {}
         for configured_sensor in self.sensors:
             for alias_slot in getattr(configured_sensor, 'METADATA', {}).get('alias_slots', ()):
@@ -493,9 +512,9 @@ class SensorWorker(Process):
 
         # update sensor readings
         for sensor in self.sensors:
+            read_times_recorded = False
             try:
                 sensor_data = sensor.update()
-
                 read_errors = getattr(self, '_sensor_read_errors', {})
                 previous_error = read_errors.pop(id(sensor), None)
                 if previous_error is not None:
@@ -505,7 +524,14 @@ class SensorWorker(Process):
                     )
 
                 with self.sensors_user_av.get_lock():
-                    _map_sensor_readings(sensor, sensor_data, self.sensors_user_av, ambiguous_alias_slots)
+                    valid_offsets = _map_sensor_readings(
+                        sensor, sensor_data, self.sensors_user_av, ambiguous_alias_slots,
+                        track_freshness=sensor_read_times is not None,
+                    )
+                    if sensor_read_times is not None:
+                        # Freshness comes from the channels the mapper actually wrote.
+                        record_sensor_read_times(sensor_read_times, sensor, valid_offsets)
+                        read_times_recorded = True
             except SensorReadException as e:
                 error_key = (type(e), str(e))
                 read_errors = getattr(self, '_sensor_read_errors', None)
@@ -521,11 +547,12 @@ class SensorWorker(Process):
                     slot_count = sensor.METADATA.get('count', 1)
                     for i in range(slot_count):
                         self.sensors_user_av[sensor.slot + i] = float('nan')
-
-                    # Named readings live outside the sensor's configured slots.
-                    for i in sensor.METADATA.get('alias_slots', ()):
-                        if alias_counts.get(i, 0) == 1:
-                            self.sensors_user_av[i] = float('nan')
+                    for alias_slot in sensor.METADATA.get('alias_slots', ()):
+                        if alias_counts.get(alias_slot, 0) == 1:
+                            self.sensors_user_av[alias_slot] = float('nan')
+                    if sensor_read_times is not None:
+                        record_sensor_read_times(sensor_read_times, sensor, 0)
+                        read_times_recorded = True
             except OSError as e:
                 # IOError is an alias of OSError on supported Python versions.
                 logger.error('Sensor OSError: {0:s}'.format(str(e)))
@@ -538,10 +565,20 @@ class SensorWorker(Process):
                     for alias_slot in sensor.METADATA.get('alias_slots', ()):
                         if alias_counts.get(alias_slot, 0) == 1:
                             self.sensors_user_av[alias_slot] = float('nan')
+                    if sensor_read_times is not None:
+                        record_sensor_read_times(sensor_read_times, sensor, 0)
+                        read_times_recorded = True
             except IndexError as e:
                 logger.error('Sensor slot error: {0:s}'.format(str(e)))
             except Exception as e:
+                # Keep the worker resilient to sensor.update() failures and unexpected
+                # errors while converting sensor data.
                 logger.exception('Sensor update exception on %s: %s', getattr(sensor, 'name', 'unknown'), str(e))
+            finally:
+                if not read_times_recorded and sensor_read_times is not None:
+                    # sensor.update() failed before any value was written; only invalidate.
+                    with self.sensors_user_av.get_lock():
+                        record_sensor_read_times(sensor_read_times, sensor, 0)
 
 
     def check_dew_heater_thresholds(self):

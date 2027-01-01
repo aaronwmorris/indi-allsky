@@ -166,14 +166,14 @@ when saving. Browser and saved-image renderers use the same normalized model.
 For remote cameras, selections are mapped to remote IDs by ID or source; the
 editor still changes the local configuration.
 
-## Future Sources
+## Chart Sources
 
-[The shared model](../../indi_allsky/charts.py) defines stable chart IDs, numeric
-sources, labels, and validation. Future windspeed or MLX cloudiness features can
-publish readings in existing `sensor_user_N` or `sensor_temp_N` image metadata
-slots without changing either renderer. Dedicated named sources need an entry in
-`METADATA_SOURCES` and the configuration form's `CUSTOM_CHART_choices`.
-This implementation does not depend on those pending sensor PRs.
+The [shared model](../../indi_allsky/charts.py) defines stable chart IDs, numeric
+sources, labels, and validation. The cloudiness index is available as a named
+source for both browser and saved-image charts; missing readings appear as gaps.
+Other sensors can publish readings in existing `sensor_user_N` or `sensor_temp_N`
+image metadata slots. New named sources need an entry in `METADATA_SOURCES` and
+the configuration form's `CUSTOM_CHART_choices`.
 
 Capture publishes dynamic definitions for synced cameras. Local cameras use
 current settings; remote selections match IDs, falling back to source keys.

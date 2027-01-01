@@ -205,6 +205,7 @@ def _label_processor(config, sensors_temp_av, sensors_user_av, night_av):
     from multiprocessing import Array
 
     from indi_allsky import constants
+    from indi_allsky.cloudiness import format_cloudiness_index_label, is_star_only_cloudiness
 
     source = Path(__file__).resolve().parents[2] / 'indi_allsky' / 'processing.py'
     cls = next(node for node in ast.parse(source.read_text(encoding='utf-8')).body
@@ -217,6 +218,8 @@ def _label_processor(config, sensors_temp_av, sensors_user_av, night_av):
     ))]
     namespace = dict(
         constants=constants, Fraction=Fraction, Path=Path, io=io, math=math, logger=logging.getLogger('indi_allsky'),
+        format_cloudiness_index_label=format_cloudiness_index_label,
+        is_star_only_cloudiness=is_star_only_cloudiness,
     )
     exec(compile(ast.Module(body=[cls], type_ignores=[]), 'processing-label-methods', 'exec'), namespace)
 
@@ -245,7 +248,7 @@ def test_wind_speed_flows_from_sensor_worker_to_image_label(gpio_backend, monkey
     monkeypatch.setattr(wind_sensor.time, 'monotonic', lambda: clock[0])
     config = {
         'WINDSPEED_DISPLAY': 'kph',
-        'IMAGE_LABEL_TEMPLATE': 'Wind {wind_speed:0.1f} km/h\nSlot {sensor_user_10:0.1f}',
+        'IMAGE_LABEL_TEMPLATE': 'Wind {wind_speed:0.1f} km/h\nSlot {sensor_user_10:0.1f}\nCloud {cloudiness_index:s}',
         'TEMP_SENSOR': {
             f'{letter}_CLASSNAME': 'blinka_wind_speed_sensor_wh_sp_ws01',
             f'{letter}_USER_VAR_SLOT': 'sensor_user_10',
@@ -277,13 +280,14 @@ def test_wind_speed_flows_from_sensor_worker_to_image_label(gpio_backend, monkey
         sqm_value=0.0, stars=[], lines=[], owner='', location='', kpindex=0.0, ovation_max=0,
         aurora_mag_bt=0.0, aurora_mag_gsm_bz=0.0, aurora_plasma_density=0.0,
         aurora_plasma_speed=0.0, aurora_plasma_temp=0, aurora_n_hemi_gw=0, aurora_s_hemi_gw=0,
-        smoke_rating=constants.SMOKE_RATING_NODATA,
+        smoke_rating=constants.SMOKE_RATING_NODATA, cloudiness_index=37.0,
     )
-    assert processor.get_image_label(i_ref, [], {}) == 'Wind 12.0 km/h\nSlot 12.0'
+    assert processor.get_image_label(i_ref, [], {}) == 'Wind 12.0 km/h\nSlot 12.0\nCloud 37'
 
     clock[0] = 104.0
     worker.update_sensors()
-    assert processor.get_image_label(i_ref, [], {}) == 'Wind 0.0 km/h\nSlot 0.0'
+    i_ref.cloudiness_index = None
+    assert processor.get_image_label(i_ref, [], {}) == 'Wind 0.0 km/h\nSlot 0.0\nCloud N/A'
     wind.deinit()
     device.close.assert_called_once()
 

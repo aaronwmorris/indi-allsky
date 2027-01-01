@@ -1,6 +1,7 @@
 from .generic import GenericFileTransfer
 from .exceptions import AuthenticationFailure
 from .exceptions import ConnectionFailure
+from .exceptions import CertificateValidationFailure
 from .exceptions import TransferFailure
 
 from pathlib import Path
@@ -85,13 +86,15 @@ class paho_mqtt(GenericFileTransfer):
         image_topic = kwargs['image_topic']
         publish_image = kwargs['publish_image']
 
-        local_file_p = Path(local_file)
+        local_file_p = Path(local_file) if local_file is not None else None
 
 
         message_list = list()
 
         # publish image
         if publish_image:
+            if local_file_p is None:
+                raise TransferFailure('An image file is required for MQTT image publishing')
             with io.open(local_file_p, 'rb') as f_localfile:
                 message_list.append({
                     'topic'    : '/'.join((base_topic, image_topic)),
@@ -134,7 +137,7 @@ class paho_mqtt(GenericFileTransfer):
         except socket.timeout as e:
             raise ConnectionFailure(str(e)) from e
         except ssl.SSLCertVerificationError as e:
-            raise ConnectionFailure(str(e)) from e
+            raise CertificateValidationFailure(str(e)) from e
         except ConnectionRefusedError as e:
             raise ConnectionFailure(str(e)) from e
         except OSError as e:
@@ -145,7 +148,10 @@ class paho_mqtt(GenericFileTransfer):
             raise TransferFailure(str(e)) from e
 
         upload_elapsed_s = time.time() - start
-        local_file_size = local_file_p.stat().st_size
-        logger.info('File transferred in %0.4f s (%0.2f kB/s)', upload_elapsed_s, local_file_size / upload_elapsed_s / 1024)
+        if local_file_p is None:
+            logger.info('MQTT metadata published in %0.4f s', upload_elapsed_s)
+        else:
+            local_file_size = local_file_p.stat().st_size
+            logger.info('File transferred in %0.4f s (%0.2f kB/s)', upload_elapsed_s, local_file_size / upload_elapsed_s / 1024)
 
 

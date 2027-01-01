@@ -1029,10 +1029,12 @@ def saved_chart_worker():
                       and isinstance(node.test, ast.Name) and node.test.id == 'new_filename')
     metadata_statements = [node for node in statements if isinstance(node, ast.For) or (
         isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == 'image_add_data' for target in node.targets)
-    ) or (isinstance(node, ast.If) and isinstance(node.test, ast.Attribute) and node.test.attr == 'chart_label_bounds')]
+    ) or (isinstance(node, ast.If) and isinstance(node.test, ast.Attribute) and node.test.attr == 'chart_label_bounds')
+        or (isinstance(node, ast.If) and isinstance(node.test, ast.Call)
+            and ast.unparse(node.test) == 'isinstance(i_ref.cloudiness_index, (int, float))')]
     metadata_code = compile(ast.Module(body=metadata_statements, type_ignores=[]), 'production-capture-metadata', 'exec')
     ref = SimpleNamespace(exp_date=datetime(2026, 10, 4, 20, 30), camera_id=1, sqm_value=100,
-                          stars=list(range(10)), lines=[], gain=50, exposure=15,
+                          stars=list(range(10)), lines=[], gain=50, exposure=15, cloudiness_index=None,
                           **{key: 0 for key in ('uptime', 'kpindex', 'ovation_max', 'aurora_mag_bt',
                             'aurora_mag_gsm_bz', 'aurora_plasma_density', 'aurora_plasma_speed',
                             'aurora_plasma_temp', 'aurora_n_hemi_gw', 'aurora_s_hemi_gw')})
@@ -1169,6 +1171,24 @@ def test_capture_saved_sensor_chart_plots_distinct_historical_values(saved_chart
     worker.logger.exception.assert_not_called()
 
 
+def test_capture_saved_cloudiness_chart_uses_history_and_live_reading(saved_chart_worker):
+    worker = saved_chart_worker
+    worker.config = {'CHARTS': {'CUSTOM': [{'id': 'cloud', 'source': 'cloudiness_index'}],
+                               'SAVED_IMAGE_IDS': ['cloud']}}
+    worker.ref.cloudiness_index = 42.5
+    records = [{'camera_id': 1, 'createDate': worker.ref.exp_date - timedelta(minutes=3 - index),
+                'sqm': 90, 'stars': 10, 'temp': 40, 'gain': 50, 'exposure': 15, 'detections': 0,
+                'data': data} for index, data in enumerate(({}, {'cloudiness_index': 0.0},
+                                                           {'cloudiness_index': 30.0}))]
+    worker.session.execute(worker.table.insert(), records)
+    worker.apply_saved_charts()
+    readings = worker.renderer.call_args.args[2]
+    assert _build_saved_chart_values(readings, [{'id': 'cloud', 'source': 'cloudiness_index'}])['cloud'] == [
+        None, 0.0, 30.0, 42.5,
+    ]
+    worker.logger.exception.assert_not_called()
+
+
 @pytest.mark.parametrize('history', [60, 900, 3600, 86400])
 def test_capture_saved_history_selection_controls_database_window(saved_chart_worker, history):
     worker = saved_chart_worker
@@ -1290,6 +1310,21 @@ def test_shared_image_metadata_preserves_capture_sensor_values_and_units(saved_c
     worker.sensors_user_av[0] = 20.47
     assert metadata['sensor_user_0'] == 0
     assert worker.get_image_metadata(worker.ref)['sensor_user_0'] == 20.47
+
+
+@pytest.mark.parametrize('cloudiness', [None, 0.0, 42.5])
+def test_cloudiness_and_chart_bounds_share_capture_metadata(saved_chart_worker, cloudiness):
+    worker = saved_chart_worker
+    worker.ref.cloudiness_index = cloudiness
+    worker.label_bounds = [(10, 10, 300, 188)]
+    metadata = worker.get_image_metadata(worker.ref)
+    assert metadata.pop('chart_label_bounds') == [[10, 10, 300, 188]]
+    if cloudiness is None:
+        assert 'cloudiness_index' not in metadata
+    else:
+        assert metadata['cloudiness_index'] == cloudiness
+    assert capture_chart_metadata(worker.config, worker.ref, worker.image_processor.camera_sqm_raw_mag,
+                                  worker.sensors_temp_av, worker.sensors_user_av) == metadata
 
 
 @pytest.mark.parametrize('backend', ['opencv', 'pillow'])
@@ -1449,6 +1484,21 @@ def test_production_endpoint_handles_dynamic_series_and_optional_histogram(histo
     assert query.first.call_count == int(histogram)
     assert query.with_entities.called  # Only the scalar chart columns are loaded.
     assert query.data_projection.keys == ['sensor_user_0', 'sensor_user_11']
+
+
+def test_cloudiness_chart_survives_legacy_migration_and_projects_history():
+    settings = {'CUSTOM_SLOT_1': 'cloudiness_index'}
+    assert validate_custom_charts([{'id': 'cloud', 'source': 'cloudiness_index'}])[0]['source'] == 'cloudiness_index'
+    assert chart_configuration({'CHARTS': settings})['CUSTOM'][0]['source'] == 'cloudiness_index'
+    readings = [
+        SimpleNamespace(createDate=datetime(2026, 10, 4, 20, 30 + index), temp=10, stars_rolling=20,
+                        jsqm=100, exposure=15, gain=50, detections=0, data=data)
+        for index, data in enumerate(({}, {'cloudiness_index': 0.0}, {'cloudiness_index': 42.5}))
+    ]
+    response, query = production_chart_handler({'CHARTS': settings}, readings,
+                                               {'camera_id': '1', 'histogram': '0', 'series': 'custom_1'})
+    assert query.data_projection.keys == ['cloudiness_index']
+    assert [point['y'] for point in response['chart_data']['custom_1']] == [None, 0.0, 42.5]
 
 
 def test_production_endpoint_preserves_legacy_series_and_empty_history():
@@ -2195,12 +2245,15 @@ def test_history_page_autoscales_all_series_and_uses_capture_time_labels(viewpor
                 }
                 return [panel.dataset.chartId, {min:chart.scales.y.min, max:chart.scales.y.max,
                     values:chart.data.datasets[0].data.map(point=>point.y), labels:chart.scales.x.ticks.map(tick=>tick.label),
-                    tooltipTitle:chart.tooltip.title, timestamp:chart.data.datasets[0].data[1]?.x}];
+                    tooltipTitle:chart.tooltip.title,
+                    expectedTooltip:new Date(chart.data.datasets[0].data[1]?.x * 1000).toLocaleTimeString([], {
+                        hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23',
+                    })}];
             }))''')
             for identifier in ('jsqm', 'stars', 'temp', 'exp', 'gain', 'custom_0'):
                 chart = charts[identifier]
                 assert chart['labels'] and all(re.fullmatch(r'\d{2}:\d{2}', str(label)) for label in chart['labels'])
-                assert chart['tooltipTitle'] == [chart['timestamp']]
+                assert chart['tooltipTitle'] == [chart['expectedTooltip']]
                 assert re.fullmatch(r'\d{2}:\d{2}:\d{2}', chart['tooltipTitle'][0])
                 assert chart['min'] <= min(chart['values']) <= max(chart['values']) <= chart['max']
                 if identifier == 'custom_0' and fixed_limits:

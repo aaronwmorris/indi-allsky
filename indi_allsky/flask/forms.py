@@ -20,6 +20,14 @@ import dbus
 from passlib.hash import argon2
 
 from .. import constants
+from .. import sensors_mapping
+from .. import cloudiness
+from ..cloudiness_constants import (
+    CLOUDINESS_DEFAULT_STARS_WEIGHT, CLOUDINESS_STAR_MINIMUM_COUNT,
+    CLOUDINESS_DEFAULT_TEMP_UNIT, CLOUDINESS_MIN_COEFFICIENT, CLOUDINESS_MAX_COEFFICIENT,
+    CLOUDINESS_MAX_OFFSET_C, CLOUDINESS_MAX_STAR_MINIMUM_COUNT,
+    CLOUDINESS_STARS_WEIGHT_MIN, CLOUDINESS_STARS_WEIGHT_MAX,
+)
 from .. import asi676mc
 from .. import asi676mc_calibration
 
@@ -40,6 +48,7 @@ from wtforms.validators import DataRequired
 from wtforms.validators import NumberRange
 #from wtforms.validators import regexp as validator_regexp
 from wtforms.validators import ValidationError
+from wtforms.validators import StopValidation
 from markupsafe import Markup
 
 from sqlalchemy import extract
@@ -1006,6 +1015,7 @@ def IMAGE_LABEL_TEMPLATE_validator(form, field):
         'wind_dir' : '',
         'wind_speed' : 0.0,
         'rain_status' : '',
+        'cloudiness_index' : '',
         'rain_rate' : 0.0,
         'rain_24h' : 0.0,
         'custom_1' : '',
@@ -1116,6 +1126,7 @@ def WEB_STATUS_TEMPLATE_validator(form, field):
         'wind_dir'          : '',
         'wind_speed'        : 0.0,
         'rain_status'       : '',
+        'cloudiness_index'  : '',
         'rain_rate'         : 0.0,
         'rain_24h'          : 0.0,
     }
@@ -3476,6 +3487,178 @@ def SENSOR_USER_VAR_SLOT_validator(form, field):
         raise ValidationError('Invalid selection')
 
 
+def CLOUDINESS_INDEX_TEMP_validator(form, field):
+    enabled_field = getattr(form, 'TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE', None)
+    enabled = getattr(enabled_field, 'data', True)
+    has_mlx_sensor = bool(cloudiness.get_enabled_mlx_choices(form))
+    if not enabled:
+        if (field.data in (None, '')
+                and (not field.raw_data or all(value == '' for value in field.raw_data))):
+            field.data = None
+            field.errors = []
+            raise StopValidation()
+    elif not has_mlx_sensor:
+        # Camera-only operation does not require MLX calibration; retain any
+        # saved MLX references so they are available if the sensor is restored.
+        field.errors = []
+        raise StopValidation()
+
+    if not cloudiness.is_valid_cloudiness_temperature(field.data):
+        raise ValidationError('Please enter a valid number')
+
+
+def CLOUDINESS_INDEX_STARS_MIN_COUNT_validator(form, field):
+    if (not form.TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE.data
+            or not getattr(getattr(form, 'TEMP_SENSOR__CLOUDINESS_INDEX_STARS_ENABLE', None), 'data', True)):
+        raise StopValidation()
+
+    # Older saved configurations and legacy save payloads may omit this new
+    # setting. Preserve the documented default rather than rejecting the form.
+    if field.data is None:
+        field.data = CLOUDINESS_STAR_MINIMUM_COUNT
+
+    if not cloudiness.is_valid_cloudiness_star_minimum_count(field.data):
+        raise ValidationError('Minimum star count floor must be between 1 and 1000')
+
+
+def CLOUDINESS_INDEX_STARS_WEIGHT_validator(form, field):
+    if (not form.TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE.data
+            or not getattr(getattr(form, 'TEMP_SENSOR__CLOUDINESS_INDEX_STARS_ENABLE', None), 'data', True)):
+        raise StopValidation()
+
+    if not cloudiness.get_enabled_mlx_choices(form):
+        # Keep a valid saved weight for when both sources are enabled again.
+        if not cloudiness.is_valid_cloudiness_star_weight(field.data):
+            field.data = CLOUDINESS_DEFAULT_STARS_WEIGHT
+        return
+
+    if not cloudiness.is_valid_cloudiness_star_weight(field.data):
+        raise ValidationError('Night-time star-count contribution must be between 0 and 1')
+
+
+def CLOUDINESS_INDEX_STARS_CLEAR_COUNT_validator(form, field):
+    stars_enabled = getattr(
+        getattr(form, 'TEMP_SENSOR__CLOUDINESS_INDEX_STARS_ENABLE', None), 'data', True)
+    try:
+        reference = json.loads(field.data) if isinstance(field.data, str) else field.data
+    except (TypeError, ValueError):
+        if not stars_enabled or not form.TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE.data:
+            raise StopValidation()
+        raise ValidationError(
+            'Enter one star count or a JSON object mapping camera IDs to clear-night star counts'
+        )
+
+    if not form.TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE.data or not stars_enabled:
+        field.data = reference
+        raise StopValidation()
+
+    minimum_count = getattr(
+        getattr(form, 'TEMP_SENSOR__CLOUDINESS_INDEX_STARS_MIN_COUNT', None),
+        'data', CLOUDINESS_STAR_MINIMUM_COUNT,
+    ) or CLOUDINESS_STAR_MINIMUM_COUNT
+    try:
+        field.data = cloudiness.normalize_cloudiness_star_reference(reference, minimum_count)
+    except ValueError as error:
+        raise ValidationError(str(error)) from error
+
+
+def CLOUDINESS_INDEX_TEMP_UNIT_validator(form, field):
+    if not form.TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE.data:
+        if not field.data:
+            field.data = CLOUDINESS_DEFAULT_TEMP_UNIT
+        return
+
+    cloud_sensor_choices = cloudiness.get_enabled_mlx_choices(form)
+    if not cloud_sensor_choices:
+        # Temperature units are irrelevant to the camera-only provider.
+        field.data = field.data or CLOUDINESS_DEFAULT_TEMP_UNIT
+        return
+
+    if field.data not in list(zip(*form.TEMP_DISPLAY_choices))[0]:
+        raise ValidationError('Invalid selection')
+
+
+def _cloudiness_reference_unit_default(data):
+    """Use the display unit until a calibration has been entered."""
+    reference_fields = (
+        'TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_TEMP',
+        'TEMP_SENSOR__CLOUDINESS_INDEX_CLOUDY_TEMP',
+        'TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_GROUND_TEMP',
+        'TEMP_SENSOR__CLOUDINESS_INDEX_CLOUDY_GROUND_TEMP',
+    )
+    if all(data.get(name) in (None, '', 0, 0.0, '0', '0.0') for name in reference_fields):
+        data['TEMP_SENSOR__CLOUDINESS_INDEX_TEMP_UNIT'] = str(
+            data.get('TEMP_DISPLAY', CLOUDINESS_DEFAULT_TEMP_UNIT) or CLOUDINESS_DEFAULT_TEMP_UNIT
+        ).lower()
+
+
+def CLOUDINESS_INDEX_COEFFICIENT_validator(form, field):
+    if not form.TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE.data:
+        # Disabled tuning fields should not block saving. Keep valid entered
+        # values, but normalize blank values to None for the config-save path.
+        if field.data in (None, ''):
+            field.data = None
+        field.errors = []
+        return
+
+    CLOUDINESS_INDEX_TEMP_validator(form, field)
+
+    if not cloudiness.is_valid_cloudiness_coefficient(field.data):
+        raise ValidationError('Live difference coefficient must be greater than 0 and no more than 10')
+
+
+def CLOUDINESS_INDEX_OFFSET_validator(form, field):
+    if not form.TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE.data:
+        # Disabled tuning fields should not block saving. Keep valid entered
+        # values, but normalize blank values to None for the config-save path.
+        if field.data in (None, ''):
+            field.data = None
+        field.errors = []
+        return
+
+    CLOUDINESS_INDEX_TEMP_validator(form, field)
+
+    if not cloudiness.is_valid_cloudiness_offset(field.data):
+        raise ValidationError('Live difference offset must be between -100 and 100 C')
+
+
+def _cloudiness_sensor_slots(field):
+    return [value for choices in field.choices.values() for value, label in choices]
+
+
+def CLOUDINESS_INDEX_SENSOR_validator(form, field):
+    if not field.choices.get('MLX Cloudiness Sensors'):
+        # A saved MLX selection is irrelevant when running camera-only.
+        field.data = ''
+        return
+
+    if not field.data or not cloudiness.get_enabled_mlx_choices(form):
+        return
+
+    if field.data not in _cloudiness_sensor_slots(field):
+        raise ValidationError('Invalid selection')
+
+
+def CLOUDINESS_INDEX_GROUND_SENSOR_validator(form, field):
+    enabled = form.TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE.data
+    mlx_field = getattr(form, 'TEMP_SENSOR__CLOUDINESS_INDEX_MLX_ENABLE', None)
+    if not enabled or not getattr(mlx_field, 'data', True):
+        return
+
+    if not field.choices.get('Temperature Sensors'):
+        field.data = ''
+        return
+
+    if not field.data:
+        return
+
+    if field.data not in _cloudiness_sensor_slots(field):
+        raise ValidationError(
+            'Select a configured hardware ambient temperature sensor; '
+            'cached/API and sky-temperature readings are not supported'
+        )
+
+
 def DEVICE_PIN_NAME_validator(form, field):
     if not field.data:
         return
@@ -4405,6 +4588,9 @@ class IndiAllskyConfigForm(FlaskForm):
         'SQM' : [
             ('camera_sqm_raw_mag', 'Camera SQM - Raw Magnitude'),
         ],
+        'Cloud' : [
+            ('cloudiness_index', 'Cloudiness Index'),
+        ],
     }
 
 
@@ -5285,6 +5471,24 @@ class IndiAllskyConfigForm(FlaskForm):
         locals()['TEMP_SENSOR__' + letter + '_TITLE_TEMPLATE'] = StringField('Chart Title Template', validators=[DataRequired(), TEMP_SENSOR__TITLE_TEMPLATE_validator])
     del letter
     TEMP_SENSOR__FC37_ACTIVE_LOW     = BooleanField('Rain Sensor FC-37 - Invert logic')
+    TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE      = BooleanField('Enable Cloudiness Index')
+    TEMP_SENSOR__CLOUDINESS_INDEX_MLX_ENABLE  = BooleanField('Enable cloudiness index by MLX sensor', default=True)
+    TEMP_SENSOR__CLOUDINESS_INDEX_STARS_ENABLE = BooleanField('Enable cloudiness index by star count (Sun ≤ −12° and Moon below horizon only)')
+    TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING = BooleanField('Optional Index Tuning')
+    TEMP_SENSOR__CLOUDINESS_INDEX_SMOOTHING  = BooleanField('Index Smoothing (20% History)')
+    TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR      = SelectField('Cloudiness Sensor', choices=[], validate_choice=False, validators=[CLOUDINESS_INDEX_SENSOR_validator])
+    TEMP_SENSOR__CLOUDINESS_INDEX_USE_GROUND_SENSOR = BooleanField('Use External Ambient Sensor')
+    TEMP_SENSOR__CLOUDINESS_INDEX_GROUND_SENSOR = SelectField('Ground Temperature Sensor', choices=[], validate_choice=False, validators=[CLOUDINESS_INDEX_GROUND_SENSOR_validator])
+    TEMP_SENSOR__CLOUDINESS_INDEX_TEMP_UNIT   = SelectField('Reference Reading Units', choices=TEMP_DISPLAY_choices, validate_choice=False, validators=[CLOUDINESS_INDEX_TEMP_UNIT_validator])
+    TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_TEMP  = FloatField('Clear-Sky Reference: Raw MLX Sky Reading', validators=[CLOUDINESS_INDEX_TEMP_validator], widget=NumberInput(step=0.1))
+    TEMP_SENSOR__CLOUDINESS_INDEX_CLOUDY_TEMP = FloatField('Cloudy-Sky Reference: Raw MLX Sky Reading', validators=[CLOUDINESS_INDEX_TEMP_validator], widget=NumberInput(step=0.1))
+    TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_GROUND_TEMP = FloatField('Clear-Sky Reference: Ground Reading', validators=[CLOUDINESS_INDEX_TEMP_validator], widget=NumberInput(step=0.1))
+    TEMP_SENSOR__CLOUDINESS_INDEX_CLOUDY_GROUND_TEMP = FloatField('Cloudy-Sky Reference: Ground Reading', validators=[CLOUDINESS_INDEX_TEMP_validator], widget=NumberInput(step=0.1))
+    TEMP_SENSOR__CLOUDINESS_INDEX_COEFFICIENT = FloatField('Live Temperature Difference Scaling', validators=[CLOUDINESS_INDEX_COEFFICIENT_validator], widget=NumberInput(step=0.05, min=CLOUDINESS_MIN_COEFFICIENT, max=CLOUDINESS_MAX_COEFFICIENT))
+    TEMP_SENSOR__CLOUDINESS_INDEX_OFFSET      = FloatField('Live Difference Offset (°C)', validators=[CLOUDINESS_INDEX_OFFSET_validator], widget=NumberInput(step=1, min=-CLOUDINESS_MAX_OFFSET_C, max=CLOUDINESS_MAX_OFFSET_C))
+    TEMP_SENSOR__CLOUDINESS_INDEX_STARS_MIN_COUNT = IntegerField('Minimum Star Count Floor', default=CLOUDINESS_STAR_MINIMUM_COUNT, validators=[CLOUDINESS_INDEX_STARS_MIN_COUNT_validator], widget=NumberInput(step=1, min=1, max=CLOUDINESS_MAX_STAR_MINIMUM_COUNT))
+    TEMP_SENSOR__CLOUDINESS_INDEX_STARS_CLEAR_COUNT = TextAreaField('Clear-Night Reference Star Count(s) (required when enabled)', validators=[CLOUDINESS_INDEX_STARS_CLEAR_COUNT_validator], render_kw={'rows': 2})
+    TEMP_SENSOR__CLOUDINESS_INDEX_STARS_WEIGHT = FloatField('Night-Time Star-Count Contribution', validators=[CLOUDINESS_INDEX_STARS_WEIGHT_validator], widget=NumberInput(step=0.05, min=CLOUDINESS_STARS_WEIGHT_MIN, max=CLOUDINESS_STARS_WEIGHT_MAX))
     TEMP_SENSOR__OPENWEATHERMAP_APIKEY = PasswordField('OpenWeatherMap API Key', widget=PasswordInput(hide_value=False), validators=[TEMP_SENSOR__OPENWEATHERMAP_APIKEY_validator], render_kw={'autocomplete' : 'new-password'})
     TEMP_SENSOR__WUNDERGROUND_APIKEY = PasswordField('Weather Underground API Key', widget=PasswordInput(hide_value=False), validators=[TEMP_SENSOR__WUNDERGROUND_APIKEY_validator], render_kw={'autocomplete' : 'new-password'})
     TEMP_SENSOR__ASTROSPHERIC_APIKEY = PasswordField('Astrospheric API Key', widget=PasswordInput(hide_value=False), validators=[TEMP_SENSOR__ASTROSPHERIC_APIKEY_validator], render_kw={'autocomplete' : 'new-password'})
@@ -5375,6 +5579,7 @@ class IndiAllskyConfigForm(FlaskForm):
     def __init__(self, *args, **kwargs):
         data = sensor_form_data({})
         data.update(kwargs.get('data', {}))
+        _cloudiness_reference_unit_default(data)
         kwargs['data'] = data
         super(IndiAllskyConfigForm, self).__init__(*args, **kwargs)
 
@@ -5460,7 +5665,77 @@ class IndiAllskyConfigForm(FlaskForm):
         self.DEW_HEATER__DEWPOINT_USER_VAR_SLOT.choices = self.SENSOR_SLOT_choices
         self.FAN__TEMP_USER_VAR_SLOT.choices = self.SENSOR_SLOT_choices
 
+        self.cloud_sensor_classnames = constants.CLOUD_SENSOR_CLASSNAMES
+        cloud_sensor_choices = []
+        cloud_sensor_labels = {}
+        for classname in constants.CLOUD_SENSOR_CLASSNAMES:
+            try:
+                sensor_class = getattr(indi_allsky_sensors, classname)
+                cloud_sensor_labels[classname] = sensor_class.METADATA.get('name', classname)
+            except (AttributeError, TypeError):
+                app.logger.error('Unable to identify cloud sensor label for: %s', classname)
+        cloud_sensor_auto_ground_slots = set()
+        cloud_sensor_external_ground_slots = set()
 
+        temp_sensors = tuple(
+            (str(data.get(f'TEMP_SENSOR__{letter}_CLASSNAME', '')),
+             str(data.get(f'TEMP_SENSOR__{letter}_USER_VAR_SLOT', '')))
+            for letter in SENSOR_LETTERS
+        )
+        for classname, user_var_slot in temp_sensors:
+            if classname not in constants.CLOUD_SENSOR_CLASSNAMES:
+                continue
+
+            try:
+                sensor_class = getattr(indi_allsky_sensors, classname)
+            except AttributeError:
+                app.logger.error('Unable to identify temperature outputs for sensor class: %s', classname)
+                continue
+
+            sensor_label = cloud_sensor_labels.get(classname, classname)
+            cloud_sensor_choices.append((
+                user_var_slot,
+                '{0:s} ({1:s})'.format(sensor_label, user_var_slot),
+            ))
+            if sensors_mapping.get_cloudiness_ground_sensor_offsets(classname):
+                cloud_sensor_auto_ground_slots.add(user_var_slot)
+            else:
+                cloud_sensor_external_ground_slots.add(user_var_slot)
+
+        self.TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR.choices = {
+            'Auto' : [
+                ('', 'Auto'),
+            ],
+            'MLX Cloudiness Sensors' : tuple(cloud_sensor_choices),
+        }
+        self.cloud_sensor_labels = cloud_sensor_labels
+        self.cloud_sensor_auto_ground_slots = cloud_sensor_auto_ground_slots
+        self.cloud_sensor_external_ground_slots = cloud_sensor_external_ground_slots
+        selected_cloud_slot = data.get('TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR', '')
+        if not selected_cloud_slot and len(cloud_sensor_choices) == 1:
+            selected_cloud_slot = cloud_sensor_choices[0][0]
+        self.cloud_sensor_requires_external_ground = selected_cloud_slot in cloud_sensor_external_ground_slots
+
+        ground_sensor_choices = []
+        for classname, user_var_slot in temp_sensors:
+            if not classname:
+                continue
+
+            try:
+                base_index = constants.SENSOR_INDEX_MAP[user_var_slot]
+                for offset in sensors_mapping.get_cloudiness_ground_sensor_offsets(classname):
+                    slot = 'sensor_user_{0:d}'.format(base_index + offset)
+                    label = self.SENSOR_SLOT_choices['User Sensors'][base_index + offset][1]
+                    ground_sensor_choices.append((slot, label))
+            except (AttributeError, KeyError, IndexError):
+                app.logger.error('Unable to identify temperature outputs for sensor class: %s', classname)
+
+        self.TEMP_SENSOR__CLOUDINESS_INDEX_GROUND_SENSOR.choices = {
+            'Auto' : [
+                ('', 'Paired MLX Ambient Temperature'),
+            ],
+            'Temperature Sensors' : tuple(ground_sensor_choices),
+        }
 
     @property
     def non_i2c_sensors(self):
@@ -5475,6 +5750,57 @@ class IndiAllskyConfigForm(FlaskForm):
 
     def validate(self):
         result = super(IndiAllskyConfigForm, self).validate()
+
+        if self.TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE.data:
+            cloud_sensor_choices = cloudiness.get_enabled_mlx_choices(self)
+            stars_enabled = self.TEMP_SENSOR__CLOUDINESS_INDEX_STARS_ENABLE.data
+            if stars_enabled and not self.DETECT_STARS.data:
+                self.TEMP_SENSOR__CLOUDINESS_INDEX_STARS_ENABLE.errors.append(
+                    'Enable Star Detection to use camera-based cloudiness estimation'
+                )
+                result = False
+            if not cloud_sensor_choices and not stars_enabled:
+                self.TEMP_SENSOR__CLOUDINESS_INDEX_STARS_ENABLE.errors.append(
+                    'Enable at least one cloudiness source: an MLX sensor or star count'
+                )
+                result = False
+            if cloud_sensor_choices:
+                calibration_fields = (
+                    self.TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_TEMP,
+                    self.TEMP_SENSOR__CLOUDINESS_INDEX_CLOUDY_TEMP,
+                    self.TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_GROUND_TEMP,
+                    self.TEMP_SENSOR__CLOUDINESS_INDEX_CLOUDY_GROUND_TEMP,
+                )
+                if all(isinstance(field.data, (int, float)) for field in calibration_fields):
+                    if not cloudiness.validate_cloudiness_calibration(
+                            *(field.data for field in calibration_fields),
+                            temp_unit=self.TEMP_SENSOR__CLOUDINESS_INDEX_TEMP_UNIT.data):
+                        self.TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_TEMP.errors.append(
+                            'Calculated delta between cloudy and clear references is insufficient; '
+                            'the raw ground-to-sky temperature difference under clear skies must be more than '
+                            '2.0 C (3.6 F) greater than under cloudy skies. '
+                            'If these readings are correct, the sensor may be having problems.'
+                        )
+                        result = False
+
+                if len(cloud_sensor_choices) > 1 and not self.TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR.data:
+                    self.TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR.errors.append(
+                        'Select the MLX sensor used for this cloudiness index'
+                    )
+                    result = False
+
+                selected_cloud_sensor = self.TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR.data or (
+                    cloud_sensor_choices[0][0] if len(cloud_sensor_choices) == 1 else None
+                )
+                requires_ground_sensor = (
+                    self.TEMP_SENSOR__CLOUDINESS_INDEX_USE_GROUND_SENSOR.data
+                    or selected_cloud_sensor not in self.cloud_sensor_auto_ground_slots
+                )
+                if selected_cloud_sensor and requires_ground_sensor and not self.TEMP_SENSOR__CLOUDINESS_INDEX_GROUND_SENSOR.data:
+                    self.TEMP_SENSOR__CLOUDINESS_INDEX_GROUND_SENSOR.errors.append(
+                        'Select an external ambient sensor'
+                    )
+                    result = False
 
         # exposure checking
         if self.CCD_EXPOSURE_DEF.data > self.CCD_EXPOSURE_MAX.data:

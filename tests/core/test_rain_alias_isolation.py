@@ -59,6 +59,33 @@ def test_multiple_rain_gauges_keep_slots_separate_and_disable_global_aliases():
     assert math.isnan(worker.sensors_user_av[constants.SENSOR_USER_RAIN_24H])
 
 
+@pytest.mark.parametrize('error_type', [SensorReadException, OSError])
+def test_gauge_failure_does_not_invalidate_fresh_cloud_sensor(error_type):
+    def fail():
+        raise error_type('gauge disconnected')
+
+    cloud = SimpleNamespace(
+        name='MLX', slot=10, METADATA={'count': 2},
+        update=lambda: {'data': (20.0, -5.0)},
+    )
+    gauge = SimpleNamespace(
+        name='Gauge', slot=20, METADATA=sensors.blinka_rain_sensor_wh_sp_rg.METADATA,
+        update=fail,
+    )
+    worker = SimpleNamespace(
+        sensors=[cloud, gauge], sensors_user_av=Array('f', [1.0] * 110),
+        sensors_user_read_time_av=Array('d', [50.0] * 110),
+    )
+
+    SensorWorker.update_sensors(worker)
+
+    assert list(worker.sensors_user_av[10:12]) == [20.0, -5.0]
+    assert all(value > 0.0 for value in worker.sensors_user_read_time_av[10:12])
+    assert all(math.isnan(value) for value in worker.sensors_user_av[20:22])
+    assert list(worker.sensors_user_read_time_av[20:22]) == [0.0, 0.0]
+    assert all(math.isnan(worker.sensors_user_av[index]) for index in gauge.METADATA['alias_slots'])
+
+
 @pytest.mark.parametrize('failed', ['wind', 'gauge'])
 @pytest.mark.parametrize('error_type', [SensorReadException, OSError])
 def test_rain_wind_and_wet_detection_keep_independent_aliases(failed, error_type):

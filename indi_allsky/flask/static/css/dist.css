@@ -5455,6 +5455,9 @@
   .tw\:pt-3 {
     padding-top: calc(var(--tw-spacing) * 3);
   }
+  .tw\:pt-4 {
+    padding-top: calc(var(--tw-spacing) * 4);
+  }
   .tw\:pt-5 {
     padding-top: calc(var(--tw-spacing) * 5);
   }
@@ -6085,6 +6088,13 @@
       --fontsize: 0.6875rem;
       --btn-p: 0.5rem;
       --size: calc(var(--size-field, 0.25rem) * 6);
+    }
+    .tw\:textarea-sm {
+      --font-size-min: 0.75rem;
+    }
+    .tw\:floating-label:has(.tw\:textarea-sm) {
+      --top-mul: 4;
+      --font-size: 0.75rem;
     }
     .tw\:badge-error {
       --badge-color: var(--color-error);

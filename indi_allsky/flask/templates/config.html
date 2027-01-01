@@ -585,6 +585,18 @@ const field_names = [
     'TEMP_SENSOR__{{ letter }}_{{ field }}',
     {% endfor %}
     {% endfor %}
+    'TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR',
+    'TEMP_SENSOR__CLOUDINESS_INDEX_STARS_MIN_COUNT',
+    'TEMP_SENSOR__CLOUDINESS_INDEX_STARS_CLEAR_COUNT',
+    'TEMP_SENSOR__CLOUDINESS_INDEX_STARS_WEIGHT',
+    'TEMP_SENSOR__CLOUDINESS_INDEX_GROUND_SENSOR',
+    'TEMP_SENSOR__CLOUDINESS_INDEX_TEMP_UNIT',
+    'TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_TEMP',
+    'TEMP_SENSOR__CLOUDINESS_INDEX_CLOUDY_TEMP',
+    'TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_GROUND_TEMP',
+    'TEMP_SENSOR__CLOUDINESS_INDEX_CLOUDY_GROUND_TEMP',
+    'TEMP_SENSOR__CLOUDINESS_INDEX_COEFFICIENT',
+    'TEMP_SENSOR__CLOUDINESS_INDEX_OFFSET',
     'TEMP_SENSOR__OPENWEATHERMAP_APIKEY',
     'TEMP_SENSOR__WUNDERGROUND_APIKEY',
     'TEMP_SENSOR__ASTROSPHERIC_APIKEY',
@@ -789,6 +801,12 @@ const checkbox_field_names = [
     'VIRTUALSKY__SHOWPLANETLABELS',
     'TEMP_SENSOR__DHT_USE_PULSEIO',
     'TEMP_SENSOR__FC37_ACTIVE_LOW',
+    'TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE',
+    'TEMP_SENSOR__CLOUDINESS_INDEX_MLX_ENABLE',
+    'TEMP_SENSOR__CLOUDINESS_INDEX_STARS_ENABLE',
+    'TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING',
+    'TEMP_SENSOR__CLOUDINESS_INDEX_SMOOTHING',
+    'TEMP_SENSOR__CLOUDINESS_INDEX_USE_GROUND_SENSOR',
     'TEMP_SENSOR__SHT3X_HEATER_NIGHT',
     'TEMP_SENSOR__SHT3X_HEATER_DAY',
     'TEMP_SENSOR__HTU31D_HEATER_NIGHT',
@@ -848,6 +866,66 @@ checkbox_field_names.forEach(item => {
     };
 });
 
+function updateCloudinessIndexVisibility() {
+    const panel = $('#cloudiness-index-panel');
+    const sensorClassnames = panel.data('sensor-classnames');
+    const sensorLabels = panel.data('cloud-sensor-labels') || {};
+    const sensorLetters = Array.from({{ form_config.sensor_letters|tojson }});
+    const matchingCloudSensors = sensorLetters.map(sensorSlot => {
+        const classname = $('#TEMP_SENSOR__' + sensorSlot + '_CLASSNAME').val();
+        return {
+            slot: $('#TEMP_SENSOR__' + sensorSlot + '_USER_VAR_SLOT').val(),
+            classname: classname,
+            label: sensorLabels[classname] || classname,
+        };
+    }).filter(sensor => sensorClassnames.includes(sensor.classname) && sensor.slot);
+
+    // Keep the server-rendered choices in sync with sensor assignments on this page.
+    const cloudSensorSelect = $('#TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR');
+    const previousSelection = cloudSensorSelect.val();
+    const selectedCloudSlot = matchingCloudSensors.some(sensor => sensor.slot === previousSelection)
+        ? previousSelection
+        : (matchingCloudSensors.length === 1 ? matchingCloudSensors[0].slot : '');
+    cloudSensorSelect.empty();
+    const autoGroup = $('<optgroup>').attr('label', 'Auto');
+    autoGroup.append($('<option>').val('').text('Auto'));
+    cloudSensorSelect.append(autoGroup);
+    const sensorGroup = $('<optgroup>').attr('label', 'MLX Cloudiness Sensors');
+    matchingCloudSensors.forEach(sensor => {
+        sensorGroup.append($('<option>').val(sensor.slot).text(sensor.label + ' (' + sensor.slot + ')'));
+    });
+    cloudSensorSelect.append(sensorGroup);
+    cloudSensorSelect.val(selectedCloudSlot);
+
+    const hasCloudSensor = matchingCloudSensors.length > 0;
+    // Camera star counts work without an MLX sensor, so keep the feature panel
+    // available and hide only the MLX-specific calibration controls.
+    panel.toggle(true);
+    const cloudinessEnabled = $('#TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE').prop('checked');
+    const starsEnabled = $('#TEMP_SENSOR__CLOUDINESS_INDEX_STARS_ENABLE').prop('checked');
+    const usesMlx = hasCloudSensor && $('#TEMP_SENSOR__CLOUDINESS_INDEX_MLX_ENABLE').prop('checked');
+    $('#cloudiness-index-mlx-source').toggle(hasCloudSensor);
+    $('#cloudiness-index-mlx-settings').toggle(usesMlx && cloudinessEnabled);
+    $('#cloudiness-index-stars-settings').toggle(cloudinessEnabled && starsEnabled);
+    $('#cloudiness-index-star-weight-settings').toggle(cloudinessEnabled && starsEnabled && usesMlx);
+    $('#cloudiness-index-settings').toggle(cloudinessEnabled);
+    const selectedCloudSensor = matchingCloudSensors.find(sensor => sensor.slot === selectedCloudSlot);
+    const requiresExternalAmbient = selectedCloudSensor
+        && selectedCloudSensor.classname === 'blinka_temp_sensor_mlx90640_i2c';
+    const enabled = $('#TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING').prop('checked');
+    $('#cloudiness-index-tuning').toggle(enabled);
+    $('#TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING').attr('aria-expanded', enabled ? 'true' : 'false');
+    $('#cloudiness-index-ground-sensor').toggle(
+        hasCloudSensor && ($('#TEMP_SENSOR__CLOUDINESS_INDEX_USE_GROUND_SENSOR').prop('checked') || requiresExternalAmbient)
+    );
+}
+
+$('#TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE, #TEMP_SENSOR__CLOUDINESS_INDEX_MLX_ENABLE, #TEMP_SENSOR__CLOUDINESS_INDEX_STARS_ENABLE, #TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING, #TEMP_SENSOR__CLOUDINESS_INDEX_USE_GROUND_SENSOR, #TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR').on('change', updateCloudinessIndexVisibility);
+Array.from({{ form_config.sensor_letters|tojson }}).forEach(sensorSlot => {
+    $('#TEMP_SENSOR__' + sensorSlot + '_CLASSNAME').on('change', updateCloudinessIndexVisibility);
+});
+updateCloudinessIndexVisibility();
+
 function updateWindSpeedSensorVisibility() {
     const settings = $('#windspeed-sensor-settings');
     const sensorClassname = settings.data('sensor-classname');
@@ -861,6 +939,14 @@ Array.from({{ form_config.sensor_letters|tojson }}).forEach(sensorSlot => {
     $('#TEMP_SENSOR__' + sensorSlot + '_CLASSNAME').on('change', updateWindSpeedSensorVisibility);
 });
 updateWindSpeedSensorVisibility();
+
+function errorFieldLabel(key, input) {
+    // Some settings use a <span> title beside their error message instead of a <label>
+    var text = $("label[for='" + key + "']").first().text().trim() ||
+        input.closest('.tw\\:flex, .tw\\:grid, div').find('label').first().text().trim() ||
+        $('#' + key + '-error').siblings('span').first().text().trim();
+    return text.replace(/\s*\(required when enabled\)$/, '') || key;
+}
 
 // Validation can fail for controls hidden by the current selections; reveal them
 // before focusing the first error so the user can see and correct the offending value.
@@ -968,10 +1054,7 @@ $('#form_config').on('submit', function() {
             Object.keys(errors).forEach((key) => {
                 if (key === 'form_global' || !fields[key]) return;
 
-                var labelText = $("label[for='" + key + "']").first().text().trim() ||
-                    fields[key].input.closest('.tw\\:flex, .tw\\:grid, div').find('label').first().text().trim() ||
-                    key;
-                errorFieldNames.push(labelText);
+                errorFieldNames.push(errorFieldLabel(key, fields[key].input));
 
                 // Red outline
                 fields[key].input.addClass('tw:input-error tw:select-error tw:toggle-error');

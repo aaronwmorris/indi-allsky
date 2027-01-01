@@ -112,7 +112,8 @@ SENSOR_SOURCES = tuple('sensor_user_{0}'.format(index) for index in (*range(60),
     'sensor_temp_{0}'.format(index) for index in range(60))
 METADATA_SOURCES = ('kpindex', 'ovation_max', 'aurora_mag_bt', 'aurora_mag_gsm_bz',
                     'aurora_plasma_density', 'aurora_plasma_speed', 'aurora_plasma_temp',
-                    'aurora_n_hemi_gw', 'aurora_s_hemi_gw', 'camera_sqm_raw_mag')
+                    'aurora_n_hemi_gw', 'aurora_s_hemi_gw', 'camera_sqm_raw_mag',
+                    'cloudiness_index')
 
 
 def validate_custom_charts(definitions):
@@ -617,7 +618,10 @@ def capture_chart_metadata(config, i_ref, camera_sqm_raw_mag, sensors_temp, sens
     The final point on a saved-image chart must use the same source names and display
     units as earlier database points to avoid a discontinuity at the live edge.
     """
-    metadata = {source: getattr(i_ref, source) for source in METADATA_SOURCES if source != 'camera_sqm_raw_mag'}
+    metadata = {source: getattr(i_ref, source) for source in METADATA_SOURCES
+                if source not in ('camera_sqm_raw_mag', 'cloudiness_index')}
+    if isinstance(getattr(i_ref, 'cloudiness_index', None), (int, float)):
+        metadata['cloudiness_index'] = i_ref.cloudiness_index
     metadata.update(uptime=i_ref.uptime, camera_sqm_raw_mag=camera_sqm_raw_mag)
     for index, temperature in enumerate(sensors_temp):
         if config.get('TEMP_DISPLAY') == 'f':

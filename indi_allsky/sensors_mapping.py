@@ -98,6 +98,26 @@ def resolve_type_unit_map(config: Dict[str, Any] = None) -> Dict[str, str]:
     }
 
 
+def get_cloudiness_ground_sensor_offsets(classname):
+    """Preserve the existing import path while delegating cloudiness lookup.
+
+    The implementation lives in cloudiness.py so sensor-slot discovery and
+    cloudiness calculations share one source of truth.
+    """
+    from .cloudiness import get_cloudiness_ground_sensor_offsets as _get_offsets
+    return _get_offsets(classname)
+
+
+def get_fresh_sensor_value(values, read_times, index, now=None, max_age=60.0):
+    """Preserve the existing import path for freshness-aware sensor reads.
+
+    The implementation lives with the cloudiness feature; this lazy import also
+    avoids loading cloudiness code for callers that only need sensor mapping.
+    """
+    from .cloudiness import get_fresh_sensor_value as _get_value
+    return _get_value(values, read_times, index, now=now, max_age=max_age)
+
+
 def build_slot_label_map(config: Dict[str, Any]) -> Dict[int, Dict[str, Any]]:
     """
     Builds a map of slot_index -> {name, unit, device_class, key} by inspecting TEMP_SENSOR configuration.

@@ -11,6 +11,7 @@ import queue
 import threading
 
 from . import constants
+from . import cloudiness_mqtt
 
 from .flask import create_app
 from .flask import db
@@ -95,6 +96,30 @@ class FileUploader(Thread):
         return self._stopper.is_set()
 
 
+    def _retry_cloudiness_clear(self, task):
+        """Retry transient MQTT retained-topic clears with bounded backoff."""
+        try:
+            retry_count = int(task.data.get('cloudiness_clear_retries', 0))
+        except (TypeError, ValueError, OverflowError):
+            return False
+        delay = cloudiness_mqtt.cloudiness_clear_retry_delay(retry_count)
+        if delay is None:
+            return False
+
+        task.data = {**task.data, 'cloudiness_clear_retries': retry_count + 1}
+        task.state = models.TaskQueueState.QUEUED
+        db.session.commit()
+
+        logger.warning(
+            'Retrying cloudiness MQTT retained-topic clear (%d/%d) in %d seconds',
+            retry_count + 1, len(cloudiness_mqtt.CLOUDINESS_CLEAR_RETRY_DELAYS), delay,
+        )
+        retry_timer = threading.Timer(delay, self.upload_q.put, args=({'task_id': task.id},))
+        retry_timer.daemon = True
+        retry_timer.start()
+        return True
+
+
     def run(self):
         # setup signal handling after detaching from the main process
         #signal.signal(signal.SIGHUP, self.sighup_handler_worker)
@@ -172,6 +197,17 @@ class FileUploader(Thread):
 
         metadata = task.data.get('metadata')
         image_topic = task.data.get('image_topic')  # mq specific
+        cloudiness_clear = (
+            action == constants.TRANSFER_MQTT
+            and cloudiness_mqtt.is_cloudiness_clear_task(task.data)
+        )
+        if action == constants.TRANSFER_MQTT:
+            cloudiness_enabled = self.config.get('TEMP_SENSOR', {}).get('CLOUDINESS_INDEX_ENABLE', False)
+            if cloudiness_clear and cloudiness_enabled:
+                task.setSuccess('Cloudiness clear superseded by re-enabling the feature')
+                return
+            if not cloudiness_clear and not cloudiness_enabled and metadata:
+                metadata = cloudiness_mqtt.metadata_without_cloudiness(metadata)
 
 
         if entry_model and entry_id:
@@ -195,6 +231,9 @@ class FileUploader(Thread):
 
             local_file_p = Path(entry.getFilesystemPath())
 
+        elif cloudiness_clear:
+            local_file_p = None
+            entry = None
         elif s3_key:
             # This is for removing s3 entries
             local_file_p = None
@@ -347,7 +386,7 @@ class FileUploader(Thread):
                 'base_topic'  : self.config['MQTTPUBLISH']['BASE_TOPIC'],
                 'qos'         : self.config['MQTTPUBLISH']['QOS'],
                 'mq_data'     : metadata,
-                'publish_image' : self.config['MQTTPUBLISH'].get('PUBLISH_IMAGE', True),
+                'publish_image' : not cloudiness_clear and self.config['MQTTPUBLISH'].get('PUBLISH_IMAGE', True),
             }
 
 
@@ -434,6 +473,8 @@ class FileUploader(Thread):
         except filetransfer.exceptions.ConnectionFailure as e:
             logger.error('Connection failure: %s', e)
             client.close()
+            if cloudiness_clear and self._retry_cloudiness_clear(task):
+                return
             task.setFailed('Connection failure')
 
             self._miscDb.addNotification(
@@ -483,6 +524,8 @@ class FileUploader(Thread):
         except filetransfer.exceptions.ConnectionFailure as e:
             logger.error('Connection failure: %s', e)
             client.close()
+            if cloudiness_clear and self._retry_cloudiness_clear(task):
+                return
             task.setFailed('Connection failure')
 
             self._miscDb.addNotification(

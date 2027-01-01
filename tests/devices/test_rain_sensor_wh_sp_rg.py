@@ -393,7 +393,9 @@ def test_rain_aliases_pass_template_validation(name):
     validator = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == name)
     namespace = {'ValidationError': ValidationError, 'datetime': datetime, 'timezone': timezone, 're': re}
     exec(compile(ast.Module(body=[validator], type_ignores=[]), str(source), 'exec'), namespace)
-    namespace[name](None, SimpleNamespace(data='Rain {rain_rate:0.1f} mm/hr / {rain_24h:0.1f} mm'))
+    namespace[name](None, SimpleNamespace(
+        data='Cloud {cloudiness_index:s}; Rain {rain_rate:0.1f} mm/hr / {rain_24h:0.1f} mm',
+    ))
 
 
 @pytest.mark.parametrize('metadata,expected', [
