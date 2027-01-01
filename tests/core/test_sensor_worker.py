@@ -67,10 +67,10 @@ def test_sensor_worker_initialization_and_control(sensor_worker_setup):
     worker.init_sensors()
     worker.init_gpio()
     worker.init_dew_heater()
-    worker.init_fan()
+    worker.init_fans()
 
     assert worker.dew_heater is not None
-    assert worker.fan is not None
+    assert len(worker.fans) > 0
     assert worker.gpio is not None
 
     # Test day/night transition
@@ -94,7 +94,7 @@ def test_sensor_worker_initialization_and_control(sensor_worker_setup):
     worker.sensors_user_av[10] = 35.0  # temp > target (25.0)
     with patch.object(worker, 'set_fan') as mock_set_fan:
         worker.check_fan_thresholds()
-        mock_set_fan.assert_called_with(100)
+        mock_set_fan.assert_called_with(worker.fans[0], 100)
 
     # Test signal handlers
     worker.sigterm_handler_worker(15, None)
@@ -142,14 +142,15 @@ def test_sensor_worker_night_day_branches(sensor_worker_setup):
     worker = sensor_worker_setup
     worker.init_gpio()
     worker.init_dew_heater()
-    worker.init_fan()
+    worker.init_fans()
 
     # Night mode with FAN.ENABLE_NIGHT = False
     worker.config['FAN']['ENABLE_NIGHT'] = False
+    worker.fans[0]['config']['ENABLE_NIGHT'] = False
     worker.night = True
     with patch.object(worker, 'set_fan') as mock_set_fan:
         worker.night_day_change()
-        mock_set_fan.assert_called_with(0)
+        mock_set_fan.assert_called_with(worker.fans[0], 0)
 
     # Day mode with DEW_HEATER.ENABLE_DAY = True
     worker.config['DEW_HEATER']['ENABLE_DAY'] = True
@@ -340,19 +341,22 @@ def test_sensor_worker_dew_heater_thresholds_branches(sensor_worker_setup):
 
 def test_sensor_worker_fan_thresholds_branches(sensor_worker_setup):
     worker = sensor_worker_setup
-    worker.init_fan()
+    worker.init_fans()
 
     # 1. THOLD_ENABLE = False
     worker.config['FAN']['THOLD_ENABLE'] = False
+    worker.fans[0]['config']['THOLD_ENABLE'] = False
     with patch.object(worker, 'set_fan') as mock_set:
         worker.check_fan_thresholds()
         mock_set.assert_not_called()
 
     worker.config['FAN']['THOLD_ENABLE'] = True
+    worker.fans[0]['config']['THOLD_ENABLE'] = True
 
     # 2. Night and not ENABLE_NIGHT
     worker.night = True
     worker.config['FAN']['ENABLE_NIGHT'] = False
+    worker.fans[0]['config']['ENABLE_NIGHT'] = False
     with patch.object(worker, 'set_fan') as mock_set:
         worker.check_fan_thresholds()
         mock_set.assert_not_called()
@@ -360,7 +364,7 @@ def test_sensor_worker_fan_thresholds_branches(sensor_worker_setup):
     worker.night = False
 
     # 3. fan_temp_slot starts with sensor_temp and display conversions
-    worker.fan_temp_slot = 'sensor_temp_0'
+    worker.fans[0]['temp_slot'] = 'sensor_temp_0'
     worker.sensors_temp_av[0] = 30.0
 
     worker.config['TEMP_DISPLAY'] = 'f'
@@ -373,33 +377,33 @@ def test_sensor_worker_fan_thresholds_branches(sensor_worker_setup):
 
     # 4. Threshold ranges
     worker.config['TEMP_DISPLAY'] = 'c'
-    worker.fan_temp_slot = 'sensor_user_10'
-    worker.fan_target = 25.0
-    worker.fan_thold_diff_high = 10.0
-    worker.fan_thold_diff_med = 5.0
-    worker.fan_thold_diff_low = 2.0
+    worker.fans[0]['temp_slot'] = 'sensor_user_10'
+    worker.fans[0]['target'] = 25.0
+    worker.fans[0]['thold_diff_high'] = 10.0
+    worker.fans[0]['thold_diff_med'] = 5.0
+    worker.fans[0]['thold_diff_low'] = 2.0
 
     # High: delta > diff_high (temp = 36, target = 25 -> delta = 11 > 10)
     worker.sensors_user_av[10] = 36.0
     with patch.object(worker, 'set_fan') as mock_set:
         worker.check_fan_thresholds()
-        mock_set.assert_called_with(worker.fan_level_high)
+        mock_set.assert_called_with(worker.fans[0], worker.fans[0]['level_high'])
 
     # Medium: diff_med < delta <= diff_high (temp = 32, delta = 7)
     worker.sensors_user_av[10] = 32.0
     with patch.object(worker, 'set_fan') as mock_set:
         worker.check_fan_thresholds()
-        mock_set.assert_called_with(worker.fan_level_med)
+        mock_set.assert_called_with(worker.fans[0], worker.fans[0]['level_med'])
 
     # Low: diff_low < delta <= diff_med (temp = 28, delta = 3)
     worker.sensors_user_av[10] = 28.0
     with patch.object(worker, 'set_fan') as mock_set:
         worker.check_fan_thresholds()
-        mock_set.assert_called_with(worker.fan_level_low)
+        mock_set.assert_called_with(worker.fans[0], worker.fans[0]['level_low'])
 
     # Default: delta <= diff_low (temp = 26, delta = 1)
     worker.sensors_user_av[10] = 26.0
     with patch.object(worker, 'set_fan') as mock_set:
         worker.check_fan_thresholds()
-        mock_set.assert_called_with(worker.fan_level_default)
+        mock_set.assert_called_with(worker.fans[0], worker.fans[0]['level_default'])
 
