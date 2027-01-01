@@ -480,6 +480,22 @@ var fullscreen = false;  //initial state
                                     </label>
                                     <div id="AUTO_WB-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                                 </div>
+                                <div class="tw:grid tw:grid-cols-2 tw:gap-2 tw:items-end">
+                                    <div class="tw:form-control">
+                                        <label class="tw:label tw:cursor-pointer tw:justify-start tw:gap-3">
+                                            {{ form_image_processing.PRESERVE_WHITE_HIGHLIGHTS(class='tw:toggle tw:toggle-primary tw:toggle-xs') }}
+                                            <span class="tw:label-text tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wide tw:text-base-content/60">Preserve White</span>
+                                        </label>
+                                        <div id="PRESERVE_WHITE_HIGHLIGHTS-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                                    </div>
+                                    <div class="tw:form-control">
+                                        <label class="tw:label tw:py-1">
+                                            <span class="tw:label-text tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wide tw:text-base-content/60">White Threshold</span>
+                                        </label>
+                                        {{ form_image_processing.PRESERVE_WHITE_THRESHOLD(class='tw:input tw:input-bordered tw:input-sm tw:h-10 tw:w-full') }}
+                                        <div id="PRESERVE_WHITE_THRESHOLD-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                                    </div>
+                                </div>
                                 <div class="tw:grid tw:grid-cols-3 tw:gap-2">
                                     <div class="tw:fieldset">
                                         <label for="{{ form_image_processing.WBR_FACTOR.id }}" class="tw:label tw:py-1">
@@ -1244,6 +1260,7 @@ const field_names = [
     'IMAGE_DENOISE', 'IMAGE_DENOISE_STRENGTH', 'BILATERAL_SIGMA_COLOR', 'BILATERAL_SIGMA_SPACE',
     'WBR_FACTOR', 'WBG_FACTOR', 'WBB_FACTOR', 'WBR_MTF_MIDTONES', 'WBG_MTF_MIDTONES', 'WBB_MTF_MIDTONES',
     'SATURATION_FACTOR', 'GAMMA_CORRECTION', 'SHARPEN_AMOUNT', 'IMAGE_COLORMAP',
+    'PRESERVE_WHITE_THRESHOLD',
     'IMAGE_ROTATE', 'IMAGE_ROTATE_ANGLE', 'DETECT_MASK', 'SQM_FOV_DIV',
     'DETECT_STARS_METHOD', 'DETECT_STARS_THOLD', 'DETECT_STARS_SEP_THOLD', 'DETECT_STARS_SEP_MAX_RADIUS', 'DETECT_METEORS_THOLD',
     'SQM_ROI_X1', 'SQM_ROI_Y1', 'SQM_ROI_X2', 'SQM_ROI_Y2',
@@ -1279,6 +1296,7 @@ const field_names = [
 const checkbox_field_names = [
     'DISABLE_PROCESSING', 'IMAGE_CALIBRATE_DARK', 'IMAGE_CALIBRATE_BPM', 'IMAGE_CALIBRATE_FIX_HOLES',
     'NIGHT_CONTRAST_ENHANCE', 'CONTRAST_ENHANCE_16BIT', 'AUTO_WB', 'IMAGE_STACK_ALIGN',
+    'PRESERVE_WHITE_HIGHLIGHTS',
     'IMAGE_FLIP_V', 'IMAGE_FLIP_H', 'IMAGE_ROTATE_KEEP_SIZE', 'FISH2PANO__ENABLE', 'FISH2PANO__FLIP_H',
     'FISH2PANO__ENABLE_CARDINAL_DIRS', 'TEXT_PROPERTIES__FONT_OUTLINE',
     'MOON_OVERLAY__ENABLE', 'MOON_OVERLAY__FLIP_V', 'MOON_OVERLAY__FLIP_H',
