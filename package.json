@@ -18,12 +18,12 @@
     "test:lens_solver": ".venv/bin/python -m pytest tests/lens_solver/"
   },
   "devDependencies": {
-    "@iconify-json/lucide": "^1.2.167",
+    "@iconify-json/lucide": "^1.2.170",
     "@iconify/tailwind4": "^1.1.4",
     "@tailwindcss/cli": "^4.3.5",
     "daisyui": "^5.8.3",
     "tailwindcss": "^4.3.3",
-    "playwright": "1.56.1"
+    "playwright": "1.66.1"
   },
   "dependencies": {
     "cally": "^0.10.1"
