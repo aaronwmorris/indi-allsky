@@ -3319,6 +3319,7 @@ class JsonChartView(JsonView):
         if request.args.get('histogram', '1') != '1':
             return chart_data
 
+        import cv2
         import numpy
 
         # build last image histogram
@@ -3361,8 +3362,6 @@ class JsonChartView(JsonView):
                 return chart_data
 
         elif latest_image_p.suffix in ('.png', ):
-            import cv2
-
             image_data = cv2.imread(str(latest_image_p), cv2.IMREAD_UNCHANGED)
 
             if isinstance(image_data, type(None)):
@@ -3371,7 +3370,6 @@ class JsonChartView(JsonView):
 
         else:
             # pillow supports remaining types
-            import cv2
             import PIL
             from PIL import Image
 
@@ -3393,10 +3391,6 @@ class JsonChartView(JsonView):
 
         image_height, image_width = image_data.shape[:2]
         app.logger.info('Calculating histogram from RoI')
-
-        #mask = numpy.zeros(image_data.shape[:2], numpy.uint8)
-        numpy_mask = numpy.full(image_data.shape[:2], True, numpy.bool_)
-
 
         _sqm_mask = self._load_detection_mask(latest_image.binmode)
 
@@ -3425,26 +3419,18 @@ class JsonChartView(JsonView):
                 y2 = int((image_height / 2) + (image_height / sqm_fov_div))
 
 
-            #mask[y1:y2, x1:x2] = 255
-            # True values will be masked
-            numpy_mask[y1:y2, x1:x2] = False
-        else:
-            # True values will be masked
-            numpy_mask = _sqm_mask == 0
+            _sqm_mask = numpy.zeros(image_data.shape[:2], numpy.uint8)
+            _sqm_mask[y1:y2, x1:x2] = 255
 
 
         if len(image_data.shape) == 2:
             # mono
-            #h_numpy = cv2.calcHist([image_data], [0], mask, [256], [0, 256])
-            gray_ma = numpy.ma.masked_array(image_data, mask=numpy_mask)
-            h_numpy = numpy.histogram(gray_ma.compressed(), bins=256, range=(0, 256))
+            h_gray = cv2.calcHist([image_data], [0], _sqm_mask, [256], [0, 256])
 
-            #for x, val in enumerate(h_numpy.tolist()):
-            for x, val in enumerate(h_numpy[0].tolist()):
+            for x, val in enumerate(h_gray.ravel().tolist()):
                 h_data = {
                     'x' : str(x),
-                    #'y' : val[0]
-                    'y' : val,
+                    'y' : int(val),
                 }
                 chart_data['histogram']['gray'].append(h_data)
 
@@ -3452,16 +3438,12 @@ class JsonChartView(JsonView):
             # color
             color = ('blue', 'green', 'red')
             for i, col in enumerate(color):
-                #h_numpy = cv2.calcHist([image_data], [i], mask, [256], [0, 256])
-                col_ma = numpy.ma.masked_array(image_data[:, :, i], mask=numpy_mask)
-                h_numpy = numpy.histogram(col_ma.compressed(), bins=256, range=(0, 256))
+                h_col = cv2.calcHist([image_data], [i], _sqm_mask, [256], [0, 256])
 
-                #for x, val in enumerate(h_numpy.tolist()):
-                for x, val in enumerate(h_numpy[0].tolist()):
+                for x, val in enumerate(h_col.ravel().tolist()):
                     h_data = {
                         'x' : str(x),
-                        #'y' : val[0]
-                        'y' : val,
+                        'y' : int(val),
                     }
                     chart_data['histogram'][col].append(h_data)
 
