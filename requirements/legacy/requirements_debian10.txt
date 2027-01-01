@@ -44,8 +44,7 @@ simplejpeg <= 1.7.2
 #imagecodecs
 #rawpy  # not needed
 pygifsicle
-# Gunicorn 24.0.0 breaks file downloads on reused gthread sockets.
-gunicorn[gthread] >= 22.0.0, != 24.0.0
+gunicorn[gthread] >= 22.0.0
 inotify
 psutil
 # Last version supporting Python 3.7
