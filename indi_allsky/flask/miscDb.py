@@ -43,6 +43,8 @@ from ..temperature import database_temperature
 
 logger = logging.getLogger('indi_allsky')
 
+_UNSET = object()
+
 
 def image_capture_offset(data, fallback=None):
     """Return the original camera offset in seconds when it is known."""
@@ -1246,14 +1248,19 @@ class miscDb(object):
         self.setState(key, value, encrypted=True)
 
 
-    def getState(self, key):
+    def getState(self, key, default=_UNSET):
         # all values must be upper-case strings
         key_upper = str(key).upper()
 
-        # not catching NoResultFound
-        state = IndiAllSkyDbStateTable.query\
-            .filter(IndiAllSkyDbStateTable.key == key_upper)\
-            .one()
+        try:
+            state = IndiAllSkyDbStateTable.query\
+                .filter(IndiAllSkyDbStateTable.key == key_upper)\
+                .one()
+        except NoResultFound:
+            if default is not _UNSET:
+                return default
+
+            raise
 
 
         if state.encrypted:
