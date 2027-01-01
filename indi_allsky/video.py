@@ -2324,7 +2324,7 @@ class VideoWorker(Process):
 
     def generateNightReport(self, task, **kwargs):
         """Regenerate only a selected night's report; never re-encode its movies."""
-        from .night_report_service import build_report
+        from .night_report_service import ReportResult, build_report
         try:
             camera_id = int(kwargs['camera_id'])
             keogram_id = int(kwargs['keogram_id'])
@@ -2335,13 +2335,18 @@ class VideoWorker(Process):
         keogram = IndiAllSkyDbKeogramTable.query.filter_by(
             id=keogram_id, camera_id=camera_id, night=True, success=True).first()
         if camera is None or keogram is None:
-            task.setFailed('Night keogram is no longer available')
-            return
-        task.setRunning()
-        if build_report(self, camera, keogram, force=True):
-            task.setSuccess('Generated Night Report')
+            result = ReportResult.SKIPPED
         else:
-            task.setFailed('Night Report is waiting; check source data and archive status')
+            result = build_report(self, camera, keogram, force=True)
+
+        if result is ReportResult.GENERATED:
+            task.setSuccess(result.value)
+        elif result is ReportResult.FAILED:
+            task.setFailed(result.value)
+        else:
+            logger.info('%s for keogram %s', result.value, keogram_id)
+            task.result = result.value
+            task.setExpired()
 
 
     def uploadAllskyEndOfNight(self, task, **kwargs):

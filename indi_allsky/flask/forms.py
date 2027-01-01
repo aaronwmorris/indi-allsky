@@ -7557,19 +7557,18 @@ class IndiAllskyGalleryViewerPreload(IndiAllskyGalleryViewer):
         app.logger.info('Dates processed in %0.4f s', dates_elapsed_s)
 
 
-def night_report_urls(entry, *, local):
-    """Expose report actions only where the local keogram may be displayed."""
+def night_report_urls(entry, *, local, ready=None):
+    """Build archive links from the DB, or reuse the report page's file check."""
     if (not local or entry is None or not entry.night or not entry.success
             or not entry.camera.local or entry.camera.hidden):
         return {}
-    from ..night_report_service import report_ready
+    from ..night_report_service import report_published
     urls = {
         'view': url_for('indi_allsky.night_report_view', keogram_id=entry.id),
     }
-    try:
-        if not report_ready(entry):
-            return urls
-    except (OSError, ValueError):
+    if ready is None:
+        ready = report_published(entry)
+    if not ready:
         return urls
     urls.update({
         'image': url_for('indi_allsky.night_report_view', keogram_id=entry.id, format='png'),

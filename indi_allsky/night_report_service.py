@@ -1,6 +1,7 @@
 """Durable Night Report products attached to local night keograms."""
 from contextlib import suppress
 from datetime import datetime, timezone, timedelta
+from enum import Enum
 import csv
 import fcntl
 import hashlib
@@ -20,6 +21,19 @@ logger = logging.getLogger('indi_allsky')
 REPORT_VERSION = 1
 
 
+class ReportResult(Enum):
+    GENERATED = 'Generated Night Report'
+    PAUSED = 'Night Report deferred while the worker is paused or stopping'
+    BUSY = 'Night Report deferred while another report is in progress'
+    SUPERSEDED = 'Night Report skipped because a newer selection was saved'
+    SKIPPED = 'Night Report skipped because the keogram is unavailable or already up to date'
+    FAILED = 'Night Report generation failed. Check source data and archive status.'
+
+    def __bool__(self):
+        # Preserve the build_report contract for callers checking for new files.
+        return self is ReportResult.GENERATED
+
+
 def report_paths(keogram):
     """Derive names from the keogram, never from mutable JSON metadata."""
     base = Path(keogram.getFilesystemPath())
@@ -28,34 +42,38 @@ def report_paths(keogram):
                                     ('source_json', 'source.json'), ('source_npz', 'source.npz'))}
 
 
-def report_ready(keogram):
-    """Cheap integrity check suitable for each archive card; no large-file reads."""
-    if not keogram.night or not keogram.success:
+def report_published(keogram):
+    """Archive hint only. A redraw keeps the last published pair available."""
+    data = keogram.data
+    record = data.get('night_report') if isinstance(data, dict) else None
+    if not isinstance(record, dict) or record.get('deleted') or record.get('version') != REPORT_VERSION:
         return False
+    return record.get('status') == 'ready' or (
+        record.get('status') in ('generating', 'waiting') and bool(record.get('created_at')))
+
+
+def read_report_metadata(keogram):
+    """Validate the manifest and both files when opening a report or download."""
+    if not keogram.night or not keogram.success:
+        return {}
     paths = report_paths(keogram)
     try:
-        with paths['manifest'].open() as stream:
+        with paths['manifest'].open(encoding='utf-8') as stream:
             manifest = json.load(stream)
         if manifest.get('version') != REPORT_VERSION:
-            return False
+            return {}
         for kind in ('png', 'csv'):
             stat = paths[kind].stat()
             record = manifest['files'][kind]
             if not stat.st_size or (stat.st_size, stat.st_mtime_ns) != (record['size'], record['mtime_ns']):
-                return False
-        return True
+                return {}
+        return manifest
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
-        return False
-
-
-
-def read_report_metadata(keogram):
-    if not report_ready(keogram):
         return {}
-    try:
-        return json.loads(report_paths(keogram)['manifest'].read_text(encoding='utf-8'))
-    except (OSError, ValueError, TypeError):
-        return {}
+
+
+def report_ready(keogram):
+    return bool(read_report_metadata(keogram))
 
 
 def report_options(camera_id):
@@ -158,13 +176,27 @@ def _suppressed(keogram):
     return ((keogram.data or {}).get('night_report') or {}).get('deleted', False)
 
 
+def lock_report_entry(keogram_id, filename, camera_id):
+    """Serialize a selection, retry or publication with keogram deletion."""
+    from .flask import db
+    from .flask.models import IndiAllSkyDbKeogramTable as Keogram
+    row = Keogram.query.filter_by(id=keogram_id, filename=filename, camera_id=camera_id,
+                                  night=True, success=True)
+    if row.update({'filename': filename}, synchronize_session=False) == 1:
+        current = row.populate_existing().one()
+        if not _suppressed(current):
+            return current
+    db.session.rollback()
+    return None
+
+
 def _paused(worker):
     return worker._shutdown or worker.config.get('CAPTURE_PAUSE') or worker.config.get('FOCUS_MODE')
 
 
 def _eligible(worker, camera, keogram):
     if (not camera.local or camera.hidden or not keogram.night or not keogram.success
-            or keogram.camera_id != camera.id or _paused(worker) or _suppressed(keogram)):
+            or keogram.camera_id != camera.id or _suppressed(keogram)):
         return False
     try:
         path = Path(keogram.getFilesystemPath())
@@ -180,6 +212,20 @@ def _record(keogram, **values):
     prior.update(values)
     data['night_report'] = prior
     keogram.data = data
+
+
+def _defer_report(identity, reason):
+    """Keep a requested redraw due even if a previous report is still valid."""
+    from .flask import db
+    current = lock_report_entry(*identity)
+    if current is None:
+        return ReportResult.SKIPPED
+    record = (current.data or {}).get('night_report') or {}
+    # A worker holding the file lock owns its in-progress publication.
+    if not (reason is ReportResult.BUSY and record.get('status') == 'generating'):
+        _record(current, version=REPORT_VERSION, status='waiting', next_retry=0)
+    db.session.commit()
+    return reason
 
 
 def _due(keogram, now):
@@ -217,25 +263,33 @@ def build_report(worker, camera, keogram, entries=None, *, force=False, keogram_
     recovers from killed workers. Failure never invalidates a usable keogram.
     """
     from .flask import db
-    from .flask.models import IndiAllSkyDbImageTable as Frame, IndiAllSkyDbKeogramTable as Keogram
-    identity = keogram.id, keogram.filename
+    from .flask.models import IndiAllSkyDbImageTable as Frame
+    identity = keogram.id, keogram.filename, keogram.camera_id
     try:
         if not _eligible(worker, camera, keogram):
-            return False
+            return ReportResult.SKIPPED
+        if _paused(worker):
+            return _defer_report(identity, ReportResult.PAUSED) if force else ReportResult.PAUSED
         now = time.time()
         if not force and not _needs_report(keogram, now):
-            return False
+            return ReportResult.SKIPPED
         state_dir = Path(worker.config.get('VARLIB_FOLDER', '/var/lib/indi-allsky'))
         with (state_dir / 'night-report.lock').open('a') as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                return False
-            db.session.refresh(keogram)
+                return _defer_report(identity, ReportResult.BUSY) if force else ReportResult.BUSY
+            keogram = lock_report_entry(*identity)
+            if keogram is None:
+                return ReportResult.SKIPPED
             if not _eligible(worker, camera, keogram):
-                return False
+                db.session.rollback()
+                return ReportResult.SKIPPED
+            if _paused(worker):
+                return _defer_report(identity, ReportResult.PAUSED)
             if not force and not _needs_report(keogram, now):
-                return False
+                db.session.rollback()
+                return ReportResult.SKIPPED
             _record(keogram, version=REPORT_VERSION, status='generating', attempted_at=now,
                     next_retry=now + 1800)
             db.session.commit()
@@ -262,26 +316,21 @@ def build_report(worker, camera, keogram, entries=None, *, force=False, keogram_
                     source_files = {}
                 selected = report_options(camera.id)
                 if _paused(worker):
-                    raise InterruptedError('Night Report paused')
+                    return _defer_report(identity, ReportResult.PAUSED)
                 result = render_report(staged['png'], staged['csv'], **prepared, selected_metrics=selected)
                 _validate(staged)
                 if _paused(worker):
-                    raise InterruptedError('Night Report paused')
+                    return _defer_report(identity, ReportResult.PAUSED)
                 # Serialize with deletion/retention. A replaced or deleted
                 # keogram must never acquire orphaned report files.
                 db.session.expire_all()
-                current_row = Keogram.query.filter_by(id=identity[0], filename=identity[1])
-                if current_row.update({'filename': identity[1]}, synchronize_session=False) != 1:
-                    db.session.rollback()
-                    return False
-                current = current_row.one()
-                if _suppressed(current):
-                    db.session.rollback()
-                    return False
+                current = lock_report_entry(*identity)
+                if current is None:
+                    return ReportResult.SKIPPED
                 if report_options(camera.id) != selected:
                     _record(current, status='waiting', next_retry=0)
                     db.session.commit()
-                    return False  # A newer selection supersedes this render.
+                    return ReportResult.SUPERSEDED
                 with suppress(FileNotFoundError):
                     paths['manifest'].unlink()
                 result = result if isinstance(result, dict) else {}
@@ -318,12 +367,12 @@ def build_report(worker, camera, keogram, entries=None, *, force=False, keogram_
             except Exception:
                 logger.exception('Could not broadcast night_report_complete for keogram %s', identity[0])
             logger.info('Night Report created for camera %s, %s', event_data['camera_id'], event_data['dayDate'])
-            return True
+            return ReportResult.GENERATED
     except Exception as exc:
         db.session.rollback()
         logger.exception('Night Report creation failed for keogram %s; will retry', identity[0])
         try:
-            current = Keogram.query.filter_by(id=identity[0], filename=identity[1]).first()
+            current = lock_report_entry(*identity)
             if current is not None:
                 prior = (current.data or {}).get('night_report') or {}
                 failures = min(16, int(prior.get('failures', 0)) + 1)
@@ -334,7 +383,7 @@ def build_report(worker, camera, keogram, entries=None, *, force=False, keogram_
         except Exception:
             db.session.rollback()
             logger.exception('Could not record Night Report retry')
-        return False
+        return ReportResult.FAILED
 
 
 def backfill_reports(worker, today):

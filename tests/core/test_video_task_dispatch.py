@@ -3,7 +3,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from indi_allsky import video
+from indi_allsky import night_report_service, video
 
 
 @pytest.fixture
@@ -118,3 +118,44 @@ def test_valid_action_is_dispatched(dispatch, action, kwargs):
     task.setRunning.assert_called_once()
     task.setFailed.assert_not_called()
     action_method.assert_called_once_with(task, **kwargs)
+
+
+@pytest.mark.parametrize('result', list(night_report_service.ReportResult))
+def test_night_report_starts_once_and_only_generation_errors_fail(dispatch, monkeypatch, result):
+    worker, task, _ = dispatch
+    task.data = {'action': 'generateNightReport', 'kwargs': {'camera_id': 1, 'keogram_id': 42}}
+    monkeypatch.setattr(video, 'IndiAllSkyDbCameraTable', MagicMock())
+    monkeypatch.setattr(video, 'IndiAllSkyDbKeogramTable', MagicMock())
+    monkeypatch.setattr(night_report_service, 'build_report', MagicMock(return_value=result))
+
+    worker.processTask({'task_id': task.id})
+
+    task.setRunning.assert_called_once_with()
+    if result is night_report_service.ReportResult.GENERATED:
+        task.setSuccess.assert_called_once_with(result.value)
+        task.setFailed.assert_not_called()
+        task.setExpired.assert_not_called()
+    elif result is night_report_service.ReportResult.FAILED:
+        task.setFailed.assert_called_once_with(result.value)
+        task.setSuccess.assert_not_called()
+        task.setExpired.assert_not_called()
+    else:
+        task.setExpired.assert_called_once_with()
+        assert task.result == result.value
+        task.setSuccess.assert_not_called()
+        task.setFailed.assert_not_called()
+
+
+def test_night_report_removed_after_queueing_expires_without_rendering(dispatch, monkeypatch):
+    worker, task, _ = dispatch
+    task.data = {'action': 'generateNightReport', 'kwargs': {'camera_id': 1, 'keogram_id': 42}}
+    monkeypatch.setattr(video, 'IndiAllSkyDbCameraTable', MagicMock())
+    keograms = MagicMock()
+    keograms.query.filter_by.return_value.first.return_value = None
+    monkeypatch.setattr(video, 'IndiAllSkyDbKeogramTable', keograms)
+    render = MagicMock()
+    monkeypatch.setattr(night_report_service, 'build_report', render)
+    worker.processTask({'task_id': task.id})
+    render.assert_not_called()
+    task.setExpired.assert_called_once_with()
+    task.setFailed.assert_not_called()

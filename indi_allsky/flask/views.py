@@ -12768,9 +12768,10 @@ class NightReportView(NightReportAccess, BaseView):
                 and (task.data or {}).get('kwargs', {}).get('keogram_id') == entry.id]
 
     def update_report(self, entry):
-        from ..night_report_service import save_report_options
+        from ..night_report_service import lock_report_entry, save_report_options
         if not self.can_edit():
             abort(403)
+        identity = entry.id, entry.filename, entry.camera_id
         available, _ = self.report_catalog(entry)
         allowed = {metric['id'] for metric in available}
         selected = list(dict.fromkeys(request.form.getlist('metrics')))
@@ -12778,9 +12779,9 @@ class NightReportView(NightReportAccess, BaseView):
             abort(400, description='Select only available measurements.')
         # Serialize requests for this night so a double-click cannot enqueue
         # two waiting renders. The worker reads the saved selection on start.
-        IndiAllSkyDbKeogramTable.query.filter_by(id=entry.id).update(
-            {'filename': IndiAllSkyDbKeogramTable.filename}, synchronize_session=False,
-        )
+        entry = lock_report_entry(*identity)
+        if entry is None:
+            abort(404)
         save_report_options(entry.camera_id, selected, commit=False)
         pending = self.pending_tasks(entry)
         waiting = any(task.state in (TaskQueueState.MANUAL, TaskQueueState.QUEUED) for task in pending)
@@ -12826,7 +12827,7 @@ class NightReportPageView(NightReportAccess, TemplateView):
     pending_tasks = staticmethod(NightReportView.pending_tasks)
 
     def get_context(self):
-        from ..night_report_service import report_options, report_ready
+        from ..night_report_service import report_options
         from .forms import night_report_urls
         entry = self.report_entry()
         context = super(NightReportPageView, self).get_context()
@@ -12843,8 +12844,9 @@ class NightReportPageView(NightReportAccess, TemplateView):
             automatic = state.get('status') == 'generating' and float(state.get('next_retry', 0)) > time.time()
         except (TypeError, ValueError):
             automatic = False
+        ready = bool(metadata)
         context.update(report_entry=entry, report_metrics=available, report_selected=selected,
-                       report_links=night_report_urls(entry, local=True), report_ready=report_ready(entry),
+                       report_links=night_report_urls(entry, local=True, ready=ready), report_ready=ready,
                        report_can_edit=self.can_edit(), report_pending=bool(pending) or automatic,
                        report_running=automatic or any(t.state == TaskQueueState.RUNNING for t in pending),
                        report_waiting=state.get('status') == 'waiting',

@@ -216,9 +216,15 @@ def test_absolute_keogram_outside_archive_cannot_expose_sidecars(reports):
     assert client.get('/latestnightreport').status_code == 404
 
 
-def test_archive_links_follow_readiness_and_media_visibility(reports):
+def test_archive_links_use_only_saved_status_and_media_visibility(reports, monkeypatch):
     _, app, entry, _ = reports
+    def unexpected_file_check(*args):
+        pytest.fail('Archive cards must not open or stat report files')
+    for name in ('report_ready', 'read_report_metadata', 'report_paths'):
+        monkeypatch.setattr(night_report_service, name, unexpected_file_check)
     with app.test_request_context():
+        published = {'version': night_report_service.REPORT_VERSION, 'status': 'ready'}
+        entry.data = {'night_report': published}
         links = night_report_urls(entry, local=True)
         assert set(links) == {'view', 'image', 'png', 'csv'}
         assert 'format=' not in links['view']
@@ -227,8 +233,24 @@ def test_archive_links_follow_readiness_and_media_visibility(reports):
         entry.camera.hidden = True
         assert night_report_urls(entry, local=True) == {}
         entry.camera.hidden = False
-        app.config['READY'] = False
-        assert set(night_report_urls(entry, local=True)) == {'view'}
+        for record in (None, {}, 'bad', dict(published, version=0), dict(published, deleted=True),
+                       dict(published, status='generating'), dict(published, status='waiting')):
+            entry.data = {'night_report': record}
+            assert set(night_report_urls(entry, local=True)) == {'view'}
+        for status in ('waiting', 'generating'):
+            entry.data = {'night_report': dict(published, status=status, created_at='2026-01-01')}
+            assert night_report_urls(entry, local=True) == links
+
+
+def test_cached_status_cannot_bypass_file_checks(reports):
+    client, app, entry, _ = reports
+    entry.data = {'night_report': {'version': night_report_service.REPORT_VERSION, 'status': 'ready'}}
+    db.session.commit()
+    app.config.update(READY=False, REPORT_METADATA={})
+    page = client.get('/night_report?keogram_id=1')
+    assert page.status_code == 200 and 'download=1' not in page.text
+    for fmt in ('png', 'csv'):
+        assert client.get('/night_report?keogram_id=1&format=' + fmt).status_code == 404
 
 
 def csrf(client):
@@ -265,6 +287,33 @@ def test_admin_can_save_selection_and_double_submit_queues_once(reports):
     page = client.get(response.location).text
     assert 'Report queued for generation' in page
     assert 'previous report remains available' in page
+
+
+@pytest.mark.parametrize('action', ['delete', 'replace', 'suppress'])
+def test_keogram_removed_during_save_does_not_change_selection_or_queue(reports, monkeypatch, action):
+    client, app, _, _ = reports
+    app.config.update(LOGIN_DISABLED=True, TRUSTED=True)
+    night_report_service.save_report_options(1, ['lux'])
+    token = csrf(client)
+    catalog = views.NightReportView.report_catalog
+
+    def remove_after_lookup(self, entry):
+        result = catalog(self, entry)
+        row = Keogram.query.filter_by(id=entry.id)
+        if action == 'delete':
+            row.delete(synchronize_session=False)
+        elif action == 'replace':
+            row.update({'filename': 'replacement.jpg'}, synchronize_session=False)
+        else:
+            row.update({'data': {'night_report': {'deleted': True}}}, synchronize_session=False)
+        db.session.commit()
+        return result
+
+    monkeypatch.setattr(views.NightReportView, 'report_catalog', remove_after_lookup)
+    response = client.post('/night_report?keogram_id=1', data={'csrf_token': token, 'metrics': 'sky_temperature'})
+    assert response.status_code == 404
+    assert night_report_service.report_options(1) == ['lux']
+    assert Task.query.count() == 0
 
 
 def test_empty_selection_requests_keogram_only(reports):

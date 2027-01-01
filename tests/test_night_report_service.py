@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
+import fcntl
 import json
 import sys
 
@@ -62,7 +63,7 @@ def test_publishes_validated_pair_once_and_preserves_keogram(station, broadcast)
     w, camera, kg, prepare, render = station
     original = kg.getFilesystemPath().read_bytes()
     source = object()
-    assert reports.build_report(w, camera, kg, keogram_source=source)
+    assert reports.build_report(w, camera, kg, keogram_source=source) is reports.ReportResult.GENERATED
     assert prepare.call_args.kwargs['keogram_source'] is source
     assert reports.report_ready(kg)
     assert kg.data['avg_stars'] == 150
@@ -123,7 +124,7 @@ def test_failed_renderer_never_publishes_half_a_pair_and_retries_with_backoff(st
         Image.new('RGB', (240, 240), 'red').save(png)
         raise OSError('write interrupted')
     render.side_effect = fail
-    assert not reports.build_report(w, camera, kg)
+    assert reports.build_report(w, camera, kg) is reports.ReportResult.FAILED
     assert kg.success
     assert not reports.report_ready(kg)
     assert not any(path.exists() for path in reports.report_paths(kg).values())
@@ -145,6 +146,65 @@ def test_failed_forced_refresh_keeps_previous_valid_download(station):
     assert not reports.build_report(w, camera, kg, force=True)
     assert reports.report_ready(kg)
     assert previous == {k: p.read_bytes() for k, p in reports.report_paths(kg).items()}
+
+
+@pytest.mark.parametrize('setting', ['CAPTURE_PAUSE', 'FOCUS_MODE', 'shutdown', 'lock'])
+def test_deferred_redraw_is_retried_without_invalidating_previous_report(station, setting):
+    w, camera, kg, _, render = station
+    assert reports.build_report(w, camera, kg)
+    reports.save_report_options(camera.id, ['lux'])
+    if setting == 'lock':
+        with (w.image_dir / 'night-report.lock').open('a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            assert reports.build_report(w, camera, kg, force=True) is reports.ReportResult.BUSY
+    else:
+        if setting == 'shutdown':
+            w._shutdown = True
+        else:
+            w.config[setting] = True
+        assert reports.build_report(w, camera, kg, force=True) is reports.ReportResult.PAUSED
+        w._shutdown = False
+        w.config.pop(setting, None)
+    record = kg.data['night_report']
+    assert record['status'] == 'waiting' and record['failures'] == 0
+    assert reports.report_published(kg) and reports.report_ready(kg)
+    assert render.call_count == 1
+    assert reports.backfill_reports(w, date.today())
+    assert render.call_count == 2 and render.call_args.kwargs['selected_metrics'] == ['lux']
+    assert kg.data['night_report']['status'] == 'ready'
+
+
+def test_lock_contention_preserves_active_render_and_retry_deadline(station):
+    w, camera, kg, _, render = station
+    original = render.side_effect
+
+    def competing_redraw(*args, **kwargs):
+        state = dict(kg.data['night_report'])
+        assert state['status'] == 'generating'
+        assert reports.build_report(w, camera, kg, force=True) is reports.ReportResult.BUSY
+        assert kg.data['night_report'] == state
+        original(*args, **kwargs)
+
+    render.side_effect = competing_redraw
+    assert reports.build_report(w, camera, kg) is reports.ReportResult.GENERATED
+    assert render.call_count == 1 and reports.report_ready(kg)
+
+
+def test_pause_during_render_defers_without_failure_or_publication(station, broadcast):
+    w, camera, kg, _, render = station
+    original = render.side_effect
+
+    def pause(*args, **kwargs):
+        original(*args, **kwargs)
+        w.config['CAPTURE_PAUSE'] = True
+
+    render.side_effect = pause
+    assert reports.build_report(w, camera, kg) is reports.ReportResult.PAUSED
+    record = kg.data['night_report']
+    assert record['status'] == 'waiting' and record['next_retry'] == 0
+    assert not record.get('failures') and not record.get('error')
+    assert not reports.report_ready(kg)
+    broadcast.assert_not_called()
 
 
 def test_archive_pause_daytime_and_remote_camera_are_skipped(station):
@@ -170,7 +230,7 @@ def test_deletion_during_render_does_not_publish_orphan_sidecars(station):
         db.session.delete(kg)
         db.session.commit()
     render.side_effect = removed
-    assert not reports.build_report(w, camera, kg)
+    assert reports.build_report(w, camera, kg) is reports.ReportResult.SKIPPED
     assert not any(p.exists() for p in paths.values())
 
 
@@ -240,7 +300,7 @@ def test_selection_changed_during_render_cannot_publish_stale_report(station):
         original(*args, **kwargs)
         reports.save_report_options(camera.id, ['sky_temperature'])
     render.side_effect = change_selection
-    assert not reports.build_report(w, camera, kg)
+    assert reports.build_report(w, camera, kg) is reports.ReportResult.SUPERSEDED
     assert not reports.report_ready(kg)
     assert not any(path.exists() for path in reports.report_paths(kg).values())
     assert kg.data['night_report']['next_retry'] == 0
