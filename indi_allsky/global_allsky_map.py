@@ -250,6 +250,32 @@ def fingerprint(data):
     return hashlib.sha256(json.dumps(data, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
+def _precision(config):
+    if config.get('PRIVACY_MODE'):
+        return 'private'
+    return config.get('ALLSKYTEAM_MAP', {}).get('LOCATION_ACCURACY', 'legacy')
+
+
+def _precision_hold(state, precision, payload_digest):
+    """Compare with the last successful publication, independent of daemon saves."""
+    if not state.get('registered'):
+        return False
+    previous = state.get('published_precision')
+    if previous is None:
+        # An older registration can refresh identical bytes, but cannot infer
+        # authorisation for future locations from today's saved settings.
+        return payload_digest != state.get('payload_hash')
+    if precision == previous or precision == 'private' or previous == 'exact':
+        return False
+    # Two decimals span up to ~1.11 km. Longitude spacing varies with
+    # latitude, so going from a grid to decimals can also increase precision.
+    if previous == 'legacy':
+        return precision not in ('2km', '5km')
+    grids = ('0.5km', '1km', '2km', '5km')
+    return not (previous in grids and precision in grids
+                and grids.index(precision) > grids.index(previous))
+
+
 def parse_response(text, deleting=False):
     messages = []
     terminal = None
@@ -389,7 +415,8 @@ class GlobalMapService:
 
     def state(self):
         try:
-            value = json.loads(self._read(STATE_KEY) or '{}')
+            raw = self._read(STATE_KEY)
+            value = {} if raw is None else json.loads(raw)
             if not isinstance(value, dict):
                 raise ValueError('not an object')
             return value
@@ -445,10 +472,13 @@ class GlobalMapService:
         return payload(config, camera, identifier)
 
     def preview(self):
-        data = self._payload(self.config(), create=True)
-        token = fingerprint(data)
+        config = self.config()
+        data = self._payload(config, create=True)
+        # Equal coordinates today need not imply equal precision after a GPS move.
+        token = fingerprint((_precision(config), data))
         data['machine_id'] = '(installation identifier hidden)'
-        return {'metadata': data, 'preview_token': token, 'status': self.status()}
+        return {'metadata': data, 'preview_token': token, 'status': self.status(),
+                'enabled': bool(config.get('ALLSKYTEAM_MAP', {}).get('ENABLE'))}
 
     def status(self):
         state = self.state()
@@ -476,7 +506,10 @@ class GlobalMapService:
         public['dirty'] = False
         if state.get('registered'):
             try:
-                public['dirty'] = fingerprint(self._payload(self.config())) != state.get('payload_hash')
+                config = self.config()
+                digest = fingerprint(self._payload(config))
+                public['dirty'] = digest != state.get('payload_hash')
+                public['precision_hold'] = _precision_hold(state, _precision(config), digest)
             except MapError as exc:
                 public['metadata_error'] = str(exc)
         return public
@@ -505,7 +538,9 @@ class GlobalMapService:
                 raise MapError('No installation registration identifier exists')
             digest = None
         else:
-            digest = fingerprint(self._payload(config))
+            data = self._payload(config)
+            precision = _precision(config)
+            digest = fingerprint((precision, data))
             if not automatic and preview_token != digest:
                 raise MapError('Preview the saved metadata before publication')
         def queue(state):
@@ -516,6 +551,10 @@ class GlobalMapService:
                     raise MapError('Publication suppressed; Preview and explicitly Register to resume')
             if automatic and (not state.get('registered') or state.get('needs_review')):
                 return None
+            if operation in ('update', 'force') and _precision_hold(state, precision, fingerprint(data)):
+                if automatic:
+                    return None
+                raise MapError('Check location accuracy, then Preview and Register / Update')
             if operation == 'remove' and not state.get('registered') and str(state.get('last_status', '')).startswith('DELETED'):
                 raise MapError('The map entry was already removed')
             pending = state.get('pending')
@@ -533,15 +572,20 @@ class GlobalMapService:
                         if not automatic and (intent['operation'] != operation or intent.get('payload_hash') != digest):
                             raise MapError('A different map request is pending; wait for it to finish')
                         return pending
-                elif automatic and state.get('attempted_task') == pending:
+                elif state.get('attempted_task') == pending:
                     state['needs_review'] = True
-                    state['last_status'] = 'Interrupted request; manual review required, not retried'
-                    return None
+                    if automatic:
+                        state['last_status'] = 'Interrupted request; manual review required, not retried'
+                        return None
             self._budget(state, operation == 'force', operation == 'remove')
             job = IndiAllSkyDbTaskQueueTable(queue=TaskQueueQueue.VIDEO, state=TaskQueueState.MANUAL,
                 priority=100, data={'action': ACTION, 'kwargs': {'operation': operation, 'payload_hash': digest}})
             db.session.add(job)
             db.session.flush()
+            # SQLite may reuse the ID of a pruned task. Keep its review hold
+            # without treating the new task as already sent.
+            if state.get('attempted_task') == job.id:
+                state.pop('attempted_task')
             state['pending'] = job.id
             if operation == 'register' and not automatic:
                 state['publication_suppressed'] = False
@@ -580,7 +624,10 @@ class GlobalMapService:
         if self.clock() < state.get('auto_not_before', 0):
             return None
         data = self._payload(config)
-        if fingerprint(data) == state.get('payload_hash') and self.clock() - state.get('last_success', 0) < REFRESH_SECONDS:
+        digest = fingerprint(data)
+        if _precision_hold(state, _precision(config), digest):
+            return None
+        if digest == state.get('payload_hash') and self.clock() - state.get('last_success', 0) < REFRESH_SECONDS:
             return None
         return self.enqueue('update', automatic=True)
 
@@ -603,7 +650,9 @@ class GlobalMapService:
                 data = {'machine_id': identifier, 'website_url': 'DELETE'}
             else:
                 data = self._payload(config)
-                if fingerprint(data) != payload_hash:
+                precision = _precision(config)
+                digest = fingerprint(data)
+                if fingerprint((precision, data)) != payload_hash:
                     raise _MetadataChanged('Saved metadata changed; preview/update again')
                 data['force'] = operation == 'force'
             def claim(state):
@@ -611,6 +660,8 @@ class GlobalMapService:
                     raise _AlreadyAttempted('Stale/already attempted task; no POST repeated')
                 if not removing and state.get('publication_suppressed'):
                     raise _Disabled('Publication suppressed before queued publication executed')
+                if operation in ('update', 'force') and _precision_hold(state, precision, digest):
+                    raise _MetadataChanged('Location precision needs Preview and Register / Update')
                 attempts = self._budget(state, operation == 'force', removing)
                 if not removing:
                     attempts.append({'time': now, 'force': operation == 'force'})
@@ -651,7 +702,7 @@ class GlobalMapService:
             db.session.rollback()
             logger.error('Allsky Map execution failed (%s)', type(exc).__name__)
             result = {'ok': False, 'status': 'FAILED', 'message': 'Unexpected map failure; inspect task status before retrying'}
-        message = str(result.get('message') or result['status']).replace(identifier or '<none>', '[installation-id]')[:200]
+        message = _redact_response(str(result.get('message') or result['status']), identifier)[:200]
         result['message'] = message
         def finish(state):
             if state.get('pending') != task.id:
@@ -661,10 +712,13 @@ class GlobalMapService:
             if 'maximum' in result:
                 state['quota'] = {k: result[k] for k in ('updates', 'maximum') if k in result}
             if result['ok']:
+                was_registered = state.get('registered')
                 state['registered'] = operation != 'remove'
                 state['needs_review'] = False
                 if operation != 'remove':
-                    state.update(last_success=now, payload_hash=payload_hash, auto_not_before=now + 300)
+                    state.update(last_success=now, payload_hash=digest, auto_not_before=now + 300)
+                    if not was_registered or operation == 'register' or state.get('published_precision') is not None:
+                        state['published_precision'] = precision
             elif result['status'] in ('STALE', 'DISABLED'):
                 pass  # No request sent; preserve any earlier unresolved review.
             elif result['status'] == 'ALREADY_UPDATED':

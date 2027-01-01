@@ -41,7 +41,7 @@ Not sent: image files, your configuration, passwords or credentials, or your com
 
 ### Privacy Mode always wins
 
-If indi-allsky's global **Privacy Mode** is on, coordinates are rounded to whole degrees (e.g. `35N, 13E`) and the accuracy setting is ignored. Your accuracy choice is kept, and applies again when Privacy Mode is turned off. If your listing is active, that change is published automatically.
+If indi-allsky's global **Privacy Mode** is on, coordinates are rounded to whole degrees (e.g. `35N, 13E`) and the accuracy setting is ignored. Your accuracy choice is kept, and applies again when Privacy Mode is turned off. To publish a finer location, check **Preview saved metadata** and choose **Register / Update**.
 
 For this integration, Privacy Mode only affects coordinates. Owner, location name, URLs and images are still published.
 
@@ -79,11 +79,19 @@ The second row shows why precision matters. Published coordinates never have mor
 
 While your listing is registered and publication is enabled, and nothing is holding it back (a pause, a review, a pending request, limits or a back-off), it refreshes about every **48 hours**. It also updates soon after any published detail changes:
 
-- location or coordinates, including accuracy and Privacy Mode changes
+- location or coordinates within the approved precision (see below)
 - Owner, Location name or Lens
 - Website URL, Image URL or Equipment
 - detected camera or computer
 - an indi-allsky upgrade that changes the published version number
+
+### When location changes need confirmation
+
+After a successful registration with this version, indi-allsky remembers the location precision separately from the camera settings. GPS updates and other listing changes can continue at the same precision. Automatic updates can also turn on whole-degree Privacy Mode, move from exact coordinates to rounding or a grid, increase grid spacing, or move from two decimals to the 2 or 5 km grid.
+
+For other changes, publication pauses. This includes turning off Privacy Mode, reducing grid spacing, or switching from a grid to two decimals because the distance represented by a decimal depends on latitude. Check the saved coordinates in **Preview saved metadata** and choose **Register / Update**. **Force** cannot bypass this check. Restoring the last approved precision also allows automatic updates again.
+
+Older registrations without a recorded precision can still refresh an unchanged listing. Preview and register once before publishing changed details. A preview or queued update from before the upgrade may need to be repeated.
 
 The map hides entries that haven't been refreshed for more than 30 days.
 
@@ -113,7 +121,7 @@ A request that was already in progress when you disabled can still finish. It ca
 | Not registered | indi-allsky has no confirmation of a listing. If an earlier request had an uncertain outcome, a listing may still exist. | Follow the quick start; if Needs review is also shown, check the public map first |
 | Removed | The map confirmed deletion | Preview and Register to list again |
 | Publishing active | Publication is enabled and automatic updates are allowed. It doesn't mean a request is running; limits and pending requests still apply. | Nothing |
-| Publishing paused | You disabled or removed publication | Enable, Preview and Register to resume |
+| Publishing paused | Publication was disabled or removed, or location accuracy needs confirmation | Check the saved accuracy, enable publication if needed, then Preview and Register / Update |
 | Publishing off | Publication is disabled (not paused). A listing may still exist on the map. | Enable when ready, or use Remove to delete a listing |
 | Needs review | A request may or may not have reached the map, or the map reported an error. Automatic updates stop and nothing is retried. | Check the public map, then Preview and Register, or Remove |
 | Request pending | A request is recorded as pending. It may be queued or running, or it may have been interrupted. | Wait, then press Refresh status; if Needs review is also shown, check the public map |

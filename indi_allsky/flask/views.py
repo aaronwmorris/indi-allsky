@@ -4751,16 +4751,16 @@ class GlobalAllskyMapView(BaseView):
 
     def dispatch_request(self):
         from ..global_allsky_map import GlobalMapService, MapError
-        if not current_user.is_admin:
+        if not app.config['LOGIN_DISABLED'] and not current_user.is_admin:
             return jsonify(error='Administrator access required'), 403
         service = GlobalMapService()
-        if request.method == 'GET':
-            return jsonify(status=service.status(), enabled=bool(service.config().get('ALLSKYTEAM_MAP', {}).get('ENABLE')))
-        data = request.get_json(silent=True)
-        if not isinstance(data, dict):
-            return jsonify(error='Expected a JSON object'), 400
-        operation = data.get('operation')
         try:
+            if request.method == 'GET':
+                return jsonify(status=service.status(), enabled=bool(service.config().get('ALLSKYTEAM_MAP', {}).get('ENABLE')))
+            data = request.get_json(silent=True)
+            if not isinstance(data, dict):
+                return jsonify(error='Expected a JSON object'), 400
+            operation = data.get('operation')
             if operation == 'preview':
                 return jsonify(service.preview())
             if operation in ('force', 'remove') and data.get('confirm') is not True:
@@ -4771,7 +4771,8 @@ class GlobalAllskyMapView(BaseView):
                 service.suppress_publication()
                 config_obj = IndiAllSkyConfig()
                 config_obj.config['ALLSKYTEAM_MAP'] = dict(config_obj.config.get('ALLSKYTEAM_MAP', {}), ENABLE=False)
-                config_obj.save(current_user.username, 'Disable Allsky Map and remove listing')
+                username = 'system' if app.config['LOGIN_DISABLED'] else current_user.username
+                config_obj.save(username, 'Disable Allsky Map and remove listing')
             task_id = service.enqueue(operation, data.get('preview_token'))
             return jsonify(task_id=task_id, status=service.status(), enabled=bool(service.config().get('ALLSKYTEAM_MAP', {}).get('ENABLE')))
         except (MapError, ConfigSaveException) as exc:

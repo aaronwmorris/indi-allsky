@@ -92,6 +92,64 @@ class MapServiceTestCase(MapAppTestCase):
 
 
 class GlobalMapTest(MapServiceTestCase):
+    def _interrupted_replacement(self, missing, disabled):
+        self.run_job()
+        self.now += G.REFRESH_SECONDS
+        old_id = self.s.schedule()
+        old = db.session.get(IndiAllSkyDbTaskQueueTable, old_id)
+        self.s._change(lambda state: state.update(attempted_task=old_id))
+        if missing:
+            db.session.delete(old)
+        else:
+            old.state = TaskQueueState.EXPIRED
+        db.session.commit()
+        self.assertTrue(self.s.status()['needs_review'])
+        task_id = self.s.enqueue('register', self.s.preview()['preview_token'])
+        self.assertTrue(self.s.state()['needs_review'])
+        if disabled:
+            self.cfg['ALLSKYTEAM_MAP']['ENABLE'] = False
+        else:
+            self.cfg['OWNER'] = 'Changed'
+        task = db.session.get(IndiAllSkyDbTaskQueueTable, task_id)
+        task.setRunning()
+        result = self.s.execute(task, **task.data['kwargs'])
+        self.assertEqual(result['status'], 'DISABLED' if disabled else 'STALE')
+        self.cfg['ALLSKYTEAM_MAP']['ENABLE'] = True
+        self.assertTrue(self.s.state()['needs_review'])
+        self.assertIsNone(self.s.schedule())
+        self.assertEqual(len(self.calls), 1)
+        self.assertTrue(self.run_job()[1]['ok'])
+        self.assertFalse(self.s.state()['needs_review'])
+
+    def test_interrupted_expired_then_stale(self):
+        self._interrupted_replacement(False, False)
+
+    def test_interrupted_missing_then_disabled(self):
+        self._interrupted_replacement(True, True)
+
+    def test_explicit_resolution_with_reused_task_id(self):
+        self.run_job()
+        self.now += G.REFRESH_SECONDS
+        old_id = self.s.schedule()
+        self.s._change(lambda state: state.update(attempted_task=old_id))
+        db.session.delete(db.session.get(IndiAllSkyDbTaskQueueTable, old_id))
+        db.session.commit()
+        task, result = self.run_job()
+        self.assertEqual(task.id, old_id)
+        self.assertTrue(result['ok'])
+        self.assertFalse(self.s.state()['needs_review'])
+        self.assertEqual(len(self.calls), 2)
+
+    def test_final_message_redacts_mixed_case(self):
+        with patch.object(G.secrets, 'token_hex', return_value='ab' * 16):
+            self.s.preview()
+        echo = self.s.identifier().upper()
+        with patch.object(G, 'post', return_value={'ok': False, 'status': 'ERROR', 'message': echo}):
+            task, result = self.run_job()
+        for text in (result['message'], task.result, self.s.status()['last_status']):
+            self.assertIn('[installation-id]', text)
+            self.assertNotIn(echo, text)
+
     def test_payload_is_allowlisted_and_contains_no_configuration(self):
         self.cfg['PRIVATE_TOKEN'] = 'NEVER-PUBLISH'; self.cfg['ALLSKYMAP']['API_KEY'] = 'OTHER-KEY'
         data = self.s._payload(self.cfg, create=True)
@@ -333,7 +391,7 @@ class GlobalMapTest(MapServiceTestCase):
     def test_accuracy_dirty_updates_coalesce_and_preview_matches_publication(self):
         self.cfg.update(LOCATION_LATITUDE=35.123, LOCATION_LONGITUDE=12.654)
         self.run_job()
-        self.cfg['ALLSKYTEAM_MAP']['LOCATION_ACCURACY'] = '1km'
+        self.cfg['ALLSKYTEAM_MAP']['LOCATION_ACCURACY'] = '2km'
         self.assertTrue(self.s.status()['dirty'])
         self.now += 301
         task_id = self.s.schedule()
@@ -395,9 +453,64 @@ class GlobalMapTest(MapServiceTestCase):
         self.assertIsNone(self.s.schedule())
         self.cfg['ALLSKYTEAM_MAP']['LOCATION_ACCURACY'] = 'exact'
         self.assertTrue(self.s.status()['dirty'])
-        self.assertIsNotNone(self.s.schedule())
+        self.assertTrue(self.s.status()['precision_hold'])
         self.assertIsNone(self.s.schedule())
         self.assertEqual(len(self.calls), 1)
+        with self.assertRaisesRegex(G.MapError, 'Register'):
+            self.s.enqueue('force', self.s.preview()['preview_token'])
+        self.assertTrue(self.run_job()[1]['ok'])
+        self.cfg['LOCATION_LATITUDE'] = 35.125
+        self.now += 301
+        self.assertIsNotNone(self.s.schedule())
+        self.assertIsNone(self.s.schedule())
+
+    def test_older_registration_refresh_does_not_grant_precision(self):
+        self.run_job()
+        self.s._change(lambda state: state.pop('published_precision'))
+        self.now += G.REFRESH_SECONDS
+        task = db.session.get(IndiAllSkyDbTaskQueueTable, self.s.schedule())
+        task.setRunning()
+        self.assertTrue(self.s.execute(task, **task.data['kwargs'])['ok'])
+        self.assertNotIn('published_precision', self.s.state())
+        self.now += 301
+        self.cfg['OWNER'] = 'New owner'
+        self.assertIsNone(self.s.schedule())
+        self.assertTrue(self.s.status()['precision_hold'])
+        self.assertTrue(self.run_job()[1]['ok'])
+        self.assertFalse(self.s.status()['precision_hold'])
+
+    def test_equal_coordinates_do_not_authorise_finer_future_gps_updates(self):
+        self.cfg.update(LOCATION_LATITUDE=35., LOCATION_LONGITUDE=12., PRIVACY_MODE=True)
+        self.run_job()
+        self.now += 301
+        preview = self.s.preview()
+        self.cfg['PRIVACY_MODE'] = False
+        self.assertEqual(self.s.preview()['metadata'], preview['metadata'])
+        with self.assertRaises(G.MapError):
+            self.s.enqueue('register', preview['preview_token'])
+        self.cfg['PRIVACY_MODE'] = True
+        task = db.session.get(IndiAllSkyDbTaskQueueTable, self.s.enqueue('register', preview['preview_token']))
+        self.cfg['PRIVACY_MODE'] = False
+        task.setRunning()
+        self.assertEqual(self.s.execute(task, **task.data['kwargs'])['status'], 'STALE')
+        self.cfg['LOCATION_LATITUDE'] = 35.125
+        self.assertIsNone(self.s.schedule())
+        self.assertEqual(len(self.calls), 1)
+
+    def test_automatic_coarsening_tightens_the_next_publication(self):
+        self.cfg.update(LOCATION_LATITUDE=35.123, LOCATION_LONGITUDE=12.654)
+        self.cfg['ALLSKYTEAM_MAP']['LOCATION_ACCURACY'] = '1km'
+        self.run_job()
+        self.now += 301
+        self.cfg['ALLSKYTEAM_MAP']['LOCATION_ACCURACY'] = '5km'
+        task = db.session.get(IndiAllSkyDbTaskQueueTable, self.s.schedule())
+        task.setRunning()
+        self.assertTrue(self.s.execute(task, **task.data['kwargs'])['ok'])
+        self.now += 301
+        self.cfg['ALLSKYTEAM_MAP']['LOCATION_ACCURACY'] = '1km'
+        self.assertIsNone(self.s.schedule())
+        self.cfg['PRIVACY_MODE'] = True
+        self.assertIsNotNone(self.s.schedule())
 
     def test_coordinates_zero_sign_bounds_privacy(self):
         for val,lat,expected in [(35.5,True,'35.5N'),(-.12,False,'0.12W'),(0,True,'0N'),

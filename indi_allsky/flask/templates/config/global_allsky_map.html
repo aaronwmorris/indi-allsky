@@ -1,4 +1,4 @@
-<div class="tab-pane fade" id="nav-global-allsky-map" role="tabpanel" aria-labelledby="nav-global-allsky-map-tab">
+<div class="tab-pane fade" id="nav-global_allsky_map" role="tabpanel" aria-labelledby="nav-global_allsky_map-tab">
 <div class="tw:flex tw:flex-col tw:gap-6">
 <section id="global-map-introduction" class="tw:card tw:bg-base-200 tw:border tw:border-base-300 tw:rounded-[var(--radius-box)]">
 <div class="tw:card-body tw:p-6">
@@ -44,7 +44,7 @@
 </div>
 <p class="tw:text-[0.625rem] tw:text-base-content/50">How precisely your saved location appears on the public map. Uses the location from the Location settings; GPS is not read directly.</p>
 </div>
-<p class="tw:text-[0.625rem] tw:text-base-content/50">Grid options snap to fixed points; results are limited by the precision of your saved location. Spacing is approximate, not a guaranteed privacy radius. Exact can reveal your home.</p>
+<p class="tw:text-[0.625rem] tw:text-base-content/50">Grid options snap to fixed points; results are limited by the precision of your saved location. Spacing is approximate, not a guaranteed privacy radius. Exact can reveal your home. If accuracy could increase, check Preview and choose Register / Update before publishing.</p>
 </div>
 </section>
 <section class="tw:card tw:bg-base-200 tw:border tw:border-base-300 tw:rounded-[var(--radius-box)]">
@@ -135,7 +135,7 @@
 <h2 class="tw:collapse-title tw:text-sm">How publishing works</h2>
 <div class="tw:collapse-content tw:text-xs tw:flex tw:flex-col tw:gap-3">
 <p>
-<strong>Automatic updates</strong> — While registered and enabled, with no suppression or review hold, the listing refreshes about every 48 hours and soon after any published detail changes: location or coordinates, Owner, Lens, Privacy Mode, these URLs, Equipment, detected camera or computer, or an INDI-AllSky upgrade that changes the published version.</p>
+<strong>Automatic updates</strong> — While registered and enabled, with no suppression, location precision hold or review hold, the listing refreshes about every 48 hours and soon after any published detail changes: location or coordinates, Owner, Lens, Privacy Mode, these URLs, Equipment, detected camera or computer, or an INDI-AllSky upgrade that changes the published version.</p>
 <p>
 <strong>Limits</strong> — The client allows up to 5 ordinary attempts in a rolling 24 hours, at least a minute apart. Failed or uncertain attempts count. Server update counts use the server’s own accounting window. Force bypasses the ordinary client cap and requests a server-limit override; the one-minute guard and single-flight protection still apply. Force is never automatic. Remove does not consume the ordinary local budget.</p>
 <p>
@@ -193,8 +193,8 @@ $(function () {
     function badge(label, style) { $('<span>').addClass('tw:badge tw:badge-sm ' + style).text(label).appendTo(badges); }
     function line(value, style) { $('<p>').addClass(style || '').text(value).appendTo(summary); }
     badge(status.registered ? 'Registered' : (status.registered === false && (status.last_status || '').startsWith('DELETED') ? 'Removed' : 'Not registered'), status.registered ? 'tw:badge-success' : 'tw:badge-neutral');
-    const active = savedEnabled && status.registered && !status.publication_suppressed && !status.needs_review;
-    if (status.publication_suppressed) badge('Publishing paused', 'tw:badge-warning');
+    const active = savedEnabled && status.registered && !status.publication_suppressed && !status.precision_hold && !status.needs_review;
+    if (status.publication_suppressed || status.precision_hold) badge('Publishing paused', 'tw:badge-warning');
     else if (!savedEnabled) badge('Publishing off', 'tw:badge-neutral');
     else if (active) badge('Publishing active', 'tw:badge-success');
     if (status.needs_review) badge('Needs review', 'tw:badge-error');
@@ -206,9 +206,10 @@ $(function () {
     if (status.quota && status.quota.updates != null && status.quota.maximum != null) line('Server updates used: ' + status.quota.updates + ' of ' + status.quota.maximum + ' (at last response)');
     if (status.last_status) line('Last result: ' + globalMapLastResult(status.last_status));
     if (status.publication_notice) line(status.publication_notice, 'tw:alert tw:alert-info tw:py-2.5');
+    if (status.precision_hold) line('Check location accuracy. Preview and Register / Update to approve a possible increase in precision or confirm an older listing.');
     if (status.metadata_error) line('Cannot build listing: ' + status.metadata_error, 'tw:text-error');
     if (status.needs_review) line('The last request needs review. Check its result and the public map, then Preview and Register to continue. Automatic updates are paused.');
-    if (status.dirty) line(active ? 'Your saved settings differ from the listing. An update will be sent automatically when eligible.' : 'Your saved settings differ from the listing. Preview and Register to publish them.');
+    if (status.dirty && !status.precision_hold) line(active ? 'Your saved settings differ from the listing. An update will be sent automatically when eligible.' : 'Your saved settings differ from the listing. Preview and Register to publish them.');
   }
   function renderGlobalMapPreview(metadata) {
     const rows = $('#global-map-preview-rows').empty();
@@ -232,7 +233,7 @@ $(function () {
   }
   $('#global-map-refresh').on('click', loadGlobalMapStatus);
   // Native config tabs change this panel's class/style, including programmatic opens.
-  const statusPanel = document.getElementById('nav-global-allsky-map');
+  const statusPanel = document.getElementById('nav-global_allsky_map');
   let statusPanelWasVisible = false;
   function loadGlobalMapStatusOnOpen() {
     const visible = statusPanel.classList.contains('active') && statusPanel.style.display !== 'none';
