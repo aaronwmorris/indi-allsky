@@ -172,10 +172,11 @@ class KeogramGenerator(object):
 
 
     def processImage(self, image, timestamp):
+        """Return whether this exposure added a column to the keogram."""
         self.process_count += 1
 
         if self.process_count <= self.skip_frames:
-            return
+            return False
 
         image_processing_start = time.time()
 
@@ -244,6 +245,7 @@ class KeogramGenerator(object):
 
 
         self.image_processing_elapsed_s += time.time() - image_processing_start
+        return True
 
 
     def finalize(self, outfile, camera):

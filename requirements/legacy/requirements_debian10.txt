@@ -28,6 +28,7 @@ scikit-image <= 0.19.3
 astroalign
 bottleneck
 python-dateutil
+backports.zoneinfo ; python_version < "3.9"
 ephem
 skyfield
 paramiko

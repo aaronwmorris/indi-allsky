@@ -165,11 +165,11 @@ def test_keogram_properties_and_methods(tmp_path):
 
     # Process frames with skip_frames = 2
     f = np.zeros((50, 50, 3), dtype=np.uint8)
-    keogram_gen.processImage(f, 1000.0)
-    keogram_gen.processImage(f, 1001.0)
+    assert keogram_gen.processImage(f, 1000.0) is False
+    assert keogram_gen.processImage(f, 1001.0) is False
     # First 2 were skipped
     assert len(keogram_gen.timestamps) == 2  # initially had 2 items
-    keogram_gen.processImage(f, 1002.0)
+    assert keogram_gen.processImage(f, 1002.0) is True
     assert len(keogram_gen.timestamps) == 3
 
     # Dimension mismatch
