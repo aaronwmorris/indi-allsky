@@ -708,7 +708,7 @@
                 <!-- Observatory branding uses the same image-composition area as remote image overlays. -->
                 <div class="tw:border-t tw:border-base-300/60 tw:pt-4 tw:flex tw:flex-col tw:gap-3">
                     <span class="tw:text-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/60">Observatory Logo & Branding</span>
-                    <p class="tw:text-xs tw:text-base-content/60">Add a transparent PNG observatory watermark. Drag the visible logo in the composition preview to position it; transparent padding in the PNG is ignored when showing the handle.</p>
+                    <p class="tw:text-xs tw:text-base-content/60">Add a transparent PNG observatory watermark. Drag the visible logo in the composition preview to position it; transparent padding in the PNG is ignored when showing the handle. A logo that does not match the image size is resized automatically.</p>
                     <!-- Logo image path -->
                     <div class="tw:grid tw:grid-cols-1 tw:md:grid-cols-4 tw:gap-4 tw:pt-2 tw:items-center">
                         <div class="tw:flex tw:flex-col">
@@ -728,7 +728,7 @@
                     <div class="tw:grid tw:grid-cols-1 tw:md:grid-cols-4 tw:gap-4 tw:pt-3 tw:items-center">
                         <div class="tw:flex tw:flex-col">
                             <span class="tw:text-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">Logo placement</span>
-                            <span class="tw:text-[0.625rem] tw:text-base-content/40">Drag the logo in the preview or enter its final-image X/Y offset. Zero preserves the original PNG placement.</span>
+                            <span class="tw:text-[0.625rem] tw:text-base-content/40">Drag the logo in the preview or enter its final-image X/Y offset. Zero keeps the default placement: as drawn for a PNG with the shape of the full image, otherwise the middle right.</span>
                         </div>
                         <div class="tw:md:col-span-3 tw:grid tw:grid-cols-1 tw:md:grid-cols-2 tw:gap-3">
                             <label class="tw:flex tw:flex-col tw:gap-1 tw:text-xs">X offset (pixels){{ form_config.LOGO_OVERLAY_X(class='tw:input tw:input-bordered tw:input-sm tw:w-full') }}<div id="LOGO_OVERLAY_X-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div></label>

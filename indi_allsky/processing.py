@@ -44,6 +44,10 @@ from .overlay.imageLabelPositions import (
 )
 from .overlay.lightgraphOverlay import IndiAllSkyLightgraphOverlay
 from .overlay.imageOverlay import IndiAllSkyImageOverlay
+from .overlay.overlay_constants import LOGO_OVERLAY_ASPECT_TOLERANCE
+from .overlay.overlay_constants import LOGO_OVERLAY_MARGIN_RATIO
+from .overlay.overlay_constants import LOGO_OVERLAY_MAX_HEIGHT_RATIO
+from .overlay.overlay_constants import LOGO_OVERLAY_MAX_WIDTH_RATIO
 from .install_location import get_install_location
 from .overlay.countryFlagOverlay import IndiAllskyCountryFlagOverlay
 
@@ -4885,30 +4889,18 @@ class ImageProcessor(object):
             overlay_img = cv2.resize(overlay_img, (new_width, new_height), interpolation=cv2.INTER_AREA)
 
 
-        overlay_height, overlay_width = overlay_img.shape[:2]
-        image_height, image_width = image.shape[:2]
+        try:
+            if overlay_img.shape[2] != 4:
+                logger.error('%s does not have an alpha channel', logo_overlay_p)
+                return False, None  # False so the image is not retried
+        except IndexError:
+            logger.error('%s does not have an alpha channel', logo_overlay_p)
+            return False, None  # False so the image is not retried
 
 
         if overlay_img.shape[:2] != image.shape[:2]:
-            logger.error('Logo Overlay dimensions do not match image - %dx%d vs %dx%d', overlay_width, overlay_height, image_width, image_height)
-
-            self._miscDb.addNotification(
-                NotificationCategory.MEDIA,
-                'logo_overlay',
-                'Logo Overlay dimensions do not match image - {0:d}x{1:d} vs {2:d}x{3:d}'.format(overlay_width, overlay_height, image_width, image_height),
-                expire=timedelta(minutes=15),
-            )
-
-            return False, None  # False so the image is not retried
-
-
-        try:
-            if overlay_img.shape[2] != 4:
-                logger.error('%s does not have an alpha channel')
-                return False, None  # False so the image is not retried
-        except IndexError:
-            logger.error('%s does not have an alpha channel')
-            return False, None  # False so the image is not retried
+            image_height, image_width = image.shape[:2]
+            overlay_img = self._fit_logo_overlay(overlay_img, image_width, image_height)
 
 
         overlay_bgr = overlay_img[:, :, :3]
@@ -4919,6 +4911,73 @@ class ImageProcessor(object):
 
 
         return overlay_bgr, alpha_mask
+
+
+    def _fit_logo_overlay(self, overlay_img, image_width, image_height):
+        """Return a logo of any size on a transparent canvas matching the image.
+
+        Artwork drawn for a full image of another resolution is scaled to this
+        one, which keeps its placement. Any other logo is shrunk in proportion
+        and placed at the middle right, clear of the corner labels.
+        """
+        canvas = numpy.zeros((image_height, image_width, 4), dtype=overlay_img.dtype)
+
+        visible = overlay_img[:, :, 3] > 0
+        visible_x = numpy.flatnonzero(visible.any(axis=0))
+        visible_y = numpy.flatnonzero(visible.any(axis=1))
+        if visible_x.size == 0:
+            return canvas
+
+        source_height, source_width = overlay_img.shape[:2]
+        logo_x, logo_y = int(visible_x[0]), int(visible_y[0])
+        logo = overlay_img[logo_y:visible_y[-1] + 1, logo_x:visible_x[-1] + 1]
+        logo_height, logo_width = logo.shape[:2]
+
+        aspect_ratio = (source_width * image_height) / (source_height * image_width)
+        # A mostly opaque image is a logo, even if it has the shape of the image.
+        is_full_image = (
+            abs(aspect_ratio - 1) <= LOGO_OVERLAY_ASPECT_TOLERANCE
+            and numpy.count_nonzero(visible) <= visible.size / 2
+        )
+        if is_full_image:
+            scale_x = image_width / source_width
+            scale_y = image_height / source_height
+        else:
+            scale_x = scale_y = min(
+                1.0,
+                image_width * LOGO_OVERLAY_MAX_WIDTH_RATIO / logo_width,
+                image_height * LOGO_OVERLAY_MAX_HEIGHT_RATIO / logo_height,
+            )
+
+        width = min(image_width, max(1, round(logo_width * scale_x)))
+        height = min(image_height, max(1, round(logo_height * scale_y)))
+
+        if is_full_image:
+            x = min(round(logo_x * scale_x), image_width - width)
+            y = min(round(logo_y * scale_y), image_height - height)
+        else:
+            margin = int(min(image_width, image_height) * LOGO_OVERLAY_MARGIN_RATIO)
+            x = max(0, image_width - margin - width)
+            y = (image_height - height) // 2
+
+        logger.info(
+            'Resizing logo overlay from %dx%d to %dx%d for %dx%d image',
+            logo_width, logo_height, width, height, image_width, image_height,
+        )
+
+        if (width, height) != (logo_width, logo_height):
+            # Weight colors by alpha so the hidden color of transparent pixels
+            # does not bleed into the edge of the logo.
+            weighted = logo.astype(numpy.float32)
+            weighted[:, :, :3] *= weighted[:, :, 3:] / 255
+            interpolation = cv2.INTER_AREA if scale_x < 1 else cv2.INTER_LINEAR
+            weighted = cv2.resize(weighted, (width, height), interpolation=interpolation)
+            weighted[:, :, :3] *= 255 / numpy.maximum(weighted[:, :, 3:], 0.001)
+            logo = numpy.clip(numpy.rint(weighted), 0, 255).astype(overlay_img.dtype)
+
+        canvas[y:y + height, x:x + width] = logo
+
+        return canvas
 
 
     def _generateAduMask(self, img, binning):

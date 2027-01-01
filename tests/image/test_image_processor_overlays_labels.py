@@ -1285,6 +1285,64 @@ def test_preview_measures_label_bounds_without_explicit_position(ol_processor):
     assert height == ip.label_position_dimensions[1]
 
 
+def _apply_logo_file(ip, tmp_path, logo, image_shape, binning=1):
+    logo_path = tmp_path / 'logo.png'
+    cv2.imwrite(str(logo_path), logo)
+    ip.config['LOGO_OVERLAY'] = str(logo_path)
+    ip.config['LOGO_OVERLAY_X'] = 0
+    ip.config['LOGO_OVERLAY_Y'] = 0
+    ip.image = np.zeros((*image_shape, 3), dtype=np.uint8)
+    ip.apply_logo_overlay(binning)
+    return ip.logo_overlay_bounds
+
+
+@pytest.mark.parametrize('logo_shape, padding, binning, expected', [
+    ((1254, 1254), 0, 1, (2597, 831, 416, 416)),   # shrunk to 20% of the height
+    ((400, 3000), 0, 1, (2084, 977, 929, 124)),    # shrunk to 30% of the width
+    ((1254, 1254), 327, 1, (2597, 831, 416, 416)),  # transparent padding does not count
+    ((100, 200), 0, 1, (2813, 989, 200, 100)),     # never enlarged
+    ((200, 300), 0, 1, (2713, 939, 300, 200)),     # opaque, so not a full-image canvas
+    ((1254, 1254), 0, 2, (1299, 415, 208, 208)),   # same proportions when binned
+])
+def test_logo_of_another_size_is_resized_in_proportion(ol_processor, tmp_path, logo_shape, padding, binning, expected):
+    logo = np.zeros((*logo_shape, 4), dtype=np.uint8)
+    logo[padding:logo_shape[0] - padding, padding:logo_shape[1] - padding] = (0, 0, 255, 255)
+
+    bounds = _apply_logo_file(
+        ol_processor, tmp_path, logo, (2078 // binning, 3096 // binning), binning)
+
+    assert bounds == pytest.approx(expected, abs=1)
+    x, y, width, height = bounds
+    assert np.all(ol_processor.image[y:y + height, x:x + width] == (0, 0, 255))
+    assert np.count_nonzero(ol_processor.image) == width * height
+
+
+@pytest.mark.parametrize('canvas_shape', [(1039, 1548), (4156, 6192)])
+def test_full_image_logo_canvas_keeps_its_placement_at_another_resolution(ol_processor, tmp_path, canvas_shape):
+    scale = canvas_shape[0] / 2078
+    canvas = np.zeros((*canvas_shape, 4), dtype=np.uint8)
+    canvas[int(1600 * scale):int(1800 * scale), int(200 * scale):int(600 * scale)] = (0, 255, 0, 255)
+
+    assert _apply_logo_file(ol_processor, tmp_path, canvas, (2078, 3096)) == (200, 1600, 400, 200)
+
+
+def test_resized_logo_edges_ignore_the_color_of_transparent_pixels(ol_processor):
+    # White disc on transparent black. Blending the two would outline it in gray.
+    logo = np.zeros((1000, 1000, 4), dtype=np.uint8)
+    cv2.circle(logo, (500, 500), 400, (255, 255, 255, 255), cv2.FILLED)
+
+    fitted = ol_processor._fit_logo_overlay(logo, 1000, 800)
+
+    edge = (fitted[:, :, 3] > 0) & (fitted[:, :, 3] < 255)
+    assert edge.any()
+    assert np.all(fitted[edge][:, :3] >= 250)
+
+
+def test_logo_without_visible_pixels_draws_nothing(ol_processor, tmp_path):
+    assert _apply_logo_file(ol_processor, tmp_path, np.zeros((50, 50, 4), dtype=np.uint8), (200, 300)) is None
+    assert not ol_processor.image.any()
+
+
 def test_logo_overlay_trims_transparent_canvas_once_and_preserves_origin(ol_processor):
     ip = ol_processor
     ip.image = np.zeros((10, 12, 3), dtype=np.uint8)
