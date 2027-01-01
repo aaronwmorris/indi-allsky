@@ -725,6 +725,7 @@ def get_base_payload():
         'TEMP_SENSOR__ECOWITT_APIKEY': '',
         'TEMP_SENSOR__ECOWITT_APPLICATIONKEY': '',
         'TEMP_SENSOR__ECOWITT_MACADDRESS': '',
+        'TEMP_SENSOR__ECOWITT_LOCAL_HOST': '',
         'TEMP_SENSOR__MQTT_TRANSPORT': 'tcp',
         'TEMP_SENSOR__MQTT_PROTOCOL': 'MQTTv5',
         'TEMP_SENSOR__MQTT_HOST': 'localhost',

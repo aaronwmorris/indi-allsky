@@ -18,8 +18,9 @@ from indi_allsky.flask import forms
 
 
 class DummyField:
-    def __init__(self, data):
+    def __init__(self, data, name=''):
         self.data = data
+        self.name = name
 
 
 # ---------------------------------------------------------------------------
