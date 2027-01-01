@@ -3,6 +3,7 @@ import copy
 import re
 import uuid
 import unittest
+from queue import Queue
 from unittest.mock import Mock, patch
 from flask import template_rendered, g
 from flask_login import FlaskLoginClient
@@ -187,6 +188,61 @@ class GlobalMapWebTest(MapAppTestCase):
         self.assertEqual(latest.data['ALLSKYTEAM_MAP']['WEBSITE_URL'], 'https://website.other.example/archive/')
         self.assertIsNone(G.GlobalMapService().identifier())
         self.assertEqual(IndiAllSkyDbTaskQueueTable.query.count(),0)
+
+    def test_manual_map_dispatch_runs_during_video_generation(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        from indi_allsky.allsky import IndiAllSky
+        from indi_allsky.flask.models import TaskQueueQueue
+        from indi_allsky.video import VideoWorker
+
+        service = G.GlobalMapService()
+        map_id = service.enqueue('register', self.preview()['preview_token'])
+        video = IndiAllSkyDbTaskQueueTable(queue=TaskQueueQueue.VIDEO, state=TaskQueueState.MANUAL,
+            priority=100, data={'action': 'generateVideo',
+                                'kwargs': {'timespec': '20270101', 'night': True, 'camera_id': 1}})
+        db.session.add(video)
+        db.session.commit()
+        parent = IndiAllSky.__new__(IndiAllSky)
+        worker = VideoWorker.__new__(VideoWorker)
+        parent.video_q = worker.video_q = Queue()
+        parent.misc_q = worker.misc_q = Queue()
+        worker._shutdown = False
+        worker._miscDb = Mock()
+        parent._queueManualTasks()
+        job = db.session.get(IndiAllSkyDbTaskQueueTable, map_id)
+        self.assertEqual(job.queue, TaskQueueQueue.VIDEO)
+        self.assertEqual(job.state, TaskQueueState.QUEUED)
+        self.assertEqual(video.state, TaskQueueState.QUEUED)
+        self.assertEqual(parent.misc_q.qsize(), 1)
+        self.assertEqual(parent.video_q.qsize(), 1)
+        parent.video_q.put({'stop': True})
+        parent.misc_q.put({'stop': True})
+        db.session.commit()
+
+        started, release = Event(), Event()
+
+        def render(task, **kwargs):
+            started.set()
+            self.assertTrue(release.wait(10))
+            task.setSuccess('Rendered')
+
+        worker.generateVideo = render
+        with patch('indi_allsky.video.app', self.app), patch.object(G, 'post',
+                return_value={'ok': True, 'status': 'UPDATED', 'message': '1 5'}) as send:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                rendering = pool.submit(worker.saferun)
+                try:
+                    self.assertTrue(started.wait(5))
+                    pool.submit(worker._miscTaskWorker).result(timeout=5)
+                    self.assertFalse(rendering.done())
+                    send.assert_called_once()
+                    self.assertEqual(job.state, TaskQueueState.SUCCESS)
+                finally:
+                    release.set()
+                rendering.result(timeout=5)
+        db.session.refresh(video)
+        self.assertEqual(video.state, TaskQueueState.SUCCESS)
 
     def test_preview_explicit_registration_and_actual_video_dispatch(self):
         preview=self.preview();self.assertEqual(preview['metadata']['image_url'],self.IMAGE_URL)
@@ -716,17 +772,24 @@ assert.deepEqual(JSON.parse($('#global-map-status').value),response);
         task.setQueued()
         worker = VideoWorker.__new__(VideoWorker)
         worker._miscDb = Mock()
-        with patch.object(G.GlobalMapService, 'execute', side_effect=RuntimeError('private error')):
-            worker.processTask({'task_id': task.id})
-        self.assertEqual(task.state, TaskQueueState.FAILED)
-        # An unrelated next task can still be dispatched in the same worker object.
+        worker.misc_q = Queue()
+        worker._shutdown = False
+        worker.misc_q.put({'task_id': task.id})
+        # A failure must not stop the next network task on this same loop.
         from indi_allsky.flask.models import TaskQueueQueue
         following = IndiAllSkyDbTaskQueueTable(queue=TaskQueueQueue.VIDEO,
-            state=TaskQueueState.QUEUED, priority=100, data={'action': 'systemHealthCheck'})
+            state=TaskQueueState.QUEUED, priority=100, data={'action': 'sendAllskyMapPing'})
         db.session.add(following)
+        db.session.flush()
+        worker.misc_q.put({'task_id': following.id})
+        worker.misc_q.put({'stop': True})
+        worker.sendAllskyMapPing = Mock(side_effect=lambda job: job.setSuccess('Completed'))
         db.session.commit()
-        worker.systemHealthCheck = Mock(side_effect=lambda job: job.setSuccess('Completed'))
-        worker.processTask({'task_id': following.id})
+        with patch('indi_allsky.video.app', self.app), patch.object(
+                G.GlobalMapService, 'execute', side_effect=RuntimeError('private error')):
+            worker._miscTaskWorker()
+        db.session.expire_all()
+        self.assertEqual(task.state, TaskQueueState.FAILED)
         self.assertEqual(following.state, TaskQueueState.SUCCESS)
         self.assertTrue(G.GlobalMapService().status()['pending'])
 

@@ -1621,8 +1621,11 @@ class IndiAllSky(object):
         for task in manual_tasks:
             if task.queue == TaskQueueQueue.VIDEO:
                 logger.info('Queuing manual video task %d', task.id)
+                # Keep the VIDEO lifecycle, but don't wait behind a render for Map HTTP.
+                is_map = isinstance(task.data, dict) and task.data.get('action') == 'publishGlobalAllskyMap'
                 task.setQueued()
-                self.video_q.put({'task_id' : task.id})
+                target_queue = self.misc_q if is_map else self.video_q
+                target_queue.put({'task_id' : task.id})
 
             elif task.queue == TaskQueueQueue.UPLOAD:
                 logger.info('Queuing manual upload task %d', task.id)
