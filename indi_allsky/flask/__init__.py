@@ -162,7 +162,10 @@ def create_app():
     @login_manager.user_loader
     def load_user(user_id):
         # since the user_id is just the primary key of our user table, use it in the query for the user
-        return IndiAllSkyDbUserTable.query.get(int(user_id))
+        user = IndiAllSkyDbUserTable.query.get(int(user_id))
+        if not user or not user.active:
+            return None
+        return user
 
 
     @app.before_request
@@ -222,6 +225,60 @@ def create_app():
             # Update last activity timestamp for non-background polling requests
             if not request.path.endswith(('/notification', '/notifications', '/system_stats')):
                 session['oidc_last_active'] = now_ts
+        else:
+            now_ts = int(time.time())
+            session_version = session.get('local_session_version')
+            user_session_version = user_data.get('session_version', 0)
+            is_revoked = False
+
+            if session_version is not None and session_version != user_session_version:
+                app.logger.info('Logging out user %s due to session version change', current_user.username)
+                is_revoked = True
+
+            # Enforce inactivity timeout (default 6 hours, matches OIDC_SESSION_TIMEOUT)
+            local_timeout = app.config.get('LOCAL_SESSION_TIMEOUT', 21600)
+            if not is_revoked and local_timeout > 0:
+                last_active = session.get('local_last_active') or session.get('local_login_time', 0)
+                if last_active and (now_ts - last_active > local_timeout):
+                    app.logger.info(
+                        'Logging out user %s due to local session inactivity timeout (%ds)',
+                        current_user.username,
+                        local_timeout,
+                    )
+                    is_revoked = True
+
+            # Enforce absolute maximum session lifetime (24h default, 7d if remember-me checked)
+            default_max = 604800 if session.get('local_remember') else 86400
+            max_lifetime = app.config.get('LOCAL_SESSION_MAX_LIFETIME', default_max)
+            if not is_revoked and max_lifetime > 0:
+                login_time = session.get('local_login_time', 0)
+                if login_time and (now_ts - login_time > max_lifetime):
+                    app.logger.info(
+                        'Logging out user %s due to local session max lifetime (%ds)',
+                        current_user.username,
+                        max_lifetime,
+                    )
+                    is_revoked = True
+
+            if is_revoked:
+                session.clear()
+                logout_user()
+
+                if request.endpoint and request.endpoint.startswith('auth_indi_allsky.'):
+                    return
+
+                resp = redirect(url_for('auth_indi_allsky.login_view'))
+                remember_cookie = app.config.get('REMEMBER_COOKIE_NAME', 'remember_token')
+                resp.delete_cookie(
+                    remember_cookie,
+                    domain=app.config.get('REMEMBER_COOKIE_DOMAIN'),
+                    path=app.config.get('REMEMBER_COOKIE_PATH', '/')
+                )
+                return resp
+
+            # Update last activity timestamp for non-background polling requests
+            if not request.path.endswith(('/notification', '/notifications', '/system_stats')):
+                session['local_last_active'] = now_ts
 
 
     @app.after_request

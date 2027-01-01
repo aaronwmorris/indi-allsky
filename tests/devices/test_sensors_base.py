@@ -69,7 +69,9 @@ def test_sensor_base_conversions():
     assert sensor.hPa2mmHg(1013.25) == pytest.approx(760.0, abs=0.1)
 
     assert sensor.inHg2mb(29.92) == pytest.approx(29.92 * 0.029529983071445)
-    assert sensor.inHg2psi(1.0) == pytest.approx(14.5037744)
+    assert sensor.inHg2psi(1.0) == pytest.approx(0.4911542)
+    assert sensor.inHg2psi(29.92) == pytest.approx(14.695, abs=0.01)
+    assert sensor.inHg2psi(29.92) == pytest.approx(sensor.hPa2psi(sensor.inHg2hpa(29.92)))
     assert sensor.inHg2hpa(1.0) == pytest.approx(33.86389)
     assert sensor.inHg2mmHg(1.0) == 25.4
 

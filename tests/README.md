@@ -35,19 +35,17 @@ This directory contains the automated test suite for `indi-allsky`. The test sui
 
 ### 2. Automated Setup (Recommended)
 
-When initializing the repository via npm:
+From the repository root, install the Node.js dependencies and set up the Python test environment:
 ```bash
 npm install
+npm run setup:venv
 ```
-This automatically runs the `postinstall` script, executing `npm run setup:venv`:
+The `setup:venv` script:
 - Creates a Python virtual environment at `.venv` using `--system-site-packages` (to access system INDI/camera libraries if present).
 - Upgrades `pip`, `setuptools`, and `wheel`.
 - Installs all testing and development requirements from [`requirements/requirements_testing.txt`](../requirements/requirements_testing.txt).
 
-You can re-run this setup step at any time:
-```bash
-npm run setup:venv
-```
+You can re-run `npm run setup:venv` at any time.
 
 ### 3. Manual Virtual Environment Setup
 

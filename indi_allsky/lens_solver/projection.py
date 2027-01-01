@@ -1,16 +1,6 @@
 import functools
 
 import numpy
-from astropy.time import Time
-import astropy.units as u
-from astropy.utils import iers
-
-
-# never attempt IERS downloads on an offline allsky host, and accept an
-# aged table rather than raise once "now" walks off its end -- the
-# extrapolated UT1 error is milliseconds, far below arcminute-level fitting
-iers.conf.auto_download = False
-iers.conf.auto_max_age = None
 
 
 SIN45 = 0.70710678            # constant from virtualsky.js fisheye projection
@@ -44,6 +34,20 @@ def precessCatalog(catalog, obstime_unix):
 def _gmstRad(obstime_unix):
     # memoized: astropy must stay out of the fit hot loop; lst(t, lon)
     # == gmst(t) + radians(lon) to < 1e-7 arcsec
+    #
+    # imported lazily: every indi-allsky process imports this module (via
+    # flask.views), but only the web app ever calls this function. astropy
+    # plus the parsed IERS table cost ~100MB per process.
+    from astropy.time import Time
+    import astropy.units as u
+    from astropy.utils import iers
+
+    # never attempt IERS downloads on an offline allsky host, and accept an
+    # aged table rather than raise once "now" walks off its end -- the
+    # extrapolated UT1 error is milliseconds, far below arcminute-level fitting
+    iers.conf.auto_download = False
+    iers.conf.auto_max_age = None
+
     return Time(float(obstime_unix), format='unix', scale='utc').sidereal_time(
         'mean', longitude=0.0 * u.deg).radian
 
@@ -98,7 +102,7 @@ def cameraAltAz(alt_rad, az_rad, lens_altitude=90.0, pointing_azimuth=0.0):
 
 
 def projectToPixels(alt_rad, az_rad, params, image_width, image_height, mirror=False,
-                    lens_altitude=90.0, pointing_azimuth=0.0):
+                    lens_altitude=90.0, pointing_azimuth=0.0, *, flip_h=False, flip_v=False):
     """Project alt/az to pixels via VirtualSky's fisheye model.
     params: [azimuth_deg, lat_off_deg, long_off_deg, diameter_px,
     offset_x_px, offset_y_px]; the lat/long offsets (1, 2) are applied by
@@ -124,13 +128,10 @@ def projectToPixels(alt_rad, az_rad, params, image_width, image_height, mirror=F
 
     psi = az_rad - numpy.radians(azimuth_deg)
 
-    sign = 1.0 if mirror else -1.0
+    # Reflect in image axes about the optical center, after rotation. The
+    # mirror probe tests chirality relative to the selected orientation.
+    sign = 1.0 if mirror != flip_h else -1.0
     x = cx + sign * r * numpy.sin(psi)
-    y = cy - r * numpy.cos(psi)
+    y = cy + (1.0 if flip_v else -1.0) * r * numpy.cos(psi)
 
     return x, y
-
-
-# warm astropy's sidereal-time machinery at import (cold first call costs
-# seconds, tens of seconds on a Pi); the timestamp is arbitrary
-_gmstRad(1700000000.0)
