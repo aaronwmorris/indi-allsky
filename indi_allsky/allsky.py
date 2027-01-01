@@ -1621,8 +1621,11 @@ class IndiAllSky(object):
         for task in manual_tasks:
             if task.queue == TaskQueueQueue.VIDEO:
                 logger.info('Queuing manual video task %d', task.id)
+                # Keep the VIDEO lifecycle, but don't wait behind a render for Map HTTP.
+                is_map = isinstance(task.data, dict) and task.data.get('action') == 'publishGlobalAllskyMap'
                 task.setQueued()
-                self.video_q.put({'task_id' : task.id})
+                target_queue = self.misc_q if is_map else self.video_q
+                target_queue.put({'task_id' : task.id})
 
             elif task.queue == TaskQueueQueue.UPLOAD:
                 logger.info('Queuing manual upload task %d', task.id)
@@ -1820,6 +1823,22 @@ class IndiAllSky(object):
         self.periodic_tasks_time = now_time + self.periodic_tasks_offset
 
         logger.warning('Periodic tasks triggered')
+
+        # Metadata-only publication uses the existing manual VIDEO task dispatcher.
+        global_map = None
+        try:
+            from . import global_allsky_map as global_map
+            global_map.GlobalMapService().schedule()
+        except Exception as exc:
+            try:
+                db.session.rollback()
+            except Exception as rollback_exc:
+                logger.error('Allsky Map scheduling rollback failed (%s)', type(rollback_exc).__name__)
+            if global_map is not None and isinstance(exc, global_map.MapError):
+                logger.warning('Allsky Map scheduling: %s', str(exc))
+            else:
+                logger.error('Allsky Map scheduling failed (%s)', type(exc).__name__)
+
 
 
         # cleanup data

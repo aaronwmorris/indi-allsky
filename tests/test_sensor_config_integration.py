@@ -45,6 +45,10 @@ def config_endpoint(monkeypatch, tmp_path):
     models.body = [node for node in models.body if not (
         isinstance(node, ast.ImportFrom) and node.level == 1 and node.module is None)]
     namespace = execute(models.body, {'__name__': 'sensor_test_models', 'db': db})
+    # Map suppression checks consult the state model during a disabled save.
+    # Use the same isolated ORM as the extracted Config view.
+    from indi_allsky.flask import models as flask_models
+    monkeypatch.setattr(flask_models, 'IndiAllSkyDbStateTable', namespace['IndiAllSkyDbStateTable'])
     forms = tree('indi_allsky/flask/forms.py')
     forms.body = [node for node in forms.body if not (
         isinstance(node, ast.Import) and any(name.name == 'dbus' for name in node.names)
