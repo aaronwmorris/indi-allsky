@@ -1,2 +1,2 @@
 # Optional dependency for charts baked into new capture images
-matplotlib >= 3.5.3
+matplotlib >= 3.11.2
