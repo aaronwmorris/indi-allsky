@@ -11,6 +11,15 @@ import random
 from pathlib import Path
 from collections import OrderedDict
 from .sensor_slots import SENSOR_DEFAULTS
+from .overlay.countryFlagChoices import COUNTRY_FLAG_DEFAULT_POSITION
+from .overlay.overlay_constants import (
+    MOON_OVERLAY_DEFAULT_X, MOON_OVERLAY_DEFAULT_Y,
+    MOON_OVERLAY_DEFAULT_SCALE, MOON_OVERLAY_DEFAULT_DARK_SIDE_SCALE,
+    NIGHT_SUN_ALTITUDE_DEFAULT_DEGREES,
+    IMAGE_OVERLAY_DEFAULT_LOAD_INTERVAL_SECONDS, IMAGE_OVERLAY_DEFAULT_FILE_TYPE,
+    IMAGE_OVERLAY_DEFAULT_DIMENSION_PX, IMAGE_OVERLAY_DEFAULT_X_OFFSET_PX,
+    IMAGE_OVERLAY_DEFAULT_Y_OFFSET_PX,
+)
 from prettytable import PrettyTable
 import logging
 
@@ -168,6 +177,14 @@ class IndiAllSkyConfigBase(object):
         "DETECT_MASK" : "",
         "DETECT_DRAW" : False,
         "LOGO_OVERLAY" : "",
+        "IMAGE_LABEL_GROUPS_DISABLED" : "",
+        "IMAGE_LABEL_LOCATION_TEXT" : False,
+        "LOGO_OVERLAY_X" : 0,
+        "LOGO_OVERLAY_Y" : 0,
+        "COUNTRY_FLAG" : "",
+        "COUNTRY_FLAG_POSITION" : COUNTRY_FLAG_DEFAULT_POSITION,
+        "COUNTRY_FLAG_X" : None,
+        "COUNTRY_FLAG_Y" : None,
         "SQM_ROI" : [],
         "SQM_FOV_DIV" : 4,
         "LOCATION_NAME"      : "",
@@ -195,7 +212,7 @@ class IndiAllSkyConfigBase(object):
         "CONTRAST_ENHANCE_16BIT"   : False,
         "CLAHE_CLIPLIMIT"          : 3.0,
         "CLAHE_GRIDSIZE"           : 8,
-        "NIGHT_SUN_ALT_DEG"        : -6.0,
+        "NIGHT_SUN_ALT_DEG"        : NIGHT_SUN_ALTITUDE_DEFAULT_DEGREES,
         "NIGHT_MOONMODE_ALT_DEG"   : 0.0,
         "NIGHT_MOONMODE_PHASE"     : 33.0,
         "WEB_NONLOCAL_IMAGES"      : False,
@@ -301,7 +318,7 @@ class IndiAllSkyConfigBase(object):
         },
         "VARLIB_FOLDER"    : "/var/lib/indi-allsky",
         "IMAGE_FOLDER"     : "/var/www/html/allsky/images",
-        "IMAGE_LABEL_TEMPLATE": "# size:30 [Use 60 for higher resolution cameras]\n# xy:-15,15 (Upper Right)\n# anchor:ra (Right Justified)\n# color:150,0,0\n{timestamp:%Y.%m.%d %H:%M:%S}\n# color:100,100,0\nLat {latitude:+0.0f} Long {longitude:+0.0f}\n# color:150,150,150\nTiangong {tiangong_up:s} [{tiangong_next_h:0.1f}h/{tiangong_next_alt:0.0f}\u00b0]\nHubble {hst_up:s} [{hst_next_h:0.1f}h/{hst_next_alt:0.0f}\u00b0]\nISS {iss_up:s} [{iss_next_h:0.1f}h/{iss_next_alt:0.0f}\u00b0]\n# xy:-15,-240 (Lower Right) [Use -15,-450 for size 60]\n# color:175,175,0\nSun {sun_alt:0.0f}\u00b0\n# color:125,0,0\nMercury {mercury_alt:0.0f}\u00b0\n# color:100,150,150\nVenus {venus_alt:0.0f}\u00b0\n# color:150,0,0\nMars {mars_alt:0.0f}\u00b0\n# color:100,100,0\nJupiter {jupiter_alt:0.0f}\u00b0\n# color:100,100,150\nSaturn {saturn_alt:0.0f}\u00b0\n# color:150,150,150\nMoon {moon_phase:0.0f}% {moon_alt:0.0f}\u00b0\n# xy:15,-120 (Lower Left)  [Use 15,-210 for size 60]\n# anchor:la (Left Justified)\n# color:0,150,150\nStars {stars:d}\n# color:150,50,50\nKp-index {kpindex:0.2f}\n# color:150,150,150\nSmoke {smoke_rating:s}\n# xy:15,15 (Upper Left)\n# color:0,150,0\nExposure {exposure:0.6f}\n# color:150,50,0\nGain {gain_f:0.2f}\n# color:50,50,150\nCamera {temp:0.1f}\u00b0{temp_unit:s}\n# color:150,0,150\nStretch {stretch:s}\nStacking {stack_method:s}\n# color:200,200,200 (default color)\n# additional labels (Moon Mode) will be added here",
+        "IMAGE_LABEL_TEMPLATE": "# size:30 [Use 60 for higher resolution cameras]\n# xy:-15,15 (Upper Right)\n# anchor:ra (Right Justified)\n# color:150,0,0\n{timestamp:%Y.%m.%d %H:%M:%S}\n# color:100,100,0\nLat {latitude:+0.0f} Long {longitude:+0.0f}\n# color:150,150,150\nTiangong {tiangong_up:s} [{tiangong_next_h:0.1f}h/{tiangong_next_alt:0.0f}\u00b0]\nHubble {hst_up:s} [{hst_next_h:0.1f}h/{hst_next_alt:0.0f}\u00b0]\nISS {iss_up:s} [{iss_next_h:0.1f}h/{iss_next_alt:0.0f}\u00b0]\n# xy:-15,-240 (Lower Right) [Use -15,-450 for size 60]\n# color:175,175,0\nSun {sun_alt:0.0f}\u00b0\n# xy:-15,-210 (Planet altitudes) [Use -15,-420 for size 60]\n# color:125,0,0\nMercury {mercury_alt:0.0f}\u00b0\n# color:100,150,150\nVenus {venus_alt:0.0f}\u00b0\n# color:150,0,0\nMars {mars_alt:0.0f}\u00b0\n# color:100,100,0\nJupiter {jupiter_alt:0.0f}\u00b0\n# color:100,100,150\nSaturn {saturn_alt:0.0f}\u00b0\n# xy:-15,-60 (Moon altitude) [Use -15,-120 for size 60]\n# color:150,150,150\nMoon {moon_phase:0.0f}% {moon_alt:0.0f}\u00b0\n# xy:15,-120 (Lower Left)  [Use 15,-210 for size 60]\n# anchor:la (Left Justified)\n# color:0,150,150\nStars {stars:d}\n# color:150,50,50\nKp-index {kpindex:0.2f}\n# color:150,150,150\nSmoke {smoke_rating:s}\n# xy:15,15 (Upper Left)\n# color:0,150,0\nExposure {exposure:0.6f}\n# color:150,50,0\nGain {gain_f:0.2f}\n# color:50,50,150\nCamera {temp:0.1f}\u00b0{temp_unit:s}\n# color:150,0,150\nStretch {stretch:s}\nStacking {stack_method:s}\n# color:200,200,200 (default color)\n# additional labels (Moon Mode) will be added here",
         "URL_TEMPLATE": "https://{bucket}.s3.{region}.{host}",
         "IMAGE_EXTRA_TEXT" : "",
         "IMAGE_CROP_ROI"            : [],
@@ -318,10 +335,10 @@ class IndiAllSkyConfigBase(object):
         "DAYTIME_GRAYSCALE": False,
         "MOON_OVERLAY" : {
             "ENABLE"   : True,
-            "X"        : -500,
-            "Y"        : -200,
-            "SCALE"    : 0.5,
-            "DARK_SIDE_SCALE" : 0.4,
+            "X"        : MOON_OVERLAY_DEFAULT_X,
+            "Y"        : MOON_OVERLAY_DEFAULT_Y,
+            "SCALE"    : MOON_OVERLAY_DEFAULT_SCALE,
+            "DARK_SIDE_SCALE" : MOON_OVERLAY_DEFAULT_DARK_SIDE_SCALE,
             "FLIP_H"   : False,
             "FLIP_V"   : False,
         },
@@ -349,13 +366,13 @@ class IndiAllSkyConfigBase(object):
         },
         "IMAGE_OVERLAY" : {
             "ENABLE"          : False,
-            "LOAD_INTERVAL"   : 600,
+            "LOAD_INTERVAL"   : IMAGE_OVERLAY_DEFAULT_LOAD_INTERVAL_SECONDS,
             "A_URL"           : "",
-            "A_IMAGE_FILE_TYPE" : "jpg",
-            "A_WIDTH"         : 250,
-            "A_HEIGHT"        : 250,
-            "A_X"             : 300,
-            "A_Y"             : -300,
+            "A_IMAGE_FILE_TYPE" : IMAGE_OVERLAY_DEFAULT_FILE_TYPE,
+            "A_WIDTH"         : IMAGE_OVERLAY_DEFAULT_DIMENSION_PX,
+            "A_HEIGHT"        : IMAGE_OVERLAY_DEFAULT_DIMENSION_PX,
+            "A_X"             : IMAGE_OVERLAY_DEFAULT_X_OFFSET_PX,
+            "A_Y"             : IMAGE_OVERLAY_DEFAULT_Y_OFFSET_PX,
             "A_USERNAME"      : "",
             "A_PASSWORD"      : "",
             "A_PASSWORD_E"    : "",
@@ -472,6 +489,13 @@ class IndiAllSkyConfigBase(object):
         },
         "ORB_PROPERTIES" : {
             "MODE"           : "ha",  # ha = hour angle, az = azimuth, alt = altitude, off = off
+            "SUN_ENABLE"    : True,
+            "MOON_ENABLE"    : True,
+            "MERCURY_ENABLE"    : True,
+            "VENUS_ENABLE"    : True,
+            "MARS_ENABLE"    : True,
+            "JUPITER_ENABLE"    : True,
+            "SATURN_ENABLE"    : True,
             "RADIUS"         : 9,
             "SUN_COLOR"      : [200, 200, 0],
             "MOON_COLOR"     : [128, 128, 128],

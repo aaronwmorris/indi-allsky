@@ -56,6 +56,21 @@ from ..dark_library import validate_temperature_range
 from ..capture_state import CameraCapabilities
 from ..capture_state import build_effective_capture_state
 from ..temperature import resolve_temperature
+from ..install_location import get_install_location
+from ..overlay.countryFlagChoices import (
+    COUNTRY_FLAG_CHOICES, COUNTRY_FLAG_DEFAULT_POSITION, COUNTRY_FLAG_POSITIONS,
+)
+from ..overlay.countryFlagOverlay import IndiAllskyCountryFlagOverlay
+from ..overlay.countryFlagCache import ensure_country_flag_cache, start_country_flag_cache_worker
+from ..overlay.overlay_constants import (
+    IMAGE_OVERLAY_DEFAULT_X_OFFSET_PX, IMAGE_OVERLAY_DEFAULT_Y_OFFSET_PX,
+    MOON_OVERLAY_DEFAULT_X, MOON_OVERLAY_DEFAULT_Y,
+)
+from ..overlay.imageLabelPositions import (
+    IMAGE_LABEL_POSITION_CHOICES, IMAGE_LABEL_POSITIONS, IMAGE_LABEL_DEFAULT_POSITION,
+    IMAGE_LABEL_DEFAULT_POSITION_LABEL, IMAGE_LABEL_POSITION_GRID_DIVISIONS,
+    IMAGE_LABEL_POSITION_DIRECTIVE, IMAGE_LABEL_LEGACY_DIRECTIVE_PATTERN,
+)
 
 from cryptography.fernet import InvalidToken
 
@@ -179,6 +194,21 @@ bp_allsky = Blueprint(
 )
 
 
+@bp_allsky.app_template_global()
+def versioned_static(filename):
+    """Return a static URL that changes with the file.
+
+    The service worker answers from its cache first, so an unversioned script
+    stays outdated on the first page load after an upgrade.
+    """
+    url = url_for('indi_allsky.static', filename=filename)
+    try:
+        modified = Path(bp_allsky.static_folder, filename).stat().st_mtime_ns
+    except OSError:
+        return url
+    return '{0:s}?v={1:d}'.format(url, modified)
+
+
 def _visible_asi676mc_cameras():
     """Return visible local records whose current identity is ASI676MC."""
     visible_cameras = IndiAllSkyDbCameraTable.query\
@@ -202,6 +232,82 @@ def _can_save_standard_configuration():
             and current_user.is_admin
         )
     )
+
+
+def _scale_preview_example(image, width, height):
+    """Scale an example image to a camera frame without distorting it.
+
+    One factor is used for both axes, and the excess on the longer axis is
+    cropped evenly. Overlays rendered on the result therefore use the same pixel
+    coordinates, and the same relative size, as on a real capture.
+    """
+    import cv2
+
+    image_height, image_width = image.shape[:2]
+    if width < 1 or height < 1 or (width, height) == (image_width, image_height):
+        return image
+
+    factor = max(width / image_width, height / image_height)
+    scaled_width = max(width, round(image_width * factor))
+    scaled_height = max(height, round(image_height * factor))
+    scaled = cv2.resize(
+        image,
+        (scaled_width, scaled_height),
+        interpolation=cv2.INTER_AREA if factor < 1 else cv2.INTER_LINEAR,
+    )
+    x = (scaled_width - width) // 2
+    y = (scaled_height - height) // 2
+    return scaled[y:y + height, x:x + width]
+
+
+def _image_overlay_preview_config(config, request_data, allow_overrides):
+    """Apply trusted image-overlay preview settings without leaking saved auth."""
+    image_overlay = dict(config.get('IMAGE_OVERLAY', {}))
+    if not allow_overrides:
+        return image_overlay
+
+    original_url = str(image_overlay.get('A_URL', ''))
+    requested_url = request_data.get('IMAGE_OVERLAY__A_URL')
+    url_changed = requested_url is not None and str(requested_url) != original_url
+
+    if requested_url is not None:
+        image_overlay['A_URL'] = str(requested_url)
+
+    # Never carry stored credentials to a different destination. Credentials
+    # supplied in the same preview request are ignored too; save the new
+    # destination first, then configure its credentials separately.
+    if url_changed:
+        image_overlay['A_USERNAME'] = ''
+        image_overlay['A_PASSWORD'] = ''
+        image_overlay['A_PASSWORD_E'] = ''
+    else:
+        for config_key, request_key in (
+                ('A_USERNAME', 'IMAGE_OVERLAY__A_USERNAME'),
+                ('A_PASSWORD', 'IMAGE_OVERLAY__A_PASSWORD')):
+            if request_key in request_data:
+                image_overlay[config_key] = str(request_data[request_key])
+
+    if 'IMAGE_OVERLAY__A_IMAGE_FILE_TYPE' in request_data:
+        image_file_type = str(request_data['IMAGE_OVERLAY__A_IMAGE_FILE_TYPE'])
+        if image_file_type in ('jpg', 'png'):
+            image_overlay['A_IMAGE_FILE_TYPE'] = image_file_type
+
+    for config_key, request_key in (
+            ('A_WIDTH', 'IMAGE_OVERLAY__A_WIDTH'),
+            ('A_HEIGHT', 'IMAGE_OVERLAY__A_HEIGHT'),
+            ('A_X', 'IMAGE_OVERLAY__A_X'),
+            ('A_Y', 'IMAGE_OVERLAY__A_Y')):
+        if request_key not in request_data:
+            continue
+        try:
+            value = int(request_data[request_key])
+        except (TypeError, ValueError):
+            continue
+        if config_key in ('A_WIDTH', 'A_HEIGHT') and value < 10:
+            continue
+        image_overlay[config_key] = value
+
+    return image_overlay
 
 
 def _asi676mc_feature_enabled():
@@ -3929,6 +4035,12 @@ class ConfigView(FormView):
             'DETECT_MASK'                    : self.indi_allsky_config.get('DETECT_MASK', ''),
             'DETECT_DRAW'                    : self.indi_allsky_config.get('DETECT_DRAW', False),
             'LOGO_OVERLAY'                   : self.indi_allsky_config.get('LOGO_OVERLAY', ''),
+            'LOGO_OVERLAY_X'                 : self.indi_allsky_config.get('LOGO_OVERLAY_X', 0),
+            'LOGO_OVERLAY_Y'                 : self.indi_allsky_config.get('LOGO_OVERLAY_Y', 0),
+            'COUNTRY_FLAG'                   : self.indi_allsky_config.get('COUNTRY_FLAG', ''),
+            'COUNTRY_FLAG_POSITION'          : self.indi_allsky_config.get('COUNTRY_FLAG_POSITION', COUNTRY_FLAG_DEFAULT_POSITION),
+            'COUNTRY_FLAG_X'                 : self.indi_allsky_config.get('COUNTRY_FLAG_X'),
+            'COUNTRY_FLAG_Y'                 : self.indi_allsky_config.get('COUNTRY_FLAG_Y'),
             'HEALTHCHECK__DISK_USAGE'        : self.indi_allsky_config.get('HEALTHCHECK', {}).get('DISK_USAGE', 90.0),
             'HEALTHCHECK__SWAP_USAGE'        : self.indi_allsky_config.get('HEALTHCHECK', {}).get('SWAP_USAGE', 90.0),
             'LOCATION_NAME'                  : self.indi_allsky_config.get('LOCATION_NAME', ''),
@@ -4038,6 +4150,8 @@ class ConfigView(FormView):
             'IMAGE_FOLDER'                   : self.indi_allsky_config.get('IMAGE_FOLDER', '/var/www/html/allsky/images'),
             'VARLIB_FOLDER'                  : self.indi_allsky_config.get('VARLIB_FOLDER', '/var/lib/indi-allsky'),
             'IMAGE_LABEL_TEMPLATE'           : self.indi_allsky_config.get('IMAGE_LABEL_TEMPLATE', ''),
+            'IMAGE_LABEL_GROUPS_DISABLED'    : self.indi_allsky_config.get('IMAGE_LABEL_GROUPS_DISABLED', ''),
+            'IMAGE_LABEL_LOCATION_TEXT'      : self.indi_allsky_config.get('IMAGE_LABEL_LOCATION_TEXT', False),
             'IMAGE_EXTRA_TEXT'               : self.indi_allsky_config.get('IMAGE_EXTRA_TEXT', ''),
             'IMAGE_ROTATE'                   : self.indi_allsky_config.get('IMAGE_ROTATE', ''),
             'IMAGE_ROTATE_ANGLE'             : self.indi_allsky_config.get('IMAGE_ROTATE_ANGLE', 0),
@@ -4167,6 +4281,13 @@ class ConfigView(FormView):
             'CARDINAL_DIRS__PIL_FONT_SIZE'   : self.indi_allsky_config.get('CARDINAL_DIRS', {}).get('PIL_FONT_SIZE', 20),
             'CARDINAL_DIRS__OUTLINE_CIRCLE'  : self.indi_allsky_config.get('CARDINAL_DIRS', {}).get('OUTLINE_CIRCLE', False),
             'ORB_PROPERTIES__MODE'           : self.indi_allsky_config.get('ORB_PROPERTIES', {}).get('MODE', 'ha'),
+            'ORB_PROPERTIES__SUN_ENABLE'     : self.indi_allsky_config.get('ORB_PROPERTIES', {}).get('SUN_ENABLE', True),
+            'ORB_PROPERTIES__MOON_ENABLE'     : self.indi_allsky_config.get('ORB_PROPERTIES', {}).get('MOON_ENABLE', True),
+            'ORB_PROPERTIES__MERCURY_ENABLE'     : self.indi_allsky_config.get('ORB_PROPERTIES', {}).get('MERCURY_ENABLE', True),
+            'ORB_PROPERTIES__VENUS_ENABLE'     : self.indi_allsky_config.get('ORB_PROPERTIES', {}).get('VENUS_ENABLE', True),
+            'ORB_PROPERTIES__MARS_ENABLE'     : self.indi_allsky_config.get('ORB_PROPERTIES', {}).get('MARS_ENABLE', True),
+            'ORB_PROPERTIES__JUPITER_ENABLE'     : self.indi_allsky_config.get('ORB_PROPERTIES', {}).get('JUPITER_ENABLE', True),
+            'ORB_PROPERTIES__SATURN_ENABLE'     : self.indi_allsky_config.get('ORB_PROPERTIES', {}).get('SATURN_ENABLE', True),
             'ORB_PROPERTIES__RADIUS'         : self.indi_allsky_config.get('ORB_PROPERTIES', {}).get('RADIUS', 9),
             'ORB_PROPERTIES__AZ_OFFSET'      : self.indi_allsky_config.get('ORB_PROPERTIES', {}).get('AZ_OFFSET', 0.0),
             'ORB_PROPERTIES__RETROGRADE'     : self.indi_allsky_config.get('ORB_PROPERTIES', {}).get('RETROGRADE', False),
@@ -4736,8 +4857,116 @@ class ConfigView(FormView):
 
         form_data.update(sensor_form_data(self.indi_allsky_config))
         context['form_config'] = IndiAllskyConfigForm(data=form_data)
+        context['install_location'] = get_install_location()
+        context['image_label_default_template'] = self._indi_allsky_config_obj.base_config['IMAGE_LABEL_TEMPLATE']
+        context['overlay_position_defaults'] = {
+            'MOON_OVERLAY__X'              : MOON_OVERLAY_DEFAULT_X,
+            'MOON_OVERLAY__Y'              : MOON_OVERLAY_DEFAULT_Y,
+            'COUNTRY_FLAG_POSITION'        : COUNTRY_FLAG_DEFAULT_POSITION,
+            'COUNTRY_FLAG_X'               : '',  # empty uses the corner position
+            'COUNTRY_FLAG_Y'               : '',
+            'LOGO_OVERLAY_X'               : 0,
+            'LOGO_OVERLAY_Y'               : 0,
+            'IMAGE_OVERLAY__A_X'           : IMAGE_OVERLAY_DEFAULT_X_OFFSET_PX,
+            'IMAGE_OVERLAY__A_Y'           : IMAGE_OVERLAY_DEFAULT_Y_OFFSET_PX,
+            'LIGHTGRAPH_OVERLAY__OFFSET_X' : 0,
+            'LIGHTGRAPH_OVERLAY__Y'        : 10,
+        }
+        context['image_label_position_choices'] = IMAGE_LABEL_POSITION_CHOICES
+        context['image_label_positions'] = IMAGE_LABEL_POSITIONS
+        context['image_label_default_position'] = IMAGE_LABEL_DEFAULT_POSITION
+        context['image_label_default_position_label'] = IMAGE_LABEL_DEFAULT_POSITION_LABEL
+        context['image_label_position_grid_divisions'] = IMAGE_LABEL_POSITION_GRID_DIVISIONS
+        context['image_label_position_directive'] = IMAGE_LABEL_POSITION_DIRECTIVE
+        context['image_label_legacy_directive_pattern'] = IMAGE_LABEL_LEGACY_DIRECTIVE_PATTERN
 
         return context
+
+
+def _cleanup_orphaned_logo_overlay_uploads(varlib_folder):
+    """Remove old managed logo uploads no saved configuration references."""
+    logo_folder = Path(varlib_folder) / 'logo_overlays'
+    if not logo_folder.is_dir():
+        return
+
+    try:
+        config_rows = IndiAllSkyDbConfigTable.query.with_entities(
+            IndiAllSkyDbConfigTable.data,
+        ).all()
+    except Exception:
+        app.logger.exception('Unable to inspect saved configurations for logo cleanup')
+        return
+
+    referenced_paths = set()
+    for row in config_rows:
+        config_data = row[0]
+        if not isinstance(config_data, dict):
+            continue
+
+        logo_path = config_data.get('LOGO_OVERLAY')
+        if logo_path:
+            referenced_paths.add(Path(str(logo_path)).resolve())
+
+    # Uploads are not referenced by a saved config until the user saves the
+    # form. Keep a grace period so a newly uploaded logo is never collected.
+    stale_before = time.time() - 24 * 60 * 60
+    for logo_path in logo_folder.glob('logo_*.png'):
+        try:
+            if logo_path.resolve() in referenced_paths:
+                continue
+            if logo_path.stat().st_mtime > stale_before:
+                continue
+            logo_path.unlink()
+        except OSError:
+            app.logger.warning('Unable to remove unused logo upload: %s', logo_path, exc_info=True)
+
+
+class AjaxLogoOverlayUploadView(BaseView):
+    methods = ['POST']
+    decorators = [login_required, admin_required]
+
+    def dispatch_request(self):
+        """Store a validated transparent PNG logo in the configured varlib folder."""
+        upload = request.files.get('logo')
+        if upload is None or not upload.filename:
+            return jsonify({'error': 'Choose a PNG logo to upload.'}), 400
+
+        try:
+            from PIL import Image
+            import io
+
+            max_upload_bytes = 5 * 1024 * 1024
+            image_data = upload.stream.read(max_upload_bytes + 1)
+            if not image_data:
+                return jsonify({'error': 'The selected logo file is empty.'}), 400
+            if len(image_data) > max_upload_bytes:
+                return jsonify({'error': 'Logo files must be 5 MB or smaller.'}), 400
+
+            with Image.open(io.BytesIO(image_data)) as image:
+                if image.format != 'PNG':
+                    return jsonify({'error': 'Logo uploads must be PNG images.'}), 400
+                if 'A' not in image.getbands():
+                    return jsonify({'error': 'The PNG must contain an alpha channel.'}), 400
+                if image.width < 1 or image.height < 1 or image.width > 4096 or image.height > 4096:
+                    return jsonify({'error': 'Logo dimensions must be between 1 and 4096 pixels.'}), 400
+                if image.width * image.height > 16000000:
+                    return jsonify({'error': 'The logo contains too many pixels.'}), 400
+
+                image.load()
+                logo_image = image.convert('RGBA')
+
+            logo_folder = Path(self.indi_allsky_config['VARLIB_FOLDER']) / 'logo_overlays'
+            logo_folder.mkdir(mode=0o750, parents=True, exist_ok=True)
+            logo_path = logo_folder / ('logo_' + uuid.uuid4().hex + '.png')
+            logo_image.save(str(logo_path), format='PNG', optimize=True)
+            logo_path.chmod(0o640)
+
+        except (OSError, ValueError) as error:
+            app.logger.warning('Rejected logo overlay upload: %s', str(error))
+            return jsonify({'error': 'The uploaded file is not a readable PNG image.'}), 400
+
+        app.logger.info('Stored uploaded logo overlay: %s', logo_path)
+        return jsonify({'path': str(logo_path)})
 
 
 class AjaxConfigView(BaseView):
@@ -4747,6 +4976,7 @@ class AjaxConfigView(BaseView):
     def dispatch_request(self):
         form_data = sensor_form_data(self.indi_allsky_config)
         form_data.update(request.json)
+
         form_config = IndiAllskyConfigForm(data=form_data)
 
 
@@ -4945,6 +5175,35 @@ class AjaxConfigView(BaseView):
         self.indi_allsky_config['DETECT_MASK']                          = str(request.json['DETECT_MASK'])
         self.indi_allsky_config['DETECT_DRAW']                          = bool(request.json['DETECT_DRAW'])
         self.indi_allsky_config['LOGO_OVERLAY']                         = str(request.json['LOGO_OVERLAY'])
+        for coordinate in ('X', 'Y'):
+            key = 'LOGO_OVERLAY_' + coordinate
+            if key not in request.json:
+                continue
+            try:
+                self.indi_allsky_config[key] = int(request.json[key])
+            except (TypeError, ValueError):
+                app.logger.warning('Ignoring invalid logo coordinate %s: %r', key, request.json[key])
+        country_flag = str(request.json.get('COUNTRY_FLAG', self.indi_allsky_config.get('COUNTRY_FLAG', '')))
+        if country_flag in {choice[0] for choice in COUNTRY_FLAG_CHOICES}:
+            self.indi_allsky_config['COUNTRY_FLAG'] = country_flag
+        country_flag_position = str(request.json.get('COUNTRY_FLAG_POSITION', self.indi_allsky_config.get('COUNTRY_FLAG_POSITION', COUNTRY_FLAG_DEFAULT_POSITION)))
+        if country_flag_position in COUNTRY_FLAG_POSITIONS:
+            self.indi_allsky_config['COUNTRY_FLAG_POSITION'] = country_flag_position
+        for coordinate in ('X', 'Y'):
+            key = 'COUNTRY_FLAG_' + coordinate
+            if key not in request.json:
+                continue
+            value = request.json[key]
+            if value in (None, ''):
+                self.indi_allsky_config[key] = None
+                continue
+            try:
+                parsed_value = int(value)
+                if parsed_value < 0:
+                    raise ValueError('coordinate must be non-negative')
+                self.indi_allsky_config[key] = parsed_value
+            except (TypeError, ValueError):
+                app.logger.warning('Ignoring invalid country flag coordinate %s: %r', key, value)
         self.indi_allsky_config['HEALTHCHECK']['DISK_USAGE']            = float(request.json['HEALTHCHECK__DISK_USAGE'])
         self.indi_allsky_config['HEALTHCHECK']['SWAP_USAGE']            = float(request.json['HEALTHCHECK__SWAP_USAGE'])
         self.indi_allsky_config['LOCATION_NAME']                        = str(request.json['LOCATION_NAME'])
@@ -5064,6 +5323,8 @@ class AjaxConfigView(BaseView):
         self.indi_allsky_config['IMAGE_FOLDER']                         = str(request.json['IMAGE_FOLDER'])
         self.indi_allsky_config['VARLIB_FOLDER']                        = str(request.json['VARLIB_FOLDER'])
         self.indi_allsky_config['IMAGE_LABEL_TEMPLATE']                 = str(request.json['IMAGE_LABEL_TEMPLATE'])
+        self.indi_allsky_config['IMAGE_LABEL_GROUPS_DISABLED']          = str(request.json.get('IMAGE_LABEL_GROUPS_DISABLED', ''))
+        self.indi_allsky_config['IMAGE_LABEL_LOCATION_TEXT']            = bool(request.json.get('IMAGE_LABEL_LOCATION_TEXT', False))
         self.indi_allsky_config['IMAGE_EXTRA_TEXT']                     = str(request.json['IMAGE_EXTRA_TEXT'])
         self.indi_allsky_config['IMAGE_ROTATE']                         = str(request.json['IMAGE_ROTATE'])
         self.indi_allsky_config['IMAGE_ROTATE_ANGLE']                   = int(request.json['IMAGE_ROTATE_ANGLE'])
@@ -5193,6 +5454,13 @@ class AjaxConfigView(BaseView):
         self.indi_allsky_config['CARDINAL_DIRS']['PIL_FONT_SIZE']       = int(request.json['CARDINAL_DIRS__PIL_FONT_SIZE'])
         self.indi_allsky_config['CARDINAL_DIRS']['OUTLINE_CIRCLE']      = bool(request.json['CARDINAL_DIRS__OUTLINE_CIRCLE'])
         self.indi_allsky_config['ORB_PROPERTIES']['MODE']               = str(request.json['ORB_PROPERTIES__MODE'])
+        # Older clients may omit these options; keep them enabled for compatibility.
+        for orb_name in ('SUN', 'MOON', 'MERCURY', 'VENUS', 'MARS', 'JUPITER', 'SATURN'):
+            key = orb_name + '_ENABLE'
+            request_key = 'ORB_PROPERTIES__' + key
+            self.indi_allsky_config['ORB_PROPERTIES'][key] = bool(
+                request.json.get(request_key, self.indi_allsky_config['ORB_PROPERTIES'].get(key, True))
+            )
         self.indi_allsky_config['ORB_PROPERTIES']['RADIUS']             = int(request.json['ORB_PROPERTIES__RADIUS'])
         self.indi_allsky_config['ORB_PROPERTIES']['AZ_OFFSET']          = float(request.json['ORB_PROPERTIES__AZ_OFFSET'])
         self.indi_allsky_config['ORB_PROPERTIES']['RETROGRADE']         = bool(request.json['ORB_PROPERTIES__RETROGRADE'])
@@ -5657,6 +5925,16 @@ class AjaxConfigView(BaseView):
         try:
             self._indi_allsky_config_obj.save(username, config_note)
             app.logger.info('Saved new config')
+            _cleanup_orphaned_logo_overlay_uploads(
+                self.indi_allsky_config.get('VARLIB_FOLDER', '/var/lib/indi-allsky')
+            )
+            country_flag = self.indi_allsky_config.get('COUNTRY_FLAG')
+            varlib_folder = self.indi_allsky_config.get('VARLIB_FOLDER', '/var/lib/indi-allsky')
+            flag_overlay = IndiAllskyCountryFlagOverlay({'VARLIB_FOLDER': varlib_folder})
+            if country_flag and not flag_overlay.cache_is_valid(country_flag):
+                # Avoid a background worker when the selected flag is already cached.
+                # Missing or corrupt files are repaired without delaying Config saves.
+                start_country_flag_cache_worker(country_flag, varlib_folder)
         except ConfigSaveException as e:
             error_data = {
                 'form_global' : [str(e)],
@@ -6287,6 +6565,7 @@ class Fits2JpegView(BaseView):
             return 'FITS not found', 404
 
 
+        # Preview overrides must never mutate the live configuration object.
         p_config = self.indi_allsky_config.copy()
 
 
@@ -6300,15 +6579,17 @@ class Fits2JpegView(BaseView):
         exposure_av = Array(ctypes.c_int32, [int(exposure * 1000000)])
         gain = float(hdulist[0].header.get('GAIN', 0))
         gain_av = Array(ctypes.c_int32, [int(gain * 1000)])
-        position_av = Array('f', [self.camera.latitude, self.camera.longitude, self.camera.elevation])
+        position_av = Array('f', [
+            self.camera.latitude, self.camera.longitude, self.camera.elevation,
+            0.0, 0.0,
+        ])
         binning = int(hdulist[0].header.get('XBINNING', 1))
         binning_av = Array('i', [binning])
         sensors_temp_av = Array('f', [float(hdulist[0].header.get('CCD-TEMP', 0))])
         sensors_user_av = Array('f', [float(hdulist[0].header.get('CCD-TEMP', 0)), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+        hdulist.close()
         night_av = Array('i', [1, 0])  # using night values for processing
         astro_av = Array('f', [0.0, 0.0, 0.0])
-
-        hdulist.close()
 
         from ..processing import ImageProcessor
 
@@ -10617,7 +10898,127 @@ class JsonImageProcessingView(JsonView):
         super(JsonImageProcessingView, self).__init__(**kwargs)
 
 
+    @staticmethod
+    def _apply_orb_preview_config(p_config, request_data):
+        """Apply unsaved orb display settings to the preview configuration."""
+        # Overlay controls on the Config page are not part of the image-processing
+        # form. Accept their unsaved display settings explicitly for the preview.
+        orb_properties = dict(p_config.get('ORB_PROPERTIES', {}))
+        orb_mode = request_data.get('ORB_PROPERTIES__MODE')
+        if orb_mode in ('ha', 'az', 'alt', 'off'):
+            orb_properties['MODE'] = orb_mode
+        try:
+            orb_radius = int(request_data.get('ORB_PROPERTIES__RADIUS', orb_properties.get('RADIUS', 0)))
+            if orb_radius > 0:
+                orb_properties['RADIUS'] = orb_radius
+        except (TypeError, ValueError):
+            pass
+        try:
+            az_offset = float(request_data.get('ORB_PROPERTIES__AZ_OFFSET', orb_properties.get('AZ_OFFSET', 0.0)))
+            if -180 <= az_offset <= 180:
+                orb_properties['AZ_OFFSET'] = az_offset
+        except (TypeError, ValueError):
+            pass
+        if 'ORB_PROPERTIES__RETROGRADE' in request_data:
+            orb_properties['RETROGRADE'] = bool(request_data['ORB_PROPERTIES__RETROGRADE'])
+        # Unsaved visibility choices must be reflected in the rendered preview.
+        for orb_name in ('SUN', 'MOON', 'MERCURY', 'VENUS', 'MARS', 'JUPITER', 'SATURN'):
+            key = orb_name + '_ENABLE'
+            request_key = 'ORB_PROPERTIES__' + key
+            if request_key in request_data:
+                orb_properties[key] = bool(request_data[request_key])
+        for color_name in ('SUN_COLOR', 'MOON_COLOR'):
+            request_key = 'ORB_PROPERTIES__' + color_name
+            if request_key in request_data:
+                try:
+                    color = [int(x) for x in str(request_data[request_key]).split(',')]
+                except (TypeError, ValueError):
+                    continue
+                if len(color) == 3 and all(0 <= channel <= 255 for channel in color):
+                    orb_properties[color_name] = color
+        p_config['ORB_PROPERTIES'] = orb_properties
+
+    @staticmethod
+    def _apply_image_overlay_preview_config(p_config, request_data):
+        """Apply unsaved remote-image settings without changing saved configuration."""
+        can_override_image_overlay = _can_save_standard_configuration()
+        image_overlay = _image_overlay_preview_config(
+            p_config,
+            request_data,
+            allow_overrides=can_override_image_overlay,
+        )
+        if 'IMAGE_OVERLAY__ENABLE' in request_data and can_override_image_overlay:
+            image_overlay['ENABLE'] = bool(request_data['IMAGE_OVERLAY__ENABLE'])
+        if 'IMAGE_OVERLAY__LOAD_INTERVAL' in request_data and can_override_image_overlay:
+            try:
+                load_interval = int(request_data['IMAGE_OVERLAY__LOAD_INTERVAL'])
+            except (TypeError, ValueError):
+                pass
+            else:
+                if load_interval >= 60:
+                    image_overlay['LOAD_INTERVAL'] = load_interval
+        p_config['IMAGE_OVERLAY'] = image_overlay
+
+    @staticmethod
+    def _apply_country_flag_preview_config(p_config, request_data, overlay_preview):
+        """Apply the selected flag and its position to the preview configuration."""
+        country_flag = str(request_data.get('COUNTRY_FLAG', p_config.get('COUNTRY_FLAG', '')))
+        if country_flag in {choice[0] for choice in COUNTRY_FLAG_CHOICES}:
+            p_config['COUNTRY_FLAG'] = country_flag
+        preview_country_flag = p_config.get('COUNTRY_FLAG')
+        if overlay_preview and preview_country_flag:
+            varlib_folder = p_config.get('VARLIB_FOLDER', '/var/lib/indi-allsky')
+            # Unsaved Config selections need the same background cache preparation
+            # as saved selections. The preview request itself never downloads.
+            ensure_country_flag_cache(preview_country_flag, varlib_folder)
+        country_flag_position = str(request_data.get(
+            'COUNTRY_FLAG_POSITION',
+            p_config.get('COUNTRY_FLAG_POSITION', COUNTRY_FLAG_DEFAULT_POSITION),
+        ))
+        if country_flag_position in COUNTRY_FLAG_POSITIONS:
+            p_config['COUNTRY_FLAG_POSITION'] = country_flag_position
+        for coordinate in ('X', 'Y'):
+            key = 'COUNTRY_FLAG_' + coordinate
+            if key not in request_data:
+                continue
+            if request_data[key] in (None, ''):
+                p_config[key] = None
+                continue
+            try:
+                p_config[key] = max(0, int(request_data[key]))
+            except (TypeError, ValueError):
+                pass
+
+    @staticmethod
+    def _apply_logo_preview_config(p_config, request_data):
+        """Apply the selected logo and its position when the user may edit it."""
+        if 'LOGO_OVERLAY' in request_data and _can_save_standard_configuration():
+            logo_path = str(request_data['LOGO_OVERLAY'])
+            if not logo_path or Path(logo_path).is_file():
+                p_config['LOGO_OVERLAY'] = logo_path
+
+        if _can_save_standard_configuration():
+            for coordinate in ('X', 'Y'):
+                key = 'LOGO_OVERLAY_' + coordinate
+                if key not in request_data:
+                    continue
+                try:
+                    p_config[key] = int(request_data[key])
+                except (TypeError, ValueError):
+                    pass
+
     def dispatch_request(self):
+        if request.json.get('FLAG_CACHE_STATUS_ONLY'):
+            self.cameraSetup(camera_id=int(request.json['CAMERA_ID']), include_sunset=False)
+            country_flag = str(request.json.get('COUNTRY_FLAG', ''))
+            if country_flag not in {choice[0] for choice in COUNTRY_FLAG_CHOICES}:
+                return jsonify({'ready': False}), 400
+
+            flag_overlay = IndiAllskyCountryFlagOverlay({
+                'VARLIB_FOLDER': self.indi_allsky_config.get('VARLIB_FOLDER', '/var/lib/indi-allsky'),
+            })
+            return jsonify({'ready': flag_overlay.cache_is_valid(country_flag)})
+
         import ctypes
         import cv2
         from astropy.io import fits
@@ -10649,39 +11050,61 @@ class JsonImageProcessingView(JsonView):
             table = IndiAllSkyDbFitsImageTable
 
 
-        try:
-            fits_entry = table.query\
-                .join(table.camera)\
-                .filter(
-                    and_(
-                        IndiAllSkyDbCameraTable.id == camera_id,
-                        table.id == fits_id,
-                    )
-                )\
-                .one()
-        except NoResultFound:
-            json_data = {
-                'image_b64' : None,
-                'processing_elapsed_s' : 0.0,
-                'message' : 'No FITS images found',
-            }
-            return jsonify(json_data)
-        try:
-            filename_p = fits_entry.getLocalOrCachedPath(s3_prefix=self.s3_prefix)
-        except Exception as e:
-            app.logger.error('Error resolving FITS file: %s', str(e))
-            filename_p = None
+        overlay_preview = bool(request.json.get('OVERLAY_PREVIEW', False))
+        if overlay_preview:
+            # Use one fixed, real all-sky example for a predictable layout preview.
+            filename_p = Path(app.root_path).parent.parent / 'content' / '20210421_043940.jpg'
+            if not filename_p.is_file():
+                app.logger.error('Bundled all-sky preview image is missing: %s', filename_p)
+                return jsonify({
+                    'image_b64': None,
+                    'processing_elapsed_s': 0.0,
+                    'message': 'Preview example image is unavailable',
+                }), 500
+            fits_entry = SimpleNamespace(createDate=datetime.now(), camera=self.camera)
+        else:
+            try:
+                fits_entry = table.query\
+                    .join(table.camera)\
+                    .filter(
+                        and_(
+                            IndiAllSkyDbCameraTable.id == camera_id,
+                            table.id == fits_id,
+                        )
+                    )\
+                    .one()
+            except NoResultFound:
+                json_data = {
+                    'image_b64' : None,
+                    'processing_elapsed_s' : 0.0,
+                    'message' : 'No FITS images found',
+                }
+                return jsonify(json_data)
+            try:
+                filename_p = fits_entry.getLocalOrCachedPath(s3_prefix=self.s3_prefix)
+            except Exception as e:
+                app.logger.error('Error resolving FITS file: %s', str(e))
+                filename_p = None
 
-        if not filename_p or not filename_p.is_file():
-            json_data = {
-                'image_b64' : None,
-                'processing_elapsed_s' : 0.0,
-                'message' : 'FITS file not found',
-            }
-            return jsonify(json_data), 404
+            if not filename_p or not filename_p.is_file():
+                json_data = {
+                    'image_b64' : None,
+                    'processing_elapsed_s' : 0.0,
+                    'message' : 'FITS file not found',
+                }
+                return jsonify(json_data), 404
 
-
+        # Preview overrides must never mutate the live configuration object.
         p_config = self.indi_allsky_config.copy()
+        p_config['_OVERLAY_PREVIEW'] = overlay_preview
+        # Copy only nested sections modified by this preview; all other config
+        # sections are read-only during image processing.
+        for section in (
+            'IMAGE_STRETCH', 'FISH2PANO', 'TEXT_PROPERTIES', 'CARDINAL_DIRS',
+            'IMAGE_CIRCLE_MASK', 'IMAGE_BORDER', 'MOON_OVERLAY',
+            'LIGHTGRAPH_OVERLAY', 'ADSB', 'SATELLITE_TRACK',
+        ):
+            p_config[section] = dict(p_config.get(section, {}))
 
         p_config['LENS_IMAGE_CIRCLE']                    = int(request.json['LENS_IMAGE_CIRCLE'])
         p_config['LENS_OFFSET_X']                        = int(request.json['LENS_OFFSET_X'])
@@ -10740,6 +11163,10 @@ class JsonImageProcessingView(JsonView):
         p_config['IMAGE_ALIGN_POINTS']                   = int(request.json['IMAGE_ALIGN_POINTS'])
         p_config['IMAGE_ALIGN_SOURCEMINAREA']            = int(request.json['IMAGE_ALIGN_SOURCEMINAREA'])
         p_config['IMAGE_STACK_SPLIT']                    = False
+        if overlay_preview:
+            # A single reference frame keeps the preview independent of camera history.
+            p_config['IMAGE_STACK_COUNT'] = 1
+            p_config['CCD_BIT_DEPTH'] = 0  # the example is 8-bit, whatever the camera uses
         p_config['FISH2PANO']['ENABLE']                  = bool(request.json['FISH2PANO__ENABLE'])
         p_config['FISH2PANO']['DIAMETER']                = int(request.json['FISH2PANO__DIAMETER'])
         p_config['FISH2PANO']['ROTATE_ANGLE']            = int(request.json['FISH2PANO__ROTATE_ANGLE'])
@@ -10751,6 +11178,10 @@ class JsonImageProcessingView(JsonView):
         p_config['FISH2PANO']['PIL_FONT_SIZE']           = int(request.json['FISH2PANO__PIL_FONT_SIZE'])
         p_config['PROCESSING_SPLIT_SCREEN']              = bool(request.json.get('PROCESSING_SPLIT_SCREEN', False))
         p_config['IMAGE_LABEL_TEMPLATE']                 = str(request.json['IMAGE_LABEL_TEMPLATE'])
+        if 'IMAGE_LABEL_GROUPS_DISABLED' in request.json:
+            p_config['IMAGE_LABEL_GROUPS_DISABLED']      = str(request.json['IMAGE_LABEL_GROUPS_DISABLED'])
+        if 'IMAGE_LABEL_LOCATION_TEXT' in request.json:
+            p_config['IMAGE_LABEL_LOCATION_TEXT']        = bool(request.json['IMAGE_LABEL_LOCATION_TEXT'])
         p_config['IMAGE_EXTRA_TEXT']                     = str(request.json['IMAGE_EXTRA_TEXT'])
         p_config['IMAGE_LABEL_SYSTEM']                   = str(request.json['IMAGE_LABEL_SYSTEM'])
         p_config['TEXT_PROPERTIES']['FONT_FACE']         = str(request.json['TEXT_PROPERTIES__FONT_FACE'])
@@ -10870,32 +11301,48 @@ class JsonImageProcessingView(JsonView):
         p_config['LIGHTGRAPH_OVERLAY']['FONT_COLOR'] = [int(x) for x in lightgraph_overlay__font_color_str.split(',')]
 
 
-        try:
-            hdulist = fits.open(filename_p)
-        except OSError as e:
-            app.logger.error('Failed to open FITS file %s: %s', filename_p, str(e))
-            json_data = {
-                'image_b64' : None,
-                'processing_elapsed_s' : 0.0,
-                'message' : 'Bad FITS file',
-            }
-            return jsonify(json_data), 500
+        self._apply_orb_preview_config(p_config, request.json)
+        self._apply_image_overlay_preview_config(p_config, request.json)
+        self._apply_country_flag_preview_config(p_config, request.json, overlay_preview)
+        self._apply_logo_preview_config(p_config, request.json)
 
-        exposure = float(hdulist[0].header.get('EXPTIME', 0))
+        if overlay_preview:
+            # ImageProcessor.add() supports JPEG input and feeds it into the
+            # same production processing/composition path as a captured frame.
+            exposure = 10.0
+            gain = 100.0
+            # The preview is rendered with night settings.
+            binning = max(1, int(p_config.get('CCD_CONFIG', {}).get('NIGHT', {}).get('BINNING', 1)))
+        else:
+            try:
+                hdulist = fits.open(filename_p)
+            except OSError as e:
+                app.logger.error('Failed to open FITS file %s: %s', filename_p, str(e))
+                json_data = {
+                    'image_b64' : None,
+                    'processing_elapsed_s' : 0.0,
+                    'message' : 'Bad FITS file',
+                }
+                return jsonify(json_data), 500
+
+            exposure = float(hdulist[0].header.get('EXPTIME', 0))
+            gain = float(hdulist[0].header.get('GAIN', 0))
+            binning = int(hdulist[0].header.get('XBINNING', 1))
+            hdulist.close()
+
         exposure_av = Array(ctypes.c_int32, [int(exposure * 1000000)])
-        gain = float(hdulist[0].header.get('GAIN', 0))
         gain_av = Array(ctypes.c_int32, [int(gain * 1000)])
-        binning = int(hdulist[0].header.get('XBINNING', 1))
         binning_av = Array('i', [binning])
-        position_av = Array('f', [self.camera.latitude, self.camera.longitude, self.camera.elevation])
+        position_av = Array('f', [
+            self.camera.latitude, self.camera.longitude, self.camera.elevation,
+            0.0, 0.0,
+        ])
         #sensors_temp_av = Array('f', [float(hdulist[0].header.get('CCD-TEMP', 0))])
         #sensors_user_av = Array('f', [float(hdulist[0].header.get('CCD-TEMP', 0))])
         sensors_temp_av = Array('f', [0.0 for x in range(60)])
         sensors_user_av = Array('f', [0.0 for x in range(110)])
         night_av = Array('i', [1, 0])  # using night values for processing
         astro_av = Array('f', [0.0, 0.0, 0.0])
-
-        hdulist.close()
 
         from ..processing import ImageProcessor
 
@@ -10921,7 +11368,8 @@ class JsonImageProcessingView(JsonView):
         detections_count = 0
         detect_method = p_config.get('DETECT_STARS_METHOD', 'template')
 
-        def runDetection():
+        def draw_detections():
+            """Run optional line and star detection on the current preview image."""
             nonlocal stars_count, detections_count, detect_method
 
             if not run_detection:
@@ -10986,7 +11434,7 @@ class JsonImageProcessingView(JsonView):
 
             image_processor.convert_16bit_to_8bit()
 
-            runDetection()
+            draw_detections()
 
 
             # rotation
@@ -11061,39 +11509,54 @@ class JsonImageProcessingView(JsonView):
 
 
             # add image after preloading other images
-            i_ref = image_processor.add(
-                filename_p,
-                exposure,
-                gain,
-                binning,
-                datetime.now(),
-                0.0,
-                fits_entry.camera,
-            )
+            with tempfile.TemporaryDirectory() as preview_folder:
+                if overlay_preview:
+                    example_p = Path(preview_folder) / 'example.jpg'
+                    cv2.imwrite(str(example_p), _scale_preview_example(
+                        cv2.imread(str(filename_p)),
+                        int((fits_entry.camera.width or 0) / binning),
+                        int((fits_entry.camera.height or 0) / binning),
+                    ))
+                    filename_p = example_p
+
+                i_ref = image_processor.add(
+                    filename_p,
+                    exposure,
+                    gain,
+                    binning,
+                    datetime.now(),
+                    0.0,
+                    fits_entry.camera,
+                )
 
 
-            image_processor.calibrate()
+            # The example is a finished 8-bit photo. Processing it again with raw-image
+            # settings can turn it black or white, so the overlay preview applies only
+            # the steps that affect geometry.
+            if not overlay_preview:
+                image_processor.calibrate()
 
-            image_processor.fix_holes_early()
+                image_processor.fix_holes_early()
 
             image_processor.debayer()  # populates self.opencv_data
 
             image_processor.stack()  # populates self.image
 
-            image_processor.denoise()
+            if not overlay_preview:
+                image_processor.denoise()
 
-            image_processor.stretch()
+                image_processor.stretch()
 
-            if p_config['NIGHT_CONTRAST_ENHANCE']:
-                if p_config.get('CONTRAST_ENHANCE_16BIT'):
-                    image_processor.contrast_clahe_16bit()
+                if p_config['NIGHT_CONTRAST_ENHANCE']:
+                    if p_config.get('CONTRAST_ENHANCE_16BIT'):
+                        image_processor.contrast_clahe_16bit()
 
-                    message_list.append('16-bit CLAHE')
+                        message_list.append('16-bit CLAHE')
 
 
             image_processor.convert_16bit_to_8bit()
 
-            runDetection()
+            draw_detections()
 
 
             if p_config.get('IMAGE_ROTATE'):
@@ -11116,52 +11579,48 @@ class JsonImageProcessingView(JsonView):
             # crop
             image_processor.crop_image()
 
-            # green removal
-            image_processor.scnr()
+            if not overlay_preview:
+                # green removal
+                image_processor.scnr()
 
 
-            # white balance
-            image_processor.white_balance_mtf()
-            image_processor.white_balance_manual_bgr()
-            image_processor.white_balance_auto_bgr()
+                # white balance
+                image_processor.white_balance_mtf()
+                image_processor.white_balance_manual_bgr()
+                image_processor.white_balance_auto_bgr()
 
 
-            # saturation
-            image_processor.saturation_adjust()
+                # saturation
+                image_processor.saturation_adjust()
 
 
-            # gamma correction
-            image_processor.apply_gamma_correction()
+                # gamma correction
+                image_processor.apply_gamma_correction()
 
 
-            # sharpening (unsharp mask)
-            image_processor.sharpen()
+                # sharpening (unsharp mask)
+                image_processor.sharpen()
 
 
-            if p_config['NIGHT_CONTRAST_ENHANCE']:
-                if not p_config.get('CONTRAST_ENHANCE_16BIT'):
-                    image_processor.contrast_clahe()
+                if p_config['NIGHT_CONTRAST_ENHANCE']:
+                    if not p_config.get('CONTRAST_ENHANCE_16BIT'):
+                        image_processor.contrast_clahe()
 
-                    message_list.append('CLAHE Contrast Enhance')
+                        message_list.append('CLAHE Contrast Enhance')
 
 
             image_processor.colorize()
 
 
-            image_processor.colormap()
+            if not overlay_preview:
+                image_processor.colormap()
 
 
             image_processor.apply_image_circle_mask(i_ref.binning)
 
 
             if not p_config.get('FISH2PANO', {}).get('ENABLE'):
-                image_processor.add_border()
-
-                image_processor.moon_overlay()
-
-                image_processor.lightgraph_overlay()
-
-                image_processor.cardinal_dirs_label()
+                image_processor.apply_image_composition(i_ref.binning)
 
                 if p_config['IMAGE_LABEL_SYSTEM']:
                     image_processor.label_image()
@@ -11223,6 +11682,31 @@ class JsonImageProcessingView(JsonView):
         json_data['stars_count'] = stars_count
         json_data['detections_count'] = detections_count
         json_data['DETECT_STARS_METHOD'] = detect_method
+        if overlay_preview:
+            json_data['overlay_bounds'] = {
+                'moon': list(image_processor._moon_overlay.last_bounds) if image_processor._moon_overlay.last_bounds else None,
+                'country_flag': list(image_processor._country_flag_overlay.last_bounds) if image_processor._country_flag_overlay.last_bounds else None,
+                'logo': list(image_processor.logo_overlay_bounds) if image_processor.logo_overlay_bounds else None,
+                'image_overlay': list(image_processor._image_overlay_o.last_bounds) if image_processor._image_overlay_o.last_bounds else None,
+                'lightgraph': list(image_processor.chart_bounds) if image_processor.chart_bounds else None,
+                'label_groups': image_processor.getLabelGroupBounds(),
+                'label_position': list(image_processor.label_position_bounds) if image_processor.label_position_bounds else None,
+                'sun_orb': list(image_processor._orb.last_bounds['sun']) if image_processor._orb.last_bounds.get('sun') else None,
+                'moon_orb': list(image_processor._orb.last_bounds['moon']) if image_processor._orb.last_bounds.get('moon') else None,
+            }
+            json_data['label_position_dimensions'] = image_processor.label_position_dimensions
+            json_data['label_position_image_dimensions'] = image_processor.label_position_image_dimensions
+            flag_overlay = IndiAllskyCountryFlagOverlay({
+                'VARLIB_FOLDER': p_config.get('VARLIB_FOLDER', '/var/lib/indi-allsky'),
+            })
+            json_data['country_flag_pending'] = bool(
+                p_config.get('COUNTRY_FLAG')
+                and not flag_overlay.cache_is_valid(p_config['COUNTRY_FLAG'])
+            )
+        if overlay_preview:
+            json_data['preview_source'] = 'example'
+            json_data['image_height'], json_data['image_width'] = image.shape[:2]
+            json_data['message'] = 'Example all-sky image'
 
         return jsonify(json_data)
 
@@ -16059,6 +16543,7 @@ bp_allsky.add_url_rule('/ajax/minigenerate', view_func=AjaxMiniTimelapseGenerato
 
 bp_allsky.add_url_rule('/config', view_func=ConfigView.as_view('config_view', template_name='config.html'))
 bp_allsky.add_url_rule('/ajax/config', view_func=AjaxConfigView.as_view('ajax_config_view'))
+bp_allsky.add_url_rule('/ajax/config/logo_overlay', view_func=AjaxLogoOverlayUploadView.as_view('ajax_logo_overlay_upload_view'))
 bp_allsky.add_url_rule('/config/list', view_func=ConfigListView.as_view('config_list_view', template_name='config_list.html'))
 bp_allsky.add_url_rule('/config/download', view_func=ConfigDownloadView.as_view('config_download_view'))
 bp_allsky.add_url_rule('/config/restore', view_func=ConfigRestoreView.as_view('config_restore_view', template_name='config_restore.html'))

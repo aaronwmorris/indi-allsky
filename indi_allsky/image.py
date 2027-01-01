@@ -764,23 +764,7 @@ class ImageWorker(Process):
                 self.write_circular_display_img(circular_display_image, jpeg_exif=jpeg_exif)
 
 
-        self.image_processor.apply_logo_overlay(i_ref.binning)
-
-
-        self.image_processor.scale_image()
-
-
-        self.image_processor.add_border()
-
-        self.image_processor.moon_overlay()
-
-        self.image_processor.lightgraph_overlay()
-
-        self.image_processor.image_overlay()
-
-        self.image_processor.orb_image()
-
-        self.image_processor.cardinal_dirs_label()
+        self.image_processor.apply_image_composition(i_ref.binning)
 
 
         # get ADS-B data

@@ -68,6 +68,16 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
 
+      - name: Verify JavaScript Syntax (Node)
+        run: |
+          node --check indi_allsky/flask/static/js/indi-allsky-tabs.js
+          node --check indi_allsky/flask/static/js/indi-allsky-image-label-preview.js
+          node --check indi_allsky/flask/static/js/indi-allsky-composition-preview.js
+          node --check indi_allsky/flask/static/js/indi-allsky-composition-controls.js
+
+      - name: Verify Overlay Python Syntax
+        run: python -m compileall -q indi_allsky/processing.py tests/image/test_image_processor_overlays_labels.py
+
       - name: Run Test Suite
         env:
           SKIP_CHART_EDITOR_TESTS: ${{ matrix.python-version != '3.11' && '1' || '0' }}

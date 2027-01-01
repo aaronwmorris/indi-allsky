@@ -38,8 +38,14 @@ from .stack import IndiAllskyStacker
 from .overlay.cardinalDirsLabel import IndiAllskyCardinalDirsLabel
 from .utils import IndiAllSkyDateCalcs
 from .overlay.moonOverlay import IndiAllSkyMoonOverlay
+from .overlay.imageLabelPositions import (
+    IMAGE_LABEL_POSITION_PATTERN, IMAGE_LABEL_MIN_MARGIN_PX, IMAGE_LABEL_MARGIN_RATIO,
+    IMAGE_LABEL_POSITION_DIRECTIVE, IMAGE_LABEL_LEGACY_DIRECTIVE_PATTERN,
+)
 from .overlay.lightgraphOverlay import IndiAllSkyLightgraphOverlay
 from .overlay.imageOverlay import IndiAllSkyImageOverlay
+from .install_location import get_install_location
+from .overlay.countryFlagOverlay import IndiAllskyCountryFlagOverlay
 
 from .capture_state import CameraCapabilities
 from .dark_library import MAX_FRAME_CUT
@@ -190,8 +196,9 @@ class ImageProcessor(object):
 
         self._image_circle_alpha_mask_dict = dict()  # index for every bin mode
 
-        self._overlay_dict = dict()  # index for every bin mode
-        self._alpha_mask_dict = dict()  # index for every bin mode
+        self._overlay_dict = dict()  # cropped logo image, indexed by bin mode
+        self._alpha_mask_dict = dict()  # cropped logo alpha, indexed by bin mode
+        self._logo_overlay_origin_dict = dict()  # visible crop origin in the original logo canvas
 
         self._gamma_lut = None
         self._gamma_lut_gamma = None
@@ -207,6 +214,13 @@ class ImageProcessor(object):
         self._text_size_pillow = 0
         self._text_font_height = 0
         self.chart_label_bounds = []
+        self.label_position_dimensions = None
+        self.label_position_image_dimensions = None
+        self.label_position_bounds = None
+        self.label_group_bounds = {}
+        self._active_label_group_bounds = None
+        self.chart_bounds = None
+        self.logo_overlay_bounds = None
 
         self._libcamera_raw = False
 
@@ -229,6 +243,7 @@ class ImageProcessor(object):
         self._stacker = None
         self._stretch_o = None
         self._image_overlay_o = IndiAllSkyImageOverlay(self.config)
+        self._country_flag_overlay = IndiAllskyCountryFlagOverlay(self.config)
 
 
         self._ia_scnr = IndiAllskyScnr(self.config, self.night_av)
@@ -359,7 +374,16 @@ class ImageProcessor(object):
         y = int(xy[1])
 
 
-        height, width = self.image.shape[:2]
+        # Preview measurements can be requested before a source image is
+        # assigned. Preserve unresolved negative offsets until dimensions are
+        # available; normal capture processing continues to use the image size.
+        if self.image is not None:
+            height, width = self.image.shape[:2]
+        elif self.label_position_image_dimensions:
+            width, height = self.label_position_image_dimensions
+        else:
+            self._text_xy = [x, y]
+            return
 
         if x < 0:
             # negative X values would start from the right side
@@ -390,7 +414,6 @@ class ImageProcessor(object):
     @text_size_pillow.setter
     def text_size_pillow(self, new_size):
         self._text_size_pillow = int(new_size)
-
 
     @property
     def text_font_height(self):
@@ -1483,18 +1506,6 @@ class ImageProcessor(object):
                     max_value = (2 ** self.max_bit_depth) - 1
 
 
-                    ### fake hot pixels
-                    ### single hot pixel
-                    #master_dark[int(master_dark_height / 2)][int(master_dark_width / 2)] = max_value
-
-
-                    ### multiple hot pixels
-                    #for _ in range(10000):
-                    #    r_x = random.randrange(master_dark_width)
-                    #    r_y = random.randrange(master_dark_height)
-                    #    master_dark[r_y][r_x] = max_value
-
-
                     i_ref.hole_mask = master_dark > int(max_value * (hole_thold / 100))
 
                 else:
@@ -1991,7 +2002,6 @@ class ImageProcessor(object):
 
 
         i_ref = self.getLatestImage()
-
         i_ref.stars = self._detectStars(i_ref)
 
 
@@ -2653,31 +2663,101 @@ class ImageProcessor(object):
         #logger.info('Image circle mask in %0.4f s', alpha_elapsed_s)
 
 
+    def apply_image_composition(self, binning):
+        """Apply fixed-position overlays in the production capture order.
+
+        Keep this sequence shared with the image-processing preview. Labels
+        and capture charts are rendered separately because they require
+        capture-time hook data and database-backed history.
+        """
+        self.apply_logo_overlay(binning)
+        self.scale_image()
+        self.add_border()
+        self.moon_overlay()
+        self.chart_bounds = self.lightgraph_overlay()
+        if not self.focus_mode:
+            self._country_flag_overlay.apply(self.image, self.max_bit_depth)
+        self.image_overlay()
+        self.orb_image()
+        self.cardinal_dirs_label()
+
+
     def apply_logo_overlay(self, binning):
+        """Composite the cached visible logo crop and record its image-space bounds."""
         logo_overlay = self.config.get('LOGO_OVERLAY', '')
+        self.logo_overlay_bounds = None
         if not logo_overlay:
             return
 
-
         if isinstance(self._overlay_dict.get(binning), bool):
-            # already failed to load
             logger.error('Logo overlay failed to load')
             return
 
-        elif isinstance(self._overlay_dict.get(binning), type(None)):
+        if self._overlay_dict.get(binning) is None:
             self._overlay_dict[binning], self._alpha_mask_dict[binning] = self._load_logo_overlay(self.image, binning)
-
             if isinstance(self._overlay_dict.get(binning), bool):
                 logger.error('Logo overlay failed to load')
                 return
 
+        overlay = self._overlay_dict.get(binning)
+        alpha_mask = self._alpha_mask_dict.get(binning)
+        if overlay is None or alpha_mask is None:
+            return
 
-        #alpha_start = time.time()
+        # Trim transparent canvas once per cached logo. This also handles
+        # pre-populated cache entries and keeps the original canvas origin.
+        if binning not in self._logo_overlay_origin_dict:
+            visible_y, visible_x = numpy.nonzero(alpha_mask[:, :, 0] > 0)
+            if visible_x.size == 0:
+                self._overlay_dict[binning] = overlay[0:0, 0:0]
+                self._alpha_mask_dict[binning] = alpha_mask[0:0, 0:0]
+                self._logo_overlay_origin_dict[binning] = (0, 0)
+                return
 
-        self.image = (self.image * (1 - self._alpha_mask_dict[binning]) + self._overlay_dict[binning] * self._alpha_mask_dict[binning]).astype(numpy.uint8)
+            x0, x1 = int(visible_x.min()), int(visible_x.max()) + 1
+            y0, y1 = int(visible_y.min()), int(visible_y.max()) + 1
+            self._overlay_dict[binning] = overlay[y0:y1, x0:x1]
+            self._alpha_mask_dict[binning] = alpha_mask[y0:y1, x0:x1]
+            self._logo_overlay_origin_dict[binning] = (x0, y0)
 
-        #alpha_elapsed_s = time.time() - alpha_start
-        #logger.info('Alpha transparency in %0.4f s', alpha_elapsed_s)
+        overlay = self._overlay_dict[binning]
+        alpha_mask = self._alpha_mask_dict[binning]
+        if overlay.size == 0:
+            return
+
+        image_height, image_width = self.image.shape[:2]
+
+        # Offsets use final composition-preview coordinates. The logo is
+        # composited before IMAGE_SCALE, so convert them to pre-scale pixels.
+        image_scale = 100 if self.focus_mode else self.config.get('IMAGE_SCALE', 100)
+        offset_x = int(self.config.get('LOGO_OVERLAY_X', 0) * 100 / image_scale)
+        offset_y = int(self.config.get('LOGO_OVERLAY_Y', 0) * 100 / image_scale)
+
+        origin_x, origin_y = self._logo_overlay_origin_dict[binning]
+        logo_x = origin_x + offset_x
+        logo_y = origin_y + offset_y
+        overlay_height, overlay_width = overlay.shape[:2]
+
+        dst_x0 = max(0, logo_x)
+        dst_y0 = max(0, logo_y)
+        dst_x1 = min(image_width, logo_x + overlay_width)
+        dst_y1 = min(image_height, logo_y + overlay_height)
+        if dst_x1 <= dst_x0 or dst_y1 <= dst_y0:
+            return
+
+        src_x0 = dst_x0 - logo_x
+        src_y0 = dst_y0 - logo_y
+        src_x1 = src_x0 + dst_x1 - dst_x0
+        src_y1 = src_y0 + dst_y1 - dst_y0
+
+        self.logo_overlay_bounds = (dst_x0, dst_y0, dst_x1 - dst_x0, dst_y1 - dst_y0)
+
+        source_overlay = overlay[src_y0:src_y1, src_x0:src_x1]
+        source_alpha = alpha_mask[src_y0:src_y1, src_x0:src_x1]
+        destination = self.image[dst_y0:dst_y1, dst_x0:dst_x1]
+        self.image[dst_y0:dst_y1, dst_x0:dst_x1] = (
+            destination * (1 - source_alpha) + source_overlay * source_alpha
+        ).astype(numpy.uint8)
 
 
     #def equalizeHistogram(self, data):
@@ -2744,6 +2824,21 @@ class ImageProcessor(object):
         logger.info('Scaling image by %d%%, new size: %d x %d', scale, new_width, new_height)
 
         self.image = cv2.resize(self.image, (new_width, new_height), interpolation=cv2.INTER_AREA)
+
+        if self.logo_overlay_bounds:
+            x, y, width, height = self.logo_overlay_bounds
+            scale_x = new_width / image_width
+            scale_y = new_height / image_height
+            left = max(0, int(numpy.floor(x * scale_x)))
+            top = max(0, int(numpy.floor(y * scale_y)))
+            right = min(new_width, int(numpy.ceil((x + width) * scale_x)))
+            bottom = min(new_height, int(numpy.ceil((y + height) * scale_y)))
+            self.logo_overlay_bounds = (
+                left,
+                top,
+                max(0, right - left),
+                max(0, bottom - top),
+            ) if right > left and bottom > top else None
 
 
     def splitscreen(self, original_data, new_data):
@@ -2973,7 +3068,6 @@ class ImageProcessor(object):
         else:
             self.astrometric_data['jupiter_up'] = 'No'
 
-
         saturn = ephem.Saturn()
         saturn.compute(obs)
         saturn_alt = math.degrees(saturn.alt)
@@ -3135,12 +3229,134 @@ class ImageProcessor(object):
         return satellite_data
 
 
+    def _filter_disabled_image_label_groups(self, image_label_tmpl):
+        """Remove template groups disabled by their stable, zero-based group IDs."""
+        disabled_groups_raw = self.config.get('IMAGE_LABEL_GROUPS_DISABLED', '')
+        disabled_groups = set()
+        if isinstance(disabled_groups_raw, str):
+            for group_id in disabled_groups_raw.split(','):
+                group_id = group_id.strip()
+                if group_id.isdigit():
+                    disabled_groups.add(int(group_id))
+
+        if not disabled_groups:
+            return image_label_tmpl
+
+        # Templates may encode line breaks as literal \n sequences.
+        template_lines = re.split(r'\r?\n|\\n', image_label_tmpl)
+        group_starts = [
+            index for index, line in enumerate(template_lines)
+            if re.match(r'^\s*#\s*xy\s*:', line, re.IGNORECASE)
+        ]
+        if not group_starts:
+            return '' if 0 in disabled_groups else image_label_tmpl
+
+        # Group IDs follow visible template order. Comment-only directives
+        # before the first #xy belong to that positioned group.
+        preamble_lines = template_lines[:group_starts[0]]
+        has_preamble = any(
+            line.strip() and not line.lstrip().startswith('#')
+            for line in preamble_lines
+        )
+        if has_preamble:
+            group_starts.insert(0, 0)
+        else:
+            group_starts[0] = 0
+
+        filtered_lines = []
+        for group_index, start in enumerate(group_starts):
+            end = group_starts[group_index + 1] if group_index + 1 < len(group_starts) else len(template_lines)
+            group_lines = template_lines[start:end]
+            if group_index not in disabled_groups:
+                filtered_lines.extend(group_lines)
+            else:
+                # Directives draw no text. Retain #xy so later group IDs stay
+                # stable, and size/color/anchor because they carry over to the
+                # groups that follow.
+                filtered_lines.extend(
+                    line for line in group_lines
+                    if line.lstrip().startswith('#')
+                )
+
+        return '\n'.join(filtered_lines)
+
+
+    def _remove_disabled_celestial_fields(self, image_label_tmpl):
+        """Remove disabled Sun, Moon and planet altitude placeholders cleanly."""
+        orb_config = self.config.get('ORB_PROPERTIES', {})
+        celestial_fields = ('sun', 'moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn')
+        disabled_fields = [
+            name + '_alt'
+            for name in celestial_fields
+            if not orb_config.get(name.upper() + '_ENABLE', True)
+        ]
+        for field in disabled_fields:
+            # The Moon line includes phase before altitude; preserve its phase.
+            if field == 'moon_alt' and re.search(
+                    r'\{moon_phase(?:![sra])?(?::[^{}]*)?\}[^\n]*\{moon_alt(?:![sra])?(?::[^{}]*)?\}',
+                    image_label_tmpl):
+                image_label_tmpl = re.sub(
+                    r'\s*\{' + re.escape(field) + r'(?:![sra])?(?::[^{}]*)?\}\s*°?',
+                    '',
+                    image_label_tmpl,
+                )
+                continue
+
+            # Remove the value, its simple preceding label and degree marker.
+            image_label_tmpl = re.sub(
+                r'\b[A-Za-z][\w-]*\s+(?=\{' + re.escape(field) + r'(?:![sra])?(?::[^{}]*)?\})'
+                r'\{' + re.escape(field) + r'(?:![sra])?(?::[^{}]*)?\}\s*°?',
+                '',
+                image_label_tmpl,
+            )
+
+        return image_label_tmpl
+
+    def _show_location_as_text(self, image_label_tmpl, install_location):
+        """Show the install location above the date and coordinates, when enabled."""
+        if (
+                not install_location
+                or not self.config.get('IMAGE_LABEL_LOCATION_TEXT', False)
+                or '{install_location' in image_label_tmpl
+        ):
+            return image_label_tmpl
+
+        lines = re.split(r'\r?\n|\\n', image_label_tmpl)
+        text_lines = [i for i, line in enumerate(lines) if line.strip() and not line.startswith('#')]
+        if not text_lines:
+            return image_label_tmpl
+
+        # Use the group with the coordinates, then the date, then the first text.
+        anchor = next((
+            i
+            for field_pattern in (r'\{(?:latitude|longitude)\b', r'\{(?:timestamp|ts)(?:_utc)?\b')
+            for i in text_lines
+            if re.search(field_pattern, lines[i])
+        ), text_lines[0])
+        group_start = max(
+            (i for i in range(anchor) if re.match(r'^\s*#\s*xy\s*:', lines[i], re.IGNORECASE)),
+            default=0,
+        )
+        # Insert after the group's directives so the text keeps its color and alignment.
+        first_text = next(i for i in text_lines if i >= group_start)
+        lines.insert(first_text, '{install_location}')
+        return '\n'.join(lines)
+
+
     def get_image_label(self, i_ref, adsb_aircraft_list, custom_hook_data):
         # gain is int, gain_f is float
         image_label_tmpl = self.config.get('IMAGE_LABEL_TEMPLATE', '{timestamp:%Y%m%d %H:%M:%S}\nExposure {exposure:0.6f}\nGain {gain_f:0.3f}\nTemp {temp:0.1f}{temp_unit:s}\nStars {stars:d}')
 
+        install_location = get_install_location()
+        # Add it before filtering so a hidden group also hides its location.
+        image_label_tmpl = self._show_location_as_text(image_label_tmpl, install_location)
+
+        image_label_tmpl = self._filter_disabled_image_label_groups(image_label_tmpl)
+
         if not self.config.get('SMOKE_ENABLE', True):
             image_label_tmpl = '\n'.join([line for line in image_label_tmpl.splitlines() if '{smoke_rating' not in line])
+
+        image_label_tmpl = self._remove_disabled_celestial_fields(image_label_tmpl)
 
         if self.config.get('TEMP_DISPLAY') == 'f':
             temp_unit = 'F'
@@ -3181,6 +3397,7 @@ class ImageProcessor(object):
             'detections'   : str(bool(len(i_ref.lines))),
             'owner'        : i_ref.owner,
             'location'     : i_ref.location,
+            'install_location' : install_location,
             'kpindex'      : i_ref.kpindex,
             'ovation_max'  : i_ref.ovation_max,
             'aurora_mag_bt'    : i_ref.aurora_mag_bt,
@@ -3425,9 +3642,16 @@ class ImageProcessor(object):
 
 
     def label_image(self, adsb_aircraft_list=[], custom_hook_data={}):
-        self.chart_label_bounds = []
         # this needs to be enabled during focus mode
 
+
+        # Reset per-image label bounds before drawing this image's labels.
+        self.chart_label_bounds = []
+        self.label_position_dimensions = None
+        self.label_position_image_dimensions = None
+        self.label_group_bounds = {}
+        self._active_label_group_bounds = None
+        self._label_group_index = 0
 
         # set initial values
         self.text_color_rgb = list(self.config['TEXT_PROPERTIES']['FONT_COLOR'])
@@ -3550,13 +3774,17 @@ class ImageProcessor(object):
 
 
         image_label = self.get_image_label(i_ref, adsb_aircraft_list, custom_hook_data)
+        label_lines = image_label.split('\n')
+        self._applyLabelPosition(label_lines, image_width, image_height, 'opencv')
 
 
-        for line in image_label.split('\n'):
+        for line in label_lines:
+            # Preserve the renderer's original column-zero directive syntax.
             if line.startswith('#'):
+                if re.search(r'xy:\s*-?\d+\s*,\s*-?\d+', line, re.IGNORECASE):
+                    self._startLabelGroup()
                 self._processLabelComment(line)
                 continue
-
 
             self.drawText_opencv(
                 self.image,
@@ -3568,6 +3796,35 @@ class ImageProcessor(object):
             self._text_next_line()
 
 
+    def _startLabelGroup(self):
+        """Begin a separately positioned text group at a legacy #xy directive."""
+        self._label_group_index = getattr(self, '_label_group_index', 0) + 1
+        group_id = 'text_' + str(self._label_group_index)
+        self.label_group_bounds[group_id] = []
+        self._active_label_group_bounds = self.label_group_bounds[group_id]
+
+
+    def _recordLabelBounds(self, bounds):
+        self.chart_label_bounds.append(bounds)
+        if self._active_label_group_bounds is not None:
+            self._active_label_group_bounds.append(bounds)
+
+
+    def getLabelGroupBounds(self):
+        """Return the union of rendered text bounds for each #xy-positioned group."""
+        result = {}
+        for group_id, bounds in self.label_group_bounds.items():
+            if not bounds:
+                continue
+            result[group_id] = [
+                min(item[0] for item in bounds),
+                min(item[1] for item in bounds),
+                max(item[2] for item in bounds) - min(item[0] for item in bounds),
+                max(item[3] for item in bounds) - min(item[1] for item in bounds),
+            ]
+        return result
+
+
     def drawText_opencv(self, data, text, pt, color_bgr):
         fontFace = getattr(cv2, self.config['TEXT_PROPERTIES']['FONT_FACE'])
         lineType = getattr(cv2, self.config['TEXT_PROPERTIES']['FONT_AA'])
@@ -3576,7 +3833,7 @@ class ImageProcessor(object):
             (width, height), baseline = cv2.getTextSize(
                 text, fontFace, self.config['TEXT_PROPERTIES']['FONT_SCALE'],
                 self.config['TEXT_PROPERTIES']['FONT_THICKNESS'] + int(self.config['TEXT_PROPERTIES']['FONT_OUTLINE']))
-            self.chart_label_bounds.append((pt[0], pt[1] - height, pt[0] + width, pt[1] + baseline))
+            self._recordLabelBounds((pt[0], pt[1] - height, pt[0] + width, pt[1] + baseline))
 
         if self.config['TEXT_PROPERTIES']['FONT_OUTLINE']:
             cv2.putText(
@@ -3648,10 +3905,15 @@ class ImageProcessor(object):
 
 
         image_label = self.get_image_label(i_ref, adsb_aircraft_list, custom_hook_data)
+        label_lines = image_label.split('\n')
+        self._applyLabelPosition(label_lines, image_width, image_height, 'pillow', pillow_font_file_p)
 
 
-        for line in image_label.split('\n'):
+        for line in label_lines:
+            # Preserve the renderer's original column-zero directive syntax.
             if line.startswith('#'):
+                if re.search(r'xy:\s*-?\d+\s*,\s*-?\d+', line, re.IGNORECASE):
+                    self._startLabelGroup()
                 self._processLabelComment(line)
                 continue
 
@@ -3683,7 +3945,7 @@ class ImageProcessor(object):
             stroke_width = 0
 
         if text:
-            self.chart_label_bounds.append(draw.textbbox(pt, text, font=font, stroke_width=stroke_width, anchor=anchor))
+            self._recordLabelBounds(draw.textbbox(pt, text, font=font, stroke_width=stroke_width, anchor=anchor))
 
         draw.text(
             pt,
@@ -3919,6 +4181,155 @@ class ImageProcessor(object):
         self.text_xy = text_xy
 
         return text_xy
+
+
+    def _parseLabelPositionDirective(self, lines):
+        """Return the free-position directive, or False for legacy positioning."""
+        legacy_directive = re.compile(
+            r"^#\s*" + IMAGE_LABEL_LEGACY_DIRECTIVE_PATTERN + r"\s*$",
+            re.IGNORECASE,
+        )
+        if any(legacy_directive.fullmatch(line) for line in lines):
+            return False
+
+        position_pattern = re.compile(
+            r'^#\s*' + IMAGE_LABEL_POSITION_DIRECTIVE + r'\s*:\s*'
+            r'(' + IMAGE_LABEL_POSITION_PATTERN + r'|\d{1,4}\s*,\s*\d{1,4})\s*$',
+            re.IGNORECASE,
+        )
+        for line in lines:
+            match = position_pattern.fullmatch(line)
+            if match:
+                return match.group(1).lower()
+
+        return None
+
+    def _measureImageLabelBlock(self, lines, renderer, font_file):
+        """Measure rendered label lines using the active Pillow or OpenCV font."""
+        line_metrics = []
+        current_font_size = int(self.text_size_pillow)
+        current_line_height = int(self.text_font_height)
+
+        if renderer == 'opencv':
+            font_face = getattr(cv2, self.config['TEXT_PROPERTIES']['FONT_FACE'])
+            scale = self.config['TEXT_PROPERTIES']['FONT_SCALE']
+            thickness = self.config['TEXT_PROPERTIES']['FONT_THICKNESS']
+            if self.config['TEXT_PROPERTIES']['FONT_OUTLINE']:
+                thickness += 1
+        else:
+            stroke_width = 4 if self.config['TEXT_PROPERTIES']['FONT_OUTLINE'] else 0
+            font_cache = {}
+
+        for line in lines:
+            if line.startswith('#'):
+                size_match = re.search(r'size:(?P<size>\d+)', line, re.IGNORECASE)
+                if size_match:
+                    current_font_size = int(size_match.group('size'))
+                    current_line_height = current_font_size
+                continue
+            if not line:
+                line_metrics.append((0, 0, current_line_height))
+                continue
+
+            if renderer == 'opencv':
+                (width, height), baseline = cv2.getTextSize(line, font_face, scale, thickness)
+                effective_line_height = max(current_line_height, height + baseline)
+            else:
+                font = font_cache.get(current_font_size)
+                if font is None:
+                    font = ImageFont.truetype(str(font_file), current_font_size)
+                    font_cache[current_font_size] = font
+                box = font.getbbox(line, stroke_width=stroke_width)
+                width = box[2] - box[0]
+                height = box[3] - box[1]
+                effective_line_height = max(current_line_height, height + stroke_width * 2)
+            line_metrics.append((width, height, effective_line_height))
+
+        if not line_metrics:
+            return None
+
+        block_width = max(item[0] for item in line_metrics)
+        block_height = sum(item[2] for item in line_metrics)
+        y_offset = max(item[1] for item in line_metrics) if renderer == 'opencv' else 0
+        return block_width, block_height, y_offset
+
+
+    def _placeImageLabelBlock(self, position, block_width, block_height, y_offset, image_width, image_height):
+        """Calculate and store the label block's production-image coordinates."""
+        if ',' in position:
+            x_value, y_value = (int(value.strip()) for value in position.split(',', 1))
+            if x_value > 1000 or y_value > 1000:
+                logger.warning('Ignoring out-of-range image label position: %s', position)
+                return
+            max_x = max(0, image_width - block_width)
+            max_y = max(0, image_height - block_height)
+            x = round(max_x * x_value / 1000)
+            y = round(max_y * y_value / 1000) + y_offset
+        else:
+            margin = max(
+                IMAGE_LABEL_MIN_MARGIN_PX,
+                int(min(image_width, image_height) * IMAGE_LABEL_MARGIN_RATIO),
+            )
+            vertical, horizontal = position.split('-')
+            if horizontal == 'left':
+                x = margin
+            elif horizontal == 'center':
+                x = max(margin, (image_width - block_width) // 2)
+            else:
+                x = max(margin, image_width - margin - block_width)
+            if vertical == 'top':
+                y = margin + y_offset
+            elif vertical == 'middle':
+                y = max(margin, (image_height - block_height) // 2) + y_offset
+            else:
+                y = max(margin, image_height - margin - block_height) + y_offset
+
+        label_top = y - y_offset
+        chart_bounds = self.chart_bounds
+        if chart_bounds:
+            chart_x, chart_y, chart_width, chart_height = chart_bounds
+            if (
+                x < chart_x + chart_width
+                and x + block_width > chart_x
+                and label_top < chart_y + chart_height
+                and label_top + block_height > chart_y
+            ):
+                logger.warning('Image label overlaps Lightgraph at configured position')
+
+        self.label_position_bounds = [int(x), int(label_top), int(block_width), int(block_height)]
+        self.text_xy = [int(x), int(y)]
+
+
+    def _applyLabelPosition(self, lines, image_width, image_height, renderer, font_file=None):
+        """Measure and position the complete label block from its configured directive."""
+        self.label_position_dimensions = None
+        self.label_position_image_dimensions = None
+        self.label_position_bounds = None
+
+        position = self._parseLabelPositionDirective(lines)
+        if position is False:
+            return
+        if position is None and not self.config.get('_OVERLAY_PREVIEW'):
+            return
+
+        measurements = self._measureImageLabelBlock(lines, renderer, font_file)
+        if measurements is None:
+            return
+
+        block_width, block_height, y_offset = measurements
+        self.label_position_dimensions = [int(block_width), int(block_height)]
+        self.label_position_image_dimensions = [int(image_width), int(image_height)]
+
+        if position is None:
+            label_top = self.text_xy[1] - y_offset
+            self.label_position_bounds = [
+                int(self.text_xy[0]), int(label_top), int(block_width), int(block_height),
+            ]
+            return
+
+        self._placeImageLabelBlock(
+            position, block_width, block_height, y_offset, image_width, image_height,
+        )
 
 
     def _processLabelComment(self, line):
@@ -4177,7 +4588,7 @@ class ImageProcessor(object):
         if not self.config.get('LIGHTGRAPH_OVERLAY', {}).get('ENABLE', True):
             return
 
-        self._lightgraph_overlay.apply(self.image)
+        return self._lightgraph_overlay.apply(self.image)
 
 
     def image_overlay(self):
@@ -4207,6 +4618,13 @@ class ImageProcessor(object):
 
 
         self.image = self._add_border(top, left, right, bottom)
+
+        # Logo bounds are used by the composition editor to place its drag
+        # handle. The logo is composited before the border is added, so keep
+        # those bounds in the final image coordinate system as well.
+        if self.logo_overlay_bounds:
+            x, y, width, height = self.logo_overlay_bounds
+            self.logo_overlay_bounds = (x + left, y + top, width, height)
 
 
     def _add_border(self, top, left, right, bottom):
@@ -4253,7 +4671,6 @@ class ImageProcessor(object):
 
 
         image_remapped = (((data_mono - data_min) / (data_max - data_min)) * 255).astype(numpy.uint8)
-
 
         try:
             colormap = getattr(cv2, colormap_str)
@@ -4346,7 +4763,6 @@ class ImageProcessor(object):
 
 
         return keogram_data, keogram_timestamps
-
 
     def realtimeKeogramDataSave(self):
         if isinstance(self.realtime_keogram_data, type(None)):

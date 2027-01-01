@@ -3,26 +3,39 @@ import math
 import logging
 
 import ephem
+from .overlay_constants import NIGHT_SUN_ALTITUDE_DEFAULT_DEGREES
 
 logger = logging.getLogger('indi_allsky')
 
 
 
 class IndiAllskyOrbGenerator(object):
+    """Draw configured Sun and Moon markers on the image perimeter.
+
+    Marker bounds are recorded for the preview composition editor, using the same
+    coordinates as the production renderer. Twilight ticks are excluded: they sit
+    on every edge, so a rectangle around them would cover the whole image.
+    """
 
     line_thickness = 2
+    SUNRISE_ALTITUDE_DEGREES = 0.0
+    CIVIL_TWILIGHT_ALTITUDE_DEGREES = NIGHT_SUN_ALTITUDE_DEFAULT_DEGREES
+    NAUTICAL_TWILIGHT_ALTITUDE_DEGREES = -12.0
+    ASTRONOMICAL_TWILIGHT_ALTITUDE_DEGREES = -18.0
+    EDGE_LINE_COLOR = (100, 100, 100)
 
 
     def __init__(self, config):
         self.config = config
 
-        self._sun_alt_deg = -6.0
+        self._sun_alt_deg = self.CIVIL_TWILIGHT_ALTITUDE_DEGREES
         self._azimuth_offset = 0.0
         self._retrograde = False
 
         self._text_color_rgb = [255, 255, 255]
         self._sun_color_rgb = [255, 255, 255]
         self._moon_color_rgb = [255, 255, 255]
+        self.last_bounds = {'sun': None, 'moon': None}
 
 
     @property
@@ -131,6 +144,7 @@ class IndiAllskyOrbGenerator(object):
 
 
     def drawOrbsHourAngle_opencv(self, data_bytes, utcnow, obs, sun, moon):
+        self.last_bounds = {'sun': None, 'moon': None}
         image_height, image_width = data_bytes.shape[:2]
 
         obs.date = utcnow
@@ -142,11 +156,12 @@ class IndiAllskyOrbGenerator(object):
         moonOrbX, moonOrbY = self.getOrbHourAngleXY(moon, obs, (image_height, image_width))
 
 
-        # Sun
-        self.drawEdgeCircle_opencv(data_bytes, (sunOrbX, sunOrbY), self.sun_color_bgr)
+        # Each marker can be hidden without affecting the other.
+        if self.config.get('ORB_PROPERTIES', {}).get('SUN_ENABLE', True):
+            self.drawEdgeCircle_opencv(data_bytes, (sunOrbX, sunOrbY), self.sun_color_bgr, 'sun')
 
-        # Moon
-        self.drawEdgeCircle_opencv(data_bytes, (moonOrbX, moonOrbY), self.moon_color_bgr)
+        if self.config.get('ORB_PROPERTIES', {}).get('MOON_ENABLE', True):
+            self.drawEdgeCircle_opencv(data_bytes, (moonOrbX, moonOrbY), self.moon_color_bgr, 'moon')
 
 
         obs.date = utcnow  # reset
@@ -154,19 +169,19 @@ class IndiAllskyOrbGenerator(object):
 
         # Sunrise
         try:
-            obs.horizon = math.radians(0.0)
+            obs.horizon = math.radians(self.SUNRISE_ALTITUDE_DEGREES)
             sun_rise_date = obs.next_rising(sun, use_center=True)
 
             obs.date = sun_rise_date
             sun.compute(obs)
             sunRiseX, sunRiseY = self.getOrbHourAngleXY(sun, obs, (image_height, image_width))
 
-            self.drawEdgeLine_opencv(data_bytes, (sunRiseX, sunRiseY), (100, 100, 100))
+            self.drawEdgeLine_opencv(data_bytes, (sunRiseX, sunRiseY), self.EDGE_LINE_COLOR)
         except ephem.NeverUpError:
-            # northern hemisphere
+            # The object never rises above the requested horizon.
             pass
         except ephem.AlwaysUpError:
-            # southern hemisphere
+            # The object remains above the requested horizon.
             pass
 
 
@@ -175,14 +190,14 @@ class IndiAllskyOrbGenerator(object):
 
         # Civil dawn
         try:
-            obs.horizon = math.radians(-6.0)
+            obs.horizon = math.radians(self.CIVIL_TWILIGHT_ALTITUDE_DEGREES)
             sun_civilDawn_date = obs.next_rising(sun, use_center=True)
 
             obs.date = sun_civilDawn_date
             sun.compute(obs)
             sunCivilDawnX, sunCivilDawnY = self.getOrbHourAngleXY(sun, obs, (image_height, image_width))
 
-            self.drawEdgeLine_opencv(data_bytes, (sunCivilDawnX, sunCivilDawnY), (100, 100, 100))
+            self.drawEdgeLine_opencv(data_bytes, (sunCivilDawnX, sunCivilDawnY), self.EDGE_LINE_COLOR)
         except ephem.NeverUpError:
             # northern hemisphere
             pass
@@ -196,14 +211,14 @@ class IndiAllskyOrbGenerator(object):
 
         # Nautical dawn
         try:
-            obs.horizon = math.radians(-12.0)
+            obs.horizon = math.radians(self.NAUTICAL_TWILIGHT_ALTITUDE_DEGREES)
             sun_nauticalDawn_date = obs.next_rising(sun, use_center=True)
 
             obs.date = sun_nauticalDawn_date
             sun.compute(obs)
             sunNauticalDawnX, sunNauticalDawnY = self.getOrbHourAngleXY(sun, obs, (image_height, image_width))
 
-            self.drawEdgeLine_opencv(data_bytes, (sunNauticalDawnX, sunNauticalDawnY), (100, 100, 100))
+            self.drawEdgeLine_opencv(data_bytes, (sunNauticalDawnX, sunNauticalDawnY), self.EDGE_LINE_COLOR)
         except ephem.NeverUpError:
             # northern hemisphere
             pass
@@ -217,14 +232,14 @@ class IndiAllskyOrbGenerator(object):
 
         # Astronomical dawn
         try:
-            obs.horizon = math.radians(-18.0)
+            obs.horizon = math.radians(self.ASTRONOMICAL_TWILIGHT_ALTITUDE_DEGREES)
             sun_astroDawn_date = obs.next_rising(sun, use_center=True)
 
             obs.date = sun_astroDawn_date
             sun.compute(obs)
             sunAstroDawnX, sunAstroDawnY = self.getOrbHourAngleXY(sun, obs, (image_height, image_width))
 
-            self.drawEdgeLine_opencv(data_bytes, (sunAstroDawnX, sunAstroDawnY), (100, 100, 100))
+            self.drawEdgeLine_opencv(data_bytes, (sunAstroDawnX, sunAstroDawnY), self.EDGE_LINE_COLOR)
         except ephem.NeverUpError:
             # northern hemisphere
             pass
@@ -238,14 +253,14 @@ class IndiAllskyOrbGenerator(object):
 
         # Sunset
         try:
-            obs.horizon = math.radians(0.0)
+            obs.horizon = math.radians(self.SUNRISE_ALTITUDE_DEGREES)
             sun_set_date = obs.next_setting(sun, use_center=True)
 
             obs.date = sun_set_date
             sun.compute(obs)
             sunSunSetX, sunSunSetY = self.getOrbHourAngleXY(sun, obs, (image_height, image_width))
 
-            self.drawEdgeLine_opencv(data_bytes, (sunSunSetX, sunSunSetY), (100, 100, 100))
+            self.drawEdgeLine_opencv(data_bytes, (sunSunSetX, sunSunSetY), self.EDGE_LINE_COLOR)
         except ephem.AlwaysUpError:
             # northern hemisphere
             pass
@@ -259,14 +274,14 @@ class IndiAllskyOrbGenerator(object):
 
         # Civil twilight
         try:
-            obs.horizon = math.radians(-6.0)
+            obs.horizon = math.radians(self.CIVIL_TWILIGHT_ALTITUDE_DEGREES)
             sun_civilTwilight_date = obs.next_setting(sun, use_center=True)
 
             obs.date = sun_civilTwilight_date
             sun.compute(obs)
             sunCivilTwilightX, sunCivilTwilightY = self.getOrbHourAngleXY(sun, obs, (image_height, image_width))
 
-            self.drawEdgeLine_opencv(data_bytes, (sunCivilTwilightX, sunCivilTwilightY), (100, 100, 100))
+            self.drawEdgeLine_opencv(data_bytes, (sunCivilTwilightX, sunCivilTwilightY), self.EDGE_LINE_COLOR)
         except ephem.AlwaysUpError:
             # northern hemisphere
             pass
@@ -280,14 +295,14 @@ class IndiAllskyOrbGenerator(object):
 
         # Nautical twilight
         try:
-            obs.horizon = math.radians(-12.0)
+            obs.horizon = math.radians(self.NAUTICAL_TWILIGHT_ALTITUDE_DEGREES)
             sun_nauticalTwilight_date = obs.next_setting(sun, use_center=True)
 
             obs.date = sun_nauticalTwilight_date
             sun.compute(obs)
             sunNauticalTwilightX, sunNauticalTwilightY = self.getOrbHourAngleXY(sun, obs, (image_height, image_width))
 
-            self.drawEdgeLine_opencv(data_bytes, (sunNauticalTwilightX, sunNauticalTwilightY), (100, 100, 100))
+            self.drawEdgeLine_opencv(data_bytes, (sunNauticalTwilightX, sunNauticalTwilightY), self.EDGE_LINE_COLOR)
         except ephem.AlwaysUpError:
             # northern hemisphere
             pass
@@ -301,14 +316,14 @@ class IndiAllskyOrbGenerator(object):
 
         # Astronomical twilight
         try:
-            obs.horizon = math.radians(-18.0)
+            obs.horizon = math.radians(self.ASTRONOMICAL_TWILIGHT_ALTITUDE_DEGREES)
             sun_astroTwilight_date = obs.next_setting(sun, use_center=True)
 
             obs.date = sun_astroTwilight_date
             sun.compute(obs)
             sunAstroTwilightX, sunAstroTwilightY = self.getOrbHourAngleXY(sun, obs, (image_height, image_width))
 
-            self.drawEdgeLine_opencv(data_bytes, (sunAstroTwilightX, sunAstroTwilightY), (100, 100, 100))
+            self.drawEdgeLine_opencv(data_bytes, (sunAstroTwilightX, sunAstroTwilightY), self.EDGE_LINE_COLOR)
         except ephem.AlwaysUpError:
             # northern hemisphere
             pass
@@ -426,6 +441,7 @@ class IndiAllskyOrbGenerator(object):
 
 
     def drawOrbsAzimuth_opencv(self, data_bytes, utcnow, obs, sun, moon):
+        self.last_bounds = {'sun': None, 'moon': None}
         image_height, image_width = data_bytes.shape[:2]
 
         obs.date = utcnow
@@ -437,11 +453,12 @@ class IndiAllskyOrbGenerator(object):
         moonOrbX, moonOrbY = self.getOrbAzimuthXY(moon, obs, (image_height, image_width))
 
 
-        # Sun
-        self.drawEdgeCircle_opencv(data_bytes, (sunOrbX, sunOrbY), self.sun_color_bgr)
+        # Each marker can be hidden without affecting the other.
+        if self.config.get('ORB_PROPERTIES', {}).get('SUN_ENABLE', True):
+            self.drawEdgeCircle_opencv(data_bytes, (sunOrbX, sunOrbY), self.sun_color_bgr, 'sun')
 
-        # Moon
-        self.drawEdgeCircle_opencv(data_bytes, (moonOrbX, moonOrbY), self.moon_color_bgr)
+        if self.config.get('ORB_PROPERTIES', {}).get('MOON_ENABLE', True):
+            self.drawEdgeCircle_opencv(data_bytes, (moonOrbX, moonOrbY), self.moon_color_bgr, 'moon')
 
 
         obs.date = utcnow  # reset
@@ -449,14 +466,14 @@ class IndiAllskyOrbGenerator(object):
 
         # Sunrise
         try:
-            obs.horizon = math.radians(0.0)
+            obs.horizon = math.radians(self.SUNRISE_ALTITUDE_DEGREES)
             sun_rise_date = obs.next_rising(sun, use_center=True)
 
             obs.date = sun_rise_date
             sun.compute(obs)
             sunSunRiseX, sunSunRiseY = self.getOrbAzimuthXY(sun, obs, (image_height, image_width))
 
-            self.drawEdgeLine_opencv(data_bytes, (sunSunRiseX, sunSunRiseY), (100, 100, 100))
+            self.drawEdgeLine_opencv(data_bytes, (sunSunRiseX, sunSunRiseY), self.EDGE_LINE_COLOR)
         except ephem.NeverUpError:
             # northern hemisphere
             pass
@@ -470,14 +487,14 @@ class IndiAllskyOrbGenerator(object):
 
         # Civil dawn
         try:
-            obs.horizon = math.radians(-6.0)
+            obs.horizon = math.radians(self.CIVIL_TWILIGHT_ALTITUDE_DEGREES)
             sun_civilDawn_date = obs.next_rising(sun, use_center=True)
 
             obs.date = sun_civilDawn_date
             sun.compute(obs)
             sunCivilDawnX, sunCivilDawnY = self.getOrbAzimuthXY(sun, obs, (image_height, image_width))
 
-            self.drawEdgeLine_opencv(data_bytes, (sunCivilDawnX, sunCivilDawnY), (100, 100, 100))
+            self.drawEdgeLine_opencv(data_bytes, (sunCivilDawnX, sunCivilDawnY), self.EDGE_LINE_COLOR)
         except ephem.NeverUpError:
             # northern hemisphere
             pass
@@ -491,14 +508,14 @@ class IndiAllskyOrbGenerator(object):
 
         # Nautical dawn
         try:
-            obs.horizon = math.radians(-12.0)
+            obs.horizon = math.radians(self.NAUTICAL_TWILIGHT_ALTITUDE_DEGREES)
             sun_nauticalDawn_date = obs.next_rising(sun, use_center=True)
 
             obs.date = sun_nauticalDawn_date
             sun.compute(obs)
             sunNauticalDawnX, sunNauticalDawnY = self.getOrbAzimuthXY(sun, obs, (image_height, image_width))
 
-            self.drawEdgeLine_opencv(data_bytes, (sunNauticalDawnX, sunNauticalDawnY), (100, 100, 100))
+            self.drawEdgeLine_opencv(data_bytes, (sunNauticalDawnX, sunNauticalDawnY), self.EDGE_LINE_COLOR)
         except ephem.NeverUpError:
             # northern hemisphere
             pass
@@ -512,14 +529,14 @@ class IndiAllskyOrbGenerator(object):
 
         # Astronomical dawn
         try:
-            obs.horizon = math.radians(-18.0)
+            obs.horizon = math.radians(self.ASTRONOMICAL_TWILIGHT_ALTITUDE_DEGREES)
             sun_astroDawn_date = obs.next_rising(sun, use_center=True)
 
             obs.date = sun_astroDawn_date
             sun.compute(obs)
             sunAstroDawnX, sunAstroDawnY = self.getOrbAzimuthXY(sun, obs, (image_height, image_width))
 
-            self.drawEdgeLine_opencv(data_bytes, (sunAstroDawnX, sunAstroDawnY), (100, 100, 100))
+            self.drawEdgeLine_opencv(data_bytes, (sunAstroDawnX, sunAstroDawnY), self.EDGE_LINE_COLOR)
         except ephem.NeverUpError:
             # northern hemisphere
             pass
@@ -533,14 +550,14 @@ class IndiAllskyOrbGenerator(object):
 
         # Sunset
         try:
-            obs.horizon = math.radians(0.0)
+            obs.horizon = math.radians(self.SUNRISE_ALTITUDE_DEGREES)
             sun_set_date = obs.next_setting(sun, use_center=True)
 
             obs.date = sun_set_date
             sun.compute(obs)
             sunSunSetX, sunSunSetY = self.getOrbAzimuthXY(sun, obs, (image_height, image_width))
 
-            self.drawEdgeLine_opencv(data_bytes, (sunSunSetX, sunSunSetY), (100, 100, 100))
+            self.drawEdgeLine_opencv(data_bytes, (sunSunSetX, sunSunSetY), self.EDGE_LINE_COLOR)
         except ephem.AlwaysUpError:
             # northern hemisphere
             pass
@@ -554,14 +571,14 @@ class IndiAllskyOrbGenerator(object):
 
         # Civil twilight
         try:
-            obs.horizon = math.radians(-6.0)
+            obs.horizon = math.radians(self.CIVIL_TWILIGHT_ALTITUDE_DEGREES)
             sun_civilTwilight_date = obs.next_setting(sun, use_center=True)
 
             obs.date = sun_civilTwilight_date
             sun.compute(obs)
             sunCivilTwilightX, sunCivilTwilightY = self.getOrbAzimuthXY(sun, obs, (image_height, image_width))
 
-            self.drawEdgeLine_opencv(data_bytes, (sunCivilTwilightX, sunCivilTwilightY), (100, 100, 100))
+            self.drawEdgeLine_opencv(data_bytes, (sunCivilTwilightX, sunCivilTwilightY), self.EDGE_LINE_COLOR)
         except ephem.AlwaysUpError:
             # northern hemisphere
             pass
@@ -575,14 +592,14 @@ class IndiAllskyOrbGenerator(object):
 
         # Nautical twilight
         try:
-            obs.horizon = math.radians(-12.0)
+            obs.horizon = math.radians(self.NAUTICAL_TWILIGHT_ALTITUDE_DEGREES)
             sun_nauticalTwilight_date = obs.next_setting(sun, use_center=True)
 
             obs.date = sun_nauticalTwilight_date
             sun.compute(obs)
             sunNauticalTwilightX, sunNauticalTwilightY = self.getOrbAzimuthXY(sun, obs, (image_height, image_width))
 
-            self.drawEdgeLine_opencv(data_bytes, (sunNauticalTwilightX, sunNauticalTwilightY), (100, 100, 100))
+            self.drawEdgeLine_opencv(data_bytes, (sunNauticalTwilightX, sunNauticalTwilightY), self.EDGE_LINE_COLOR)
         except ephem.AlwaysUpError:
             # northern hemisphere
             pass
@@ -596,14 +613,14 @@ class IndiAllskyOrbGenerator(object):
 
         # Astronomical twilight
         try:
-            obs.horizon = math.radians(-18.0)
+            obs.horizon = math.radians(self.ASTRONOMICAL_TWILIGHT_ALTITUDE_DEGREES)
             sun_astroTwilight_date = obs.next_setting(sun, use_center=True)
 
             obs.date = sun_astroTwilight_date
             sun.compute(obs)
             sunAstroTwilightX, sunAstroTwilightY = self.getOrbAzimuthXY(sun, obs, (image_height, image_width))
 
-            self.drawEdgeLine_opencv(data_bytes, (sunAstroTwilightX, sunAstroTwilightY), (100, 100, 100))
+            self.drawEdgeLine_opencv(data_bytes, (sunAstroTwilightX, sunAstroTwilightY), self.EDGE_LINE_COLOR)
         except ephem.AlwaysUpError:
             # northern hemisphere
             pass
@@ -668,7 +685,7 @@ class IndiAllskyOrbGenerator(object):
             az_deg = 360 - az_deg
 
 
-        # For now, I am too lazy to fix the calculations below (pulled from hour angle code)
+        # Convert azimuth to a signed angle from north for the perimeter mapping.
         if az_deg < 180:
             az_deg = az_deg * -1
         elif az_deg > 180:
@@ -718,6 +735,7 @@ class IndiAllskyOrbGenerator(object):
 
 
     def drawOrbsAltitude_opencv(self, data_bytes, utcnow, obs, sun, moon):
+        self.last_bounds = {'sun': None, 'moon': None}
         image_height, image_width = data_bytes.shape[:2]
 
         obs.date = utcnow
@@ -729,72 +747,72 @@ class IndiAllskyOrbGenerator(object):
         moonOrbX, moonOrbY = self.getOrbAltitudeXY(moon, obs, (image_height, image_width), utcnow)
 
 
-        # Sun
-        self.drawEdgeCircle_opencv(data_bytes, (sunOrbX, sunOrbY), self.sun_color_bgr)
+        # Each marker can be hidden without affecting the other.
+        if self.config.get('ORB_PROPERTIES', {}).get('SUN_ENABLE', True):
+            self.drawEdgeCircle_opencv(data_bytes, (sunOrbX, sunOrbY), self.sun_color_bgr, 'sun')
 
-
-        # Moon
-        self.drawEdgeCircle_opencv(data_bytes, (moonOrbX, moonOrbY), self.moon_color_bgr)
+        if self.config.get('ORB_PROPERTIES', {}).get('MOON_ENABLE', True):
+            self.drawEdgeCircle_opencv(data_bytes, (moonOrbX, moonOrbY), self.moon_color_bgr, 'moon')
 
 
         # Sunrise
         sunRiseX = image_width
-        sunRiseY = self.remap(0.0, -90.0, 90.0, 0.0, image_height)
+        sunRiseY = self.remap(self.SUNRISE_ALTITUDE_DEGREES, -90.0, 90.0, 0.0, image_height)
         sunRiseY = image_height - sunRiseY  # need to map from the top down
 
-        self.drawEdgeLine_opencv(data_bytes, (sunRiseX, int(sunRiseY)), (100, 100, 100))
+        self.drawEdgeLine_opencv(data_bytes, (sunRiseX, int(sunRiseY)), self.EDGE_LINE_COLOR)
 
 
         # Civil dawn
         sunCivilDawnX = image_width
-        sunCivilDawnY = self.remap(-6.0, -90.0, 90.0, 0.0, image_height)
+        sunCivilDawnY = self.remap(self.CIVIL_TWILIGHT_ALTITUDE_DEGREES, -90.0, 90.0, 0.0, image_height)
         sunCivilDawnY = image_height - sunCivilDawnY  # need to map from the top down
 
-        self.drawEdgeLine_opencv(data_bytes, (sunCivilDawnX, int(sunCivilDawnY)), (100, 100, 100))
+        self.drawEdgeLine_opencv(data_bytes, (sunCivilDawnX, int(sunCivilDawnY)), self.EDGE_LINE_COLOR)
 
 
         # Nautical dawn
         sunNauticalDawnX = image_width
-        sunNauticalDawnY = self.remap(-12.0, -90.0, 90.0, 0.0, image_height)
+        sunNauticalDawnY = self.remap(self.NAUTICAL_TWILIGHT_ALTITUDE_DEGREES, -90.0, 90.0, 0.0, image_height)
         sunNauticalDawnY = image_height - sunNauticalDawnY  # need to map from the top down
 
-        self.drawEdgeLine_opencv(data_bytes, (sunNauticalDawnX, int(sunNauticalDawnY)), (100, 100, 100))
+        self.drawEdgeLine_opencv(data_bytes, (sunNauticalDawnX, int(sunNauticalDawnY)), self.EDGE_LINE_COLOR)
 
 
         # Astronomical dawn
         sunAstroDawnX = image_width
-        sunAstroDawnY = self.remap(-18.0, -90.0, 90.0, 0.0, image_height)
+        sunAstroDawnY = self.remap(self.ASTRONOMICAL_TWILIGHT_ALTITUDE_DEGREES, -90.0, 90.0, 0.0, image_height)
         sunAstroDawnY = image_height - sunAstroDawnY  # need to map from the top down
 
-        self.drawEdgeLine_opencv(data_bytes, (sunAstroDawnX, int(sunAstroDawnY)), (100, 100, 100))
+        self.drawEdgeLine_opencv(data_bytes, (sunAstroDawnX, int(sunAstroDawnY)), self.EDGE_LINE_COLOR)
 
 
         # Sunset
         sunSetX = 0
         sunSetY = sunRiseY  # reuse
 
-        self.drawEdgeLine_opencv(data_bytes, (sunSetX, int(sunSetY)), (100, 100, 100))
+        self.drawEdgeLine_opencv(data_bytes, (sunSetX, int(sunSetY)), self.EDGE_LINE_COLOR)
 
 
         # Civil twilight
         sunCivilTwilightX = 0
         sunCivilTwilightY = sunCivilDawnY  # reuse
 
-        self.drawEdgeLine_opencv(data_bytes, (sunCivilTwilightX, int(sunCivilTwilightY)), (100, 100, 100))
+        self.drawEdgeLine_opencv(data_bytes, (sunCivilTwilightX, int(sunCivilTwilightY)), self.EDGE_LINE_COLOR)
 
 
         # Nautical twilight
         sunNauticalTwilightX = 0
         sunNauticalTwilightY = sunNauticalDawnY  # reuse
 
-        self.drawEdgeLine_opencv(data_bytes, (sunNauticalTwilightX, int(sunNauticalTwilightY)), (100, 100, 100))
+        self.drawEdgeLine_opencv(data_bytes, (sunNauticalTwilightX, int(sunNauticalTwilightY)), self.EDGE_LINE_COLOR)
 
 
         # Astronomical twilight
         sunAstroTwilightX = 0
         sunAstroTwilightY = sunAstroDawnY  # reuse
 
-        self.drawEdgeLine_opencv(data_bytes, (sunAstroTwilightX, int(sunAstroTwilightY)), (100, 100, 100))
+        self.drawEdgeLine_opencv(data_bytes, (sunAstroTwilightX, int(sunAstroTwilightY)), self.EDGE_LINE_COLOR)
 
 
         # Night/Day
@@ -834,7 +852,11 @@ class IndiAllskyOrbGenerator(object):
         return int(x), int(y)
 
 
-    def drawEdgeCircle_opencv(self, data_bytes, pt, color_bgr):
+    def drawEdgeCircle_opencv(self, data_bytes, pt, color_bgr, key=None):
+        """Draw an edge marker and record its visible rectangle."""
+        if key:
+            radius = self.config['ORB_PROPERTIES']['RADIUS']
+            self.last_bounds[key] = [pt[0] - radius, pt[1] - radius, radius * 2 + 1, radius * 2 + 1]
         if self.config['TEXT_PROPERTIES']['FONT_OUTLINE']:
             cv2.circle(
                 img=data_bytes,
@@ -854,6 +876,11 @@ class IndiAllskyOrbGenerator(object):
 
 
     def drawEdgeLine_opencv(self, data_bytes, pt, color_bgr):
+        """Draw a Sun horizon/twilight tick."""
+        # Sunrise, sunset and twilight ticks are part of the Sun overlay.
+        if not self.config.get('ORB_PROPERTIES', {}).get('SUN_ENABLE', True):
+            return
+
         lineType = getattr(cv2, self.config['TEXT_PROPERTIES']['FONT_AA'])
 
         image_height, image_width = data_bytes.shape[:2]

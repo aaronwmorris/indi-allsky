@@ -1308,6 +1308,7 @@ def test_real_image_label_bounds_keep_saved_charts_below_text(backend, selected)
         'FONT_FACE': 'FONT_HERSHEY_SIMPLEX', 'FONT_AA': 'LINE_AA', 'FONT_SCALE': .5,
         'FONT_THICKNESS': 1, 'FONT_OUTLINE': True}}
     processor = SimpleNamespace(config=config, chart_label_bounds=[])
+    processor._recordLabelBounds = lambda bounds: processor.chart_label_bounds.append(bounds)
     image = numpy.zeros((640, 640, 3), dtype=numpy.uint8)
     if backend == 'opencv':
         namespace[method.name](processor, image, 'Exposure 15s', (10, 160), (255, 255, 255))

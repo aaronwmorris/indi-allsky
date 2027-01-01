@@ -5164,6 +5164,9 @@
       background-color: color-mix(in oklab, var(--color-base-content) 10%, transparent);
     }
   }
+  .tw\:bg-black {
+    background-color: var(--tw-color-black);
+  }
   .tw\:bg-black\/10 {
     background-color: var(--tw-color-black);
     @supports (color: color-mix(in lab, red, red)) {
@@ -5455,6 +5458,9 @@
   .tw\:pt-3 {
     padding-top: calc(var(--tw-spacing) * 3);
   }
+  .tw\:pt-4 {
+    padding-top: calc(var(--tw-spacing) * 4);
+  }
   .tw\:pt-5 {
     padding-top: calc(var(--tw-spacing) * 5);
   }
@@ -5512,6 +5518,16 @@
   .tw\:font-sans {
     font-family: var(--tw-font-sans);
   }
+  @layer daisyui.l1.l2 {
+    .tw\:file-input-sm {
+      --size: calc(var(--size-field, 0.25rem) * 8);
+      font-size: 0.75rem;
+      line-height: 1.5rem;
+    }
+    .tw\:file-input-sm::file-selector-button {
+      font-size: 0.75rem;
+    }
+  }
   .tw\:text-2xl {
     font-size: var(--tw-text-2xl);
     line-height: var(--tw-leading, var(--tw-text-2xl--line-height));
@@ -5553,6 +5569,9 @@
       --size: calc(var(--size-selector, 0.25rem) * 4);
       font-size: 0.625rem;
     }
+  }
+  .tw\:text-\[0\.7rem\] {
+    font-size: 0.7rem;
   }
   .tw\:text-\[0\.563rem\] {
     font-size: 0.563rem;
@@ -6212,6 +6231,9 @@
     .tw\:sm\:grid-cols-3 {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
+    .tw\:sm\:grid-cols-4 {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
     .tw\:sm\:grid-cols-\[10rem_1fr\] {
       grid-template-columns: 10rem 1fr;
     }
@@ -6224,6 +6246,9 @@
     .tw\:sm\:items-center {
       align-items: center;
     }
+    .tw\:sm\:justify-between {
+      justify-content: space-between;
+    }
     .tw\:sm\:p-6 {
       padding: calc(var(--tw-spacing) * 6);
     }
@@ -6233,6 +6258,29 @@
     .tw\:sm\:text-3xl {
       font-size: var(--tw-text-3xl);
       line-height: var(--tw-leading, var(--tw-text-3xl--line-height));
+    }
+  }
+  @media (width >= 48rem) {
+    .tw\:md\:col-span-2 {
+      grid-column: span 2 / span 2;
+    }
+    .tw\:md\:col-span-3 {
+      grid-column: span 3 / span 3;
+    }
+    .tw\:md\:grid-cols-2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .tw\:md\:grid-cols-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .tw\:md\:grid-cols-4 {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .tw\:md\:grid-cols-5 {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+    .tw\:md\:grid-cols-6 {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
     }
   }
   @media (width >= 64rem) {
@@ -6267,6 +6315,11 @@
     }
     .tw\:xl\:justify-end {
       justify-content: flex-end;
+    }
+  }
+  @media (width >= 96rem) {
+    .tw\:2xl\:grid-cols-5 {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
     }
   }
 }

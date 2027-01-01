@@ -202,6 +202,9 @@ def test_ajax_config_view_roi_and_save_branches(flask_app, system_db):
                 "LIGHTGRAPH_OVERLAY__FONT_COLOR": "150,150,150",
                 "YOUTUBE__TAGS_STR": "allsky, astronomy",
                 "ALLSKYMAP__ENABLE": True,
+                "LOGO_OVERLAY": "",
+                "LOGO_OVERLAY_X": 123,
+                "LOGO_OVERLAY_Y": 456,
                 "RELOAD_ON_SAVE": False,
             })
 
@@ -211,10 +214,17 @@ def test_ajax_config_view_roi_and_save_branches(flask_app, system_db):
                 assert res.status_code == 400
                 assert b"Cannot write config" in res.data
 
-            # 2. Successful save with AllskyMap ping
-            with patch("indi_allsky.config.IndiAllSkyConfig.save"), \
+            # 2. Successful save persists the draggable logo offsets.
+            saved_logo_coordinates = {}
+
+            def capture_config(config_instance, username, note):
+                saved_logo_coordinates["x"] = config_instance.config.get("LOGO_OVERLAY_X")
+                saved_logo_coordinates["y"] = config_instance.config.get("LOGO_OVERLAY_Y")
+
+            with patch("indi_allsky.config.IndiAllSkyConfig.save", autospec=True, side_effect=capture_config), \
                  patch("indi_allsky.allsky_map.send_allsky_map_ping", return_value=(True, "Ping Success")):
                 res = client.post("/indi-allsky/ajax/config", json=payload)
                 assert res.status_code == 200
                 assert b"Allsky Map Ping: Success" in res.data
+                assert saved_logo_coordinates == {"x": 123, "y": 456}
 

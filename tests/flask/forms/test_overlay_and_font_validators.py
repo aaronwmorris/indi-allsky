@@ -1,12 +1,19 @@
+from pathlib import Path
+
 import pytest
 from wtforms.validators import ValidationError
 
 from indi_allsky.flask import forms
+from indi_allsky.overlay.overlay_constants import IMAGE_OVERLAY_SUPPORTED_FILE_TYPE_CHOICES
 
 
 class DummyField:
     def __init__(self, data):
         self.data = data
+
+    @staticmethod
+    def gettext(message):
+        return message
 
 
 def test_ffmpeg_and_text_properties():
@@ -140,6 +147,8 @@ def test_moon_and_lightgraph_overlay_validators():
 
 
 def test_image_overlay_and_cardinal_dirs():
+    assert forms.IndiAllskyConfigForm.IMAGE_OVERLAY__IMAGE_FILE_TYPE_choices == IMAGE_OVERLAY_SUPPORTED_FILE_TYPE_CHOICES
+
     # IMAGE_OVERLAY__LOAD_INTERVAL_validator
     with pytest.raises(ValidationError, match='Please enter valid number'):
         forms.IMAGE_OVERLAY__LOAD_INTERVAL_validator(None, DummyField(60.5))
@@ -230,3 +239,56 @@ def test_font_and_orb_properties():
     with pytest.raises(ValidationError, match='Please enter valid number'):
         forms.IMAGE_BORDER_SIDE_validator(None, DummyField(10.5))
     forms.IMAGE_BORDER_SIDE_validator(None, DummyField(10))
+
+
+def test_optional_country_flag_y_rejects_negative_coordinates_but_allows_unset():
+    # JSON config payloads may explicitly carry null for an unset coordinate.
+    # Stop before NumberRange so a missing position does not block unrelated saves.
+    unset_form = forms.IndiAllskyConfigForm(data={'COUNTRY_FLAG_Y': None})
+    assert unset_form.COUNTRY_FLAG_Y.validate(unset_form)
+
+    # Coordinates are pixel positions; negative values are not supported.
+    negative_form = forms.IndiAllskyConfigForm(data={'COUNTRY_FLAG_Y': -1})
+    assert not negative_form.COUNTRY_FLAG_Y.validate(negative_form)
+
+
+def test_country_flag_choices_cover_iso_countries():
+    choices = dict(forms.COUNTRY_FLAG_CHOICES)
+    assert choices[''] == 'Disabled'
+    assert choices['AU'] == 'Australia'
+    assert choices['NZ'] == 'New Zealand'
+    assert choices['US'] == 'United States'
+    assert len(choices) == 250
+
+
+def test_optional_country_flag_coordinate_fields_preserve_empty_values():
+    form = forms.IndiAllskyConfigForm()
+    field = form.COUNTRY_FLAG_X
+
+    field.process_data(None)
+    assert field.data is None
+
+    # Config JSON can contain the literal string "None" as well as null.
+    field.process_data('None')
+    assert field.data is None
+
+    field.process_data(25)
+    assert field.data == 25
+
+    for submitted_value in ([], [''], ['None']):
+        field.process_formdata(submitted_value)
+        assert field.data is None
+
+    field.process_formdata(['25'])
+    assert field.data == 25
+
+
+def test_optional_country_flag_coordinate_range_skips_unset_values():
+    validator = forms.OptionalNumberRange(min=0)
+
+    validator(None, DummyField(None))
+    validator(None, DummyField(0))
+
+    with pytest.raises(ValidationError):
+        validator(None, DummyField(-1))
+

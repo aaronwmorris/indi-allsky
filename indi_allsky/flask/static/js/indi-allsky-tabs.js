@@ -17,6 +17,40 @@
         return { tab: raw.slice(0, sep), field: raw.slice(sep + 1) };
     }
 
+    function loadOverlayPreview() {
+        const panel = document.getElementById('nav-overlays');
+        if (!panel || panel.dataset.previewScriptLoaded) return;
+
+        const scriptUrl = panel.dataset.previewScriptUrl;
+        if (!scriptUrl) return;
+
+        // The editor-only preview is not needed until the user opens Overlays.
+        panel.dataset.previewScriptLoaded = 'loading';
+        const script = document.createElement('script');
+        script.src = scriptUrl;
+        script.onload = function() {
+            const controlsScriptUrl = panel.dataset.editorControlsScriptUrl;
+            if (!controlsScriptUrl) {
+                panel.dataset.previewScriptLoaded = 'true';
+                return;
+            }
+
+            const controlsScript = document.createElement('script');
+            controlsScript.src = controlsScriptUrl;
+            controlsScript.onload = function() {
+                panel.dataset.previewScriptLoaded = 'true';
+            };
+            controlsScript.onerror = function() {
+                delete panel.dataset.previewScriptLoaded;
+            };
+            document.head.appendChild(controlsScript);
+        };
+        script.onerror = function() {
+            delete panel.dataset.previewScriptLoaded;
+        };
+        document.head.appendChild(script);
+    }
+
     function showTab(tabName) {
         const targetId = 'nav-' + tabName;
         const targetPane = document.getElementById(targetId);
@@ -32,6 +66,8 @@
         // Show active tab pane
         targetPane.classList.add('show', 'active');
         targetPane.style.display = 'block';
+
+        if (tabName === 'overlays') loadOverlayPreview();
 
         // Update active tab buttons
         document.querySelectorAll('[data-tab-target]').forEach(function(btn) {
@@ -113,6 +149,8 @@
     }
 
     function init() {
+        const scheduleProductionCompositionPreview = window.IndiAllSkyCompositionPreview.init();
+
         const tabButtons = document.querySelectorAll('[data-tab-target]');
         if (!tabButtons.length) return;
 
@@ -125,6 +163,7 @@
                     const tabName = targetId.replace(/^nav-/, '');
                     showTab(tabName);
                     history.replaceState(null, '', '#' + tabName);
+                    if (tabName === 'overlays') scheduleProductionCompositionPreview();
                 }
             });
         });
@@ -132,9 +171,15 @@
         // Initialize from URL hash or default to camera
         const initialHash = window.location.hash || '#camera';
         activateTabFromHash(initialHash);
+        if (document.getElementById('nav-overlays')?.classList.contains('active')) {
+            scheduleProductionCompositionPreview();
+        }
 
         window.addEventListener('hashchange', function() {
             activateTabFromHash(window.location.hash);
+            if (document.getElementById('nav-overlays')?.classList.contains('active')) {
+                scheduleProductionCompositionPreview();
+            }
         });
     }
 

@@ -5,6 +5,7 @@ import json
 import logging
 import socket
 import sys
+import time
 from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,10 +18,20 @@ import psutil
 import pytest
 
 from indi_allsky import asi676mc, constants, sensor_slots
+from indi_allsky.overlay.countryFlagChoices import (
+    COUNTRY_FLAG_CHOICES, COUNTRY_FLAG_DEFAULT_POSITION, COUNTRY_FLAG_POSITIONS,
+)
+from indi_allsky.overlay import overlay_constants
 from indi_allsky.devices import sensors
 from indi_allsky.devices.exceptions import DeviceControlException, SensorException
 from indi_allsky.exceptions import ConfigSaveException
 from indi_allsky.sensors_mapping import build_slot_label_map
+from indi_allsky.overlay.countryFlagOverlay import IndiAllskyCountryFlagOverlay
+from indi_allsky.overlay.imageLabelPositions import (
+    IMAGE_LABEL_POSITION_CHOICES, IMAGE_LABEL_POSITIONS, IMAGE_LABEL_DEFAULT_POSITION,
+    IMAGE_LABEL_DEFAULT_POSITION_LABEL, IMAGE_LABEL_POSITION_GRID_DIVISIONS,
+    IMAGE_LABEL_POSITION_DIRECTIVE, IMAGE_LABEL_LEGACY_DIRECTIVE_PATTERN,
+)
 from indi_allsky.version import __config_level__
 from tests.test_sensor_slots import execute, method, owner, tree
 
@@ -52,6 +63,23 @@ def config_endpoint(monkeypatch, tmp_path):
         isinstance(node, ast.ImportFrom) and node.level == 1 and node.module in (None, 'models')
     )]
     namespace.update(__package__='indi_allsky.flask')
+    namespace.update({
+        'COUNTRY_FLAG_CHOICES': COUNTRY_FLAG_CHOICES,
+        'COUNTRY_FLAG_DEFAULT_POSITION': COUNTRY_FLAG_DEFAULT_POSITION,
+        'COUNTRY_FLAG_POSITIONS': COUNTRY_FLAG_POSITIONS,
+    })
+    namespace.update({name: value for name, value in vars(overlay_constants).items()
+                      if name.startswith(('MOON_OVERLAY_', 'NIGHT_SUN_', 'IMAGE_OVERLAY_'))})
+    namespace.update({
+        'get_install_location': lambda: '',
+        'IMAGE_LABEL_POSITION_CHOICES': IMAGE_LABEL_POSITION_CHOICES,
+        'IMAGE_LABEL_POSITIONS': IMAGE_LABEL_POSITIONS,
+        'IMAGE_LABEL_DEFAULT_POSITION': IMAGE_LABEL_DEFAULT_POSITION,
+        'IMAGE_LABEL_DEFAULT_POSITION_LABEL': IMAGE_LABEL_DEFAULT_POSITION_LABEL,
+        'IMAGE_LABEL_POSITION_GRID_DIVISIONS': IMAGE_LABEL_POSITION_GRID_DIVISIONS,
+        'IMAGE_LABEL_POSITION_DIRECTIVE': IMAGE_LABEL_POSITION_DIRECTIVE,
+        'IMAGE_LABEL_LEGACY_DIRECTIVE_PATTERN': IMAGE_LABEL_LEGACY_DIRECTIVE_PATTERN,
+    })
     execute(forms.body, namespace)
     namespace.update(
         SENSOR_DEFAULTS=sensor_slots.SENSOR_DEFAULTS, SENSOR_LETTERS=sensor_slots.SENSOR_LETTERS,
@@ -73,12 +101,18 @@ def config_endpoint(monkeypatch, tmp_path):
             return {}
 
     namespace.update(
+        IndiAllskyCountryFlagOverlay=IndiAllskyCountryFlagOverlay,
         FormView=FormView, BaseView=object, login_required=lambda func: func,
         admin_required=lambda func: func,
         request=flask.request, jsonify=flask.jsonify, asi676mc=asi676mc,
         socket=socket, ipaddress=ipaddress, json=json,
         _visible_asi676mc_cameras=lambda: [],
     )
+    views_tree = tree('indi_allsky/flask/views.py')
+    cleanup_helper = next(node for node in views_tree.body
+                          if isinstance(node, ast.FunctionDef)
+                          and node.name == '_cleanup_orphaned_logo_overlay_uploads')
+    execute([cleanup_helper], namespace)
     execute([owner('indi_allsky/flask/views.py', name)
              for name in ('ConfigView', 'AjaxConfigView')], namespace)
     monkeypatch.setattr(psutil, 'sensors_temperatures', lambda: {}, raising=False)
@@ -103,7 +137,8 @@ def config_endpoint(monkeypatch, tmp_path):
 
         def context():
             view = namespace['ConfigView']()
-            view.indi_allsky_config = Config().config
+            view._indi_allsky_config_obj = Config()
+            view.indi_allsky_config = view._indi_allsky_config_obj.config
             view.indi_allsky_config_id = 1
             view.camera = SimpleNamespace(minGain=0, maxGain=100, minBinning=1,
                                           maxBinning=4, minExposure=0.001, maxExposure=120)
@@ -127,6 +162,34 @@ def config_endpoint(monkeypatch, tmp_path):
         yield app.test_client(), Config, namespace, context
         db.session.remove()
         db.drop_all()
+
+
+def test_image_label_context_uses_shared_position_mapping(config_endpoint):
+    client, Config, _, context = config_endpoint
+    with client.application.test_request_context():
+        values = context()
+
+    # The reset button must use the same defaults as a new installation.
+    defaults = Config._base_config
+    assert values['image_label_default_template'] == defaults['IMAGE_LABEL_TEMPLATE']
+    positions = values['overlay_position_defaults']
+    for field, section, key in (
+            ('MOON_OVERLAY__X', 'MOON_OVERLAY', 'X'), ('MOON_OVERLAY__Y', 'MOON_OVERLAY', 'Y'),
+            ('IMAGE_OVERLAY__A_X', 'IMAGE_OVERLAY', 'A_X'), ('IMAGE_OVERLAY__A_Y', 'IMAGE_OVERLAY', 'A_Y'),
+            ('LIGHTGRAPH_OVERLAY__OFFSET_X', 'LIGHTGRAPH_OVERLAY', 'OFFSET_X'),
+            ('LIGHTGRAPH_OVERLAY__Y', 'LIGHTGRAPH_OVERLAY', 'Y'),
+    ):
+        assert positions[field] == defaults[section][key]
+    for field in ('LOGO_OVERLAY_X', 'LOGO_OVERLAY_Y', 'COUNTRY_FLAG_POSITION'):
+        assert positions[field] == defaults[field]
+
+    assert values['image_label_position_choices'] == IMAGE_LABEL_POSITION_CHOICES
+    assert values['image_label_positions'] == IMAGE_LABEL_POSITIONS
+    assert values['image_label_default_position'] == IMAGE_LABEL_DEFAULT_POSITION
+    assert values['image_label_default_position_label'] == IMAGE_LABEL_DEFAULT_POSITION_LABEL
+    assert values['image_label_position_grid_divisions'] == IMAGE_LABEL_POSITION_GRID_DIVISIONS
+    assert values['image_label_position_directive'] == IMAGE_LABEL_POSITION_DIRECTIVE
+    assert values['image_label_legacy_directive_pattern'] == IMAGE_LABEL_LEGACY_DIRECTIVE_PATTERN
 
 
 @pytest.mark.parametrize('encrypted', [False, True])

@@ -13,6 +13,8 @@ from wtforms.validators import DataRequired, ValidationError
 
 from indi_allsky import constants
 from indi_allsky import sensor_slots
+from indi_allsky.overlay.countryFlagChoices import COUNTRY_FLAG_DEFAULT_POSITION
+from indi_allsky.overlay import overlay_constants
 from indi_allsky.devices import sensors
 from indi_allsky.devices.exceptions import SensorException
 
@@ -98,7 +100,11 @@ def test_defaults_preserve_legacy_keys_and_extend_alphabetically():
     assert data['TEMP_SENSOR__Z_LABEL'] == 'Roof sensor'
     assert data['TEMP_SENSOR__Z_USER_VAR_SLOT'] == 'sensor_user_59'
     cls = owner('indi_allsky/config.py', 'IndiAllSkyConfigBase')
-    config = execute([cls], {'OrderedDict': dict, 'SENSOR_DEFAULTS': sensor_slots.SENSOR_DEFAULTS})['IndiAllSkyConfigBase']()
+    config_namespace = {'COUNTRY_FLAG_DEFAULT_POSITION': COUNTRY_FLAG_DEFAULT_POSITION}
+    config_namespace.update({name: value for name, value in vars(overlay_constants).items()
+                            if name.startswith(('MOON_OVERLAY_', 'NIGHT_SUN_', 'IMAGE_OVERLAY_'))})
+    config_namespace.update(OrderedDict=dict, SENSOR_DEFAULTS=sensor_slots.SENSOR_DEFAULTS)
+    config = execute([cls], config_namespace)['IndiAllSkyConfigBase']()
     assert all(config._base_config['TEMP_SENSOR'][letter + '_LABEL'] == 'Sensor ' + letter for letter in sensor_slots.SENSOR_LETTERS)
 
 

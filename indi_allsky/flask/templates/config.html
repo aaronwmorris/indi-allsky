@@ -3,8 +3,9 @@
 {% block title %}{{ website_title }}: {{ page_title }}{% endblock %}
 
 {% block head %}
-<script defer src="{{ url_for('indi_allsky.static', filename='js/sensor-slots.js') }}"></script>
-<script src="{{ url_for('indi_allsky.static', filename='js/indi-allsky-tabs.js') }}"></script>
+<script defer src="{{ versioned_static('js/sensor-slots.js') }}"></script>
+<script defer src="{{ versioned_static('js/indi-allsky-composition-preview.js') }}"></script>
+<script defer src="{{ versioned_static('js/indi-allsky-tabs.js') }}"></script>
 <script type="text/javascript">
 var camera_id = {{ camera_id }};
 </script>
@@ -14,6 +15,7 @@ var camera_id = {{ camera_id }};
 <div class="tw:container tw:mx-auto tw:px-4 tw:py-6">
 
 <form id="form_config" onSubmit="return false;" autocomplete="off" novalidate>
+{{ form_config.csrf_token }}
 
 <nav class="tw:mb-6">
   <div class="tw:flex tw:flex-wrap tw:gap-2 tw:bg-base-200 tw:p-2.5 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300 tw:shadow-sm" id="nav-tab" role="tablist">
@@ -210,6 +212,13 @@ const field_names = [
     'DETECT_METEORS_THOLD',
     'DETECT_MASK',
     'LOGO_OVERLAY',
+    'IMAGE_LABEL_GROUPS_DISABLED',
+    'LOGO_OVERLAY_X',
+    'LOGO_OVERLAY_Y',
+    'COUNTRY_FLAG',
+    'COUNTRY_FLAG_POSITION',
+    'COUNTRY_FLAG_X',
+    'COUNTRY_FLAG_Y',
     'HEALTHCHECK__DISK_USAGE',
     'HEALTHCHECK__SWAP_USAGE',
     'LOCATION_NAME',
@@ -654,6 +663,7 @@ const field_names = [
 const checkbox_field_names = [
     'ENCRYPT_PASSWORDS',
     'SMOKE_ENABLE',
+    'IMAGE_LABEL_LOCATION_TEXT',
     'CAMERA_SQM__ENABLE',
     'CAMERA_SQM__ENABLE_DAY',
     'FOCUS_MODE',
@@ -731,6 +741,13 @@ const checkbox_field_names = [
     'CARDINAL_DIRS__SWAP_NS',
     'CARDINAL_DIRS__SWAP_EW',
     'CARDINAL_DIRS__OUTLINE_CIRCLE',
+    'ORB_PROPERTIES__SUN_ENABLE',
+    'ORB_PROPERTIES__MOON_ENABLE',
+    'ORB_PROPERTIES__MERCURY_ENABLE',
+    'ORB_PROPERTIES__VENUS_ENABLE',
+    'ORB_PROPERTIES__MARS_ENABLE',
+    'ORB_PROPERTIES__JUPITER_ENABLE',
+    'ORB_PROPERTIES__SATURN_ENABLE',
     'ORB_PROPERTIES__RETROGRADE',
     'FILETRANSFER__CERT_BYPASS',
     'FILETRANSFER__ATOMIC_TRANSFERS',
@@ -946,6 +963,7 @@ $('#form_config').on('submit', function() {
 
             successMessage.html(rdata['success-message']);
             successMessage.css({'display' : 'block'});
+            document.dispatchEvent(new Event('indi-allsky-config-saved'));
             setTimeout(function() {
                 successMessage.css({'display' : 'none'});
             }, 15000);
