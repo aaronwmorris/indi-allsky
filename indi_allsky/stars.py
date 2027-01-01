@@ -11,6 +11,7 @@ logger = logging.getLogger('indi_allsky')
 class IndiAllSkyStars(object):
 
     _distanceThreshold = 10
+    _matchRows = 256
 
 
     def __init__(self, config, mask=None):
@@ -64,24 +65,11 @@ class IndiAllSkyStars(object):
             # Generate and cache the star mask when it is missing for this binning.
             self._generateStarMask(original_data, binning)
 
-        masked_img = cv2.bitwise_and(original_data, original_data, mask=self._star_mask_dict[binning])
-
-        if len(original_data.shape) == 2:
-            # gray scale or bayered
-            grey_img = masked_img
-        else:
-            # assume color
-            grey_img = cv2.cvtColor(masked_img, cv2.COLOR_BGR2GRAY)
-
-
         sep_start = time.time()
 
 
-        result = cv2.matchTemplate(grey_img, self.star_template, cv2.TM_CCOEFF_NORMED)
-        result_filter = numpy.where(result >= self._detectionThreshold)
-
         blobs = list()
-        for pt in zip(*result_filter[::-1]):
+        for pt in self._matchTemplate(original_data, self._star_mask_dict[binning]):
             for blob in blobs:
                 if (abs(pt[0] - blob[0]) < self._distanceThreshold) and (abs(pt[1] - blob[1]) < self._distanceThreshold):
                     break
@@ -97,6 +85,44 @@ class IndiAllSkyStars(object):
         self._drawCircles(original_data, blobs)
 
         return blobs
+
+
+    def _matchTemplate(self, original_data, mask):
+        # matchTemplate() needs more than 16 bytes of working memory for every pixel, so
+        # only the area inside of the mask is searched and only a few rows at a time
+        image_height, image_width = original_data.shape[:2]
+
+        overlap_x = self.star_template_w - 1
+        overlap_y = self.star_template_h - 1
+
+        # include matches that are partially outside of the mask
+        mask_x, mask_y, mask_w, mask_h = cv2.boundingRect(mask)
+        x1 = max(mask_x - overlap_x, 0)
+        y1 = max(mask_y - overlap_y, 0)
+        x2 = min(mask_x + mask_w + overlap_x, image_width)
+        y2 = min(mask_y + mask_h + overlap_y, image_height)
+
+
+        for y in range(y1, y2 - overlap_y, self._matchRows):
+            # rows overlap so stars are not lost between the chunks
+            chunk = numpy.s_[y:min(y + self._matchRows + overlap_y, y2), x1:x2]
+
+            grey_img = original_data[chunk]
+            if len(grey_img.shape) == 3:
+                # assume color
+                grey_img = cv2.cvtColor(grey_img, cv2.COLOR_BGR2GRAY)
+
+            grey_img = cv2.bitwise_and(grey_img, grey_img, mask=mask[chunk])
+
+            if grey_img.shape[1] < self.star_template_w:
+                # mask is too small to contain a star
+                return
+
+
+            result = cv2.matchTemplate(grey_img, self.star_template, cv2.TM_CCOEFF_NORMED)
+
+            for match_y, match_x in numpy.argwhere(result >= self._detectionThreshold):
+                yield match_x + x1, match_y + y
 
 
     def _generateStarMask(self, img, binning):
