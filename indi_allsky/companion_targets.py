@@ -15,6 +15,11 @@ from xml.etree import ElementTree
 from ephem.stars import stars
 
 
+# Keep the original five values (1..5) for stored preferences and open tabs.
+# The slider labels show offsets from Normal, independent of the wire values.
+DEFAULT_SENSITIVITY = 3
+SKYLINE_LEVELS = range(-2, 9)
+
 _DIRECTORY = Path(__file__).resolve().parent
 # J2000 centres for extended targets outside the NGC/IC catalogue.
 # Green (2024), Table I: https://www.mrao.cam.ac.uk/surveys/snrs/snr-catalogue2024-tables.pdf

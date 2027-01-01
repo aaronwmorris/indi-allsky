@@ -51,6 +51,7 @@ function browser(view, {saved = new Map()} = {}) {
         if (!elements.has(id)) elements.set(id, new Element(id));
         return elements.get(id);
     }
+    Object.assign(el('skyline-sensitivity'), {min: '-2', max: '8', defaultValue: '3'});
     el('companion').dataset = {cameraId: '3', refreshMs: '30000', staleMs: '90000', endpoint: '/indi-allsky/js/companion?camera_id=3'};
     el('live-view').dataset = {interval: '31000', endpoint: '/indi-allsky/js/latest?camera_id=3&night=auto'};
     const document = {baseURI: 'https://camera.test/indi-allsky/', hidden: false, addEventListener: listen,
@@ -296,6 +297,30 @@ test('target windows work without alignment and use the camera clock even withou
     assert.match(time.textContent, /1 h 44 min/);
 });
 
+test('five visibility states use the same target labels, evidence and image markers', async () => {
+    const labels = {clear: 'Clear', thin_cloud: 'Thin clouds', cloudy: 'Cloudy', obscured: 'Obscured', unknown: 'Unassessed'};
+    const targets = Object.keys(labels).map((state, i) => ({label: 'Target ' + i, ra_deg: 40 + i, dec_deg: 20}));
+    const saved = new Map([['allsky-companion-targets-3', JSON.stringify(targets)]]);
+    const b = browser('companion', {saved});
+    b.requests.find(r => r.url.searchParams.has('image_only')).reply(status({...frame(1), id: 8}));
+    await b.flush();
+    b.images[0].onload();
+    await b.flush();
+    b.requests.filter(r => r.url.searchParams.has('target_settings')).at(-1).reply({
+        frame: 8, state: 'ready', points: targets.map((_, i) => ({x: .1 + .15*i, y: .5})),
+        qualities: Object.keys(labels).map(state => ({state, reason: 'Reason for ' + state + '.'})),
+    });
+    await b.flush();
+    Object.entries(labels).forEach(([state, label], i) => {
+        const row = b.el('target-conditions-list').options[i].options[0];
+        const sky = row.options[0].options[1];
+        assert.equal(sky.textContent, label);
+        assert.equal(sky.dataset.state, state);
+        assert.ok(row.options[1].textContent.includes('Reason for ' + state + '.'));
+        assert.equal(b.el('target-markers').options[i].dataset.state, state);
+    });
+});
+
 test('companion projects one selected track, breaks at unmapped sectors, and marks an observed crossing', async () => {
     const targets = [{label: 'First', ra_deg: 12, dec_deg: 20}, {label: 'Second', ra_deg: 13, dec_deg: 21}];
     const b = browser('companion', {saved: new Map([['allsky-companion-targets-3', JSON.stringify(targets)]])});
@@ -461,6 +486,55 @@ test('camera time input skips the elapsed autumn hour and rejects a nonexistent 
         if (expected) assert.equal(Number(sim.el('target-end-slider').value) * 60000, Date.parse(expected));
         else assert.match(sim.el('target-end-note').textContent, /future camera time/);
     }
+});
+
+test('skyline sensitivity works even behind an obstacle and changes only on release', async () => {
+    const key = 'allsky-companion-targets-3';
+    const targets = [{label: 'North', ra_deg: 12, dec_deg: 88}];
+    const saved = new Map([[key, JSON.stringify(targets)], [key + '-skyline-sensitivity', '9']]);
+    const b = browser('companion', {saved});
+    b.requests.find(r => r.url.searchParams.has('image_only')).reply(status({...frame(1), id: 7}));
+    await b.flush();
+    b.images[0].onload();
+    await b.flush();
+    const requests = () => b.requests.filter(r => r.url.searchParams.has('target_settings'));
+    const reply = async (x, y) => {
+        requests().at(-1).reply({frame: 7, state: 'ready', setup_id: 'a', points: [{x, y}],
+            window_at: '2026-11-07T20:00:10Z', skyline: [{x, y}, {x: .6, y: .5}],
+            windows: [{state: 'none', horizon_basis: 'estimated', track: [], circumpolar: true}]});
+        await b.flush();
+    };
+    assert.equal(requests().at(-1).url.searchParams.get('skyline_sensitivity'), '3');
+    await reply(.1, .2);
+    const select = b.el('target-path-choice'), slider = b.el('skyline-sensitivity');
+    assert.equal(b.el('skyline-tools').hidden, true);
+    select.value = '12,88'; select.change(); await reply(.1, .2);
+    assert.equal(b.el('skyline-tools').hidden, false);
+    assert.equal(b.el('target-geometry').hidden, false);
+    assert.equal(slider.value, '3');
+    const before = requests().length;
+    slider.value = '2'; slider.input(); slider.value = '1'; slider.input();
+    assert.equal(requests().length, before);
+    assert.equal(slider['aria-valuetext'], 'Low −2');
+    slider.change();
+    assert.equal(requests().length, before + 1);
+    assert.equal(requests().at(-1).url.searchParams.get('skyline_sensitivity'), '1');
+    await reply(.25, .05);
+    assert.match(b.el('observed-skyline').d, /^M250.00 50.00/);
+    assert.equal(saved.get(key), JSON.stringify(targets));
+    assert.equal(browser('companion', {saved}).el('skyline-sensitivity').value, '1');
+    for (const [value, label] of [['-2', 'Low −5'], ['0', 'Low −3'], ['8', 'High +5'], ['3', 'Normal']]) {
+        slider.value = value;
+        slider.input();
+        assert.equal(slider['aria-valuetext'], label);
+        assert.equal(b.el('skyline-level').textContent, label);
+        slider.change();
+        assert.equal(requests().at(-1).url.searchParams.get('skyline_sensitivity'), value);
+        await reply(.1, .2);
+        assert.equal(browser('companion', {saved}).el('skyline-sensitivity').value, value);
+    }
+    select.value = ''; select.change();
+    assert.equal(b.el('skyline-tools').hidden, true);
 });
 
 test('imaging limits validate the horizon and save camera-specific settings including zero', async () => {

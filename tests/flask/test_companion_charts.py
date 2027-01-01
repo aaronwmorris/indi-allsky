@@ -12,7 +12,7 @@ from sqlalchemy import event
 
 
 @pytest.fixture
-def station(monkeypatch):
+def chart_station(monkeypatch):
     app = Flask(__name__)
     app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite://'
     db = SQLAlchemy(app)
@@ -60,7 +60,28 @@ def station(monkeypatch):
             return mod.companion_charts(camera, config or {}, at, zone, requested,
                                         local_images_allowed=local_images_allowed)
 
-        yield camera, add, charts, statements
+        yield mod, camera, add, charts, statements
+
+
+@pytest.fixture
+def station(chart_station):
+    return chart_station[1:]
+
+
+def test_sky_temperature_gap_uses_configured_probes_units_and_validity_mask(chart_station):
+    module, camera, _, _, _ = chart_station
+    pair = module.temperature_channels(camera, {})
+    assert pair == ('sensor_user_10', 'sensor_user_15')
+    for unit, air, sky in [('c', 5., -15.), ('f', 41., 5.), ('k', 278.15, 258.15)]:
+        data = dict(temp_display=unit, sensor_user_10=air, sensor_user_15=sky, sensor_valid_mask=33)
+        assert module.temperature_gap(data, pair) == pytest.approx(20.)
+        assert module.temperature_gap(dict(data, sensor_valid_mask=1), pair) is None
+        assert module.temperature_gap(dict(data, sensor_valid_mask=32), pair) is None
+        assert module.temperature_gap(dict(data, sensor_valid_mask="33"), pair) == pytest.approx(20.)
+        assert module.temperature_gap(dict(data, sensor_valid_mask="invalid"), pair) is None
+        assert module.temperature_gap(dict(data, sensor_user_10=float('nan')), pair) is None
+        assert module.temperature_gap(data, (None, 'sensor_user_15')) is None
+    assert module.temperature_gap(dict(temp_display='c', sensor_user_10=0, sensor_user_15=0), pair) is None
 
 
 def test_defaults_and_scoped_window(station):

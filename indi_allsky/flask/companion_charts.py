@@ -85,6 +85,44 @@ def _slots(camera, config):
     return slots
 
 
+def temperature_channels(camera, config):
+    """Use the same air and sky probes that are offered in the Companion charts."""
+    slots = _slots(camera, config)
+    return tuple(next((key for key, name in slots.items() if name == kind), None) for kind in ('air', 'sky'))
+
+
+def _sensor_value(key, value, valid_mask):
+    """Apply the capture's validity bits when available, preserving measured zeroes."""
+    if valid_mask is None or not key.startswith('sensor_user_'):
+        return value
+    slot = int(key.rsplit('_', 1)[1])
+    if 10 <= slot < 60:
+        if isinstance(valid_mask, bool) or not isinstance(valid_mask, (str, int)):
+            return None
+        try:
+            mask = max(0, int(valid_mask))
+        except ValueError:
+            return None
+        if not mask & (1 << (slot - 10)):
+            return None
+    return value
+
+
+def temperature_gap(data, channels):
+    """Air minus sky in Celsius at capture time. Missing probes are optional."""
+    if not all(channels) or not isinstance(data, dict):
+        return None
+    air, sky = (_sensor_value(key, data.get(key), data.get('sensor_valid_mask')) for key in channels)
+    unit = data.get('temp_display')
+    if not isinstance(unit, str) or (data.get('sensor_valid_mask') is None and air == sky == 0):
+        return None
+    air = _sample(air, 'air', unit, '°C')
+    sky = _sample(sky, 'sky', unit, '°C')
+    if air is None or sky is None or not (-80 <= air <= 65 and -120 <= sky <= 65):
+        return None
+    return air - sky
+
+
 def _sample(value, kind, stored_temp_unit, display_temp_unit):
     try:
         number = float(value)
@@ -269,15 +307,7 @@ def companion_charts(camera, config, now, tz, requested, *, local_images_allowed
     for dated, stored, valid_mask, *values in _read_samples(camera, start, end, tz, selected,
                                                local_images_allowed=local_images_allowed):
         stored = stored or temp_code or ('c' if camera.local else None)
-        if valid_mask is not None:
-            try:
-                valid_mask = max(0, int(valid_mask))
-            except (ValueError, TypeError, OverflowError):
-                valid_mask = 0
         for key, data, value in zip(selected, series, values):
-            if valid_mask is not None and key.startswith('sensor_user_'):
-                slot = int(key.rsplit('_', 1)[1])
-                if 10 <= slot < 60 and not valid_mask & (1 << (slot - 10)):
-                    value = None
+            value = _sensor_value(key, value, valid_mask)
             data['points'].append([dated.isoformat(), _sample(value, slots[key], stored, temp_unit)])
     return list(metrics.values()), defaults, series

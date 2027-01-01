@@ -243,6 +243,30 @@ class CompanionTargets {
         this.geometry = document.getElementById('target-geometry');
         this.pathChoice = document.getElementById('target-path-choice');
         this.pathTools = document.getElementById('target-path-tools');
+        this.sensitivity = document.getElementById('skyline-sensitivity');
+        const sensitivityKey = this.key + '-skyline-sensitivity';
+        const showLevel = () => {
+            const offset = Number(this.sensitivity.value) - Number(this.sensitivity.defaultValue);
+            const name = offset < 0 ? 'Low −' + Math.abs(offset) : offset > 0 ? 'High +' + offset : 'Normal';
+            document.getElementById('skyline-level').textContent = name;
+            this.sensitivity.setAttribute('aria-valuetext', name);
+        };
+        const restoreLevel = () => {
+            let saved;
+            try { saved = localStorage.getItem(sensitivityKey); } catch (_) {}
+            const level = Number(saved);
+            const valid = Number.isInteger(level) && String(level) === saved &&
+                level >= Number(this.sensitivity.min) && level <= Number(this.sensitivity.max);
+            this.sensitivity.value = valid ? saved : this.sensitivity.defaultValue;
+            showLevel();
+        };
+        restoreLevel();
+        this.sensitivity.addEventListener('input', showLevel);
+        // Request a new forecast on release, never for every pointer movement.
+        this.sensitivity.addEventListener('change', () => {
+            try { localStorage.setItem(sensitivityKey, this.sensitivity.value); } catch (_) {}
+            this.refresh();
+        });
         this.pathEditor = new CompanionPathEditor(() => this.drawPath(), at => this.setEndTime(at));
         this.pathChoice.addEventListener('change', () => { this.drawPath(); this.refresh(); });
         this.list = document.getElementById('target-list');
@@ -283,6 +307,10 @@ class CompanionTargets {
             this.resetLookup();
         });
         window.addEventListener('storage', event => {
+            if (event.key === sensitivityKey || event.key === null) {
+                restoreLevel();
+                if (event.key !== null) this.refresh();
+            }
             if (event.key === this.settings.key || event.key === null) {
                 this.settings.value = this.settings.read();
                 if (!this.dialog.open) this.settings.fill();
@@ -552,7 +580,10 @@ class CompanionTargets {
             return segments.join('');
         };
         const track = pathData(window?.track);
-        const skyline = track ? pathData(this.skyline, true) : '';
+        // A target already behind the estimated skyline may have no track.
+        // Leave the line adjustable even then.
+        const estimated = window?.horizon_basis === 'estimated';
+        const skyline = (track || estimated) ? pathData(this.skyline, true) : '';
         document.getElementById('observed-skyline').setAttribute('d', skyline);
         document.getElementById('projected-track').setAttribute('d', track);
         const cross = document.getElementById('target-crossing');
@@ -565,9 +596,10 @@ class CompanionTargets {
             cross.style.left = window.intersection.x * 100 + '%';
             cross.style.top = window.intersection.y * 100 + '%';
         }
-        this.geometry.hidden = !track;
+        this.geometry.hidden = !track && !skyline;
         this.pathTools.hidden = !this.setupId && !this.windows.some(plan => plan?.track?.length > 1);
-        const estimated = window?.horizon_basis === 'estimated';
+        // An estimate outside the camera crop still affects the forecast.
+        document.getElementById('skyline-tools').hidden = !estimated || !this.skyline?.length;
         const skylineKey = document.getElementById('skyline-key');
         skylineKey.textContent = estimated ? 'Estimated skyline' : 'Observed skyline';
         skylineKey.hidden = !skyline;
@@ -623,7 +655,7 @@ class CompanionTargets {
         const header = document.getElementById('target-frame-time');
         header.textContent = frameTime ? 'Sky at ' + frameTime : 'Sky unmeasured';
         header.title = this.captureTime || 'No saved frame';
-        const labels = {clear: 'Clear', thin_cloud: 'Possible thin cloud', obscured: 'Obscured', unknown: 'Unassessed'};
+        const labels = {clear: 'Clear', thin_cloud: 'Thin clouds', cloudy: 'Cloudy', obscured: 'Obscured', unknown: 'Unassessed'};
         const limits = {altitude: 'minimum altitude', horizon: 'local horizon', twilight: 'twilight',
             moon: 'Moon separation', obstacle: 'observed obstruction', unmapped: 'unverified skyline', user_marked: 'marked end',
             missing_location: 'camera location unavailable'};
@@ -719,13 +751,14 @@ class CompanionTargets {
         const points = [], qualities = [], windows = [], projected = [];
         let skyline = [], setup = null;
         const selected = this.selectedIndex();
+        const sensitivity = this.sensitivity.value;
         try {
             // Batch large lists to fit browser and server URL limits.
             for (let i = 0; i < this.targets.length; i += 32) {
                 const batch = this.targets.slice(i, i + 32);
                 const params = [['target_settings', JSON.stringify(this.settings.value)],
                     ...batch.map(t => ['target', t.ra_deg + ',' + t.dec_deg])];
-                if (this.frameId) params.push(['frame', this.frameId]);
+                if (this.frameId) params.push(['frame', this.frameId], ['skyline_sensitivity', sensitivity]);
                 if (this.frameId && selected >= i && selected < i + batch.length) params.push(['edit_path', selected - i]);
                 const ends = batch.map(t => this.savedEnd(t));
                 if (ends.some(Boolean)) params.push(['path_end_setup', this.setupId], ...ends.map(t => ['path_end_at', t]));

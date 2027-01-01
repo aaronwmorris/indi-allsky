@@ -52,7 +52,8 @@ def test_fine_rays_pick_up_narrow_twig_and_sideways_limb_with_sky_beneath():
     cv2.line(pixels, (960, 60), (960, 158), 215, 2)
     indexes = np.arange(pixels.size, dtype=np.int32).reshape(pixels.shape)[:, ::2].copy()
     indexes[:175, 515:525] = -1  # sensor crop through unobstructed sky
-    tips = horizon._branch_tops(pixels, indexes, 60)
+    levels = horizon._branch_tops(pixels, indexes, 60)
+    tips = levels[horizon.SKYLINE_LEVELS.index(horizon.DEFAULT_SENSITIVITY)]
     assert tips[360] == pytest.approx(20, abs=.5)
     assert tips[357] == pytest.approx(8, abs=.5)
     assert tips[375] == pytest.approx(20.25, abs=.5)
@@ -60,6 +61,72 @@ def test_fine_rays_pick_up_narrow_twig_and_sideways_limb_with_sky_beneath():
     assert tips[420] == pytest.approx(8, abs=.5)
     assert tips[480] < 9 or np.isnan(tips[480])
     assert np.isnan(tips[520])
+    assert np.nanmax(levels[:, 420]) < 9
+    assert np.nanmax(levels[:, 480]) < 9
+    assert np.isnan(levels[:, 520]).all()
+
+
+def test_extended_levels_select_faint_grounded_limbs_and_filter_moderate_contrast():
+    pixels = np.full((len(horizon._BRANCH_ALT), 240), 60, dtype=np.uint8)
+    pixels[:64] = 6
+    # Identical limbs, decreasing contrast. Only the final three need a
+    # fainter connected ridge to reach the tip.
+    for col, value in zip([20, 60, 100, 140, 180], [17, 43, 45, 46, 46]):
+        pixels[110 if col == 180 else 64:181, col:col+4] = value
+    indexes = np.arange(pixels.size, dtype=np.int32).reshape(pixels.shape)
+    levels = horizon._branch_tops(pixels, indexes, 60.)
+    assert len(levels) == len(horizon.SKYLINE_LEVELS) == 11
+    assert not np.any(levels[0, 20:24] > 20.)
+    assert np.any(levels[3, 20:24] > 20.)
+    assert not np.any(levels[:, 180:184] > 20.)  # disconnected
+    for i, col in enumerate([60, 100, 140], start=8):
+        assert not np.any(levels[:i, col:col+4] > 20.)
+        assert np.all(np.any(levels[i:, col:col+4] > 20., axis=1))
+
+
+def test_noisy_darker_sky_does_not_connect_to_land_or_hide_a_narrow_branch():
+    # A darker sector of a night sky with a brighter sky above 60 degrees.
+    # Closing individual dark pixels used to produce a false edge at 60 degrees.
+    sky = np.random.default_rng(42).normal(20., 5., (len(horizon._BRANCH_ALT), 420))
+    sky[480:] += 7.
+    sky[:120] = 5
+    sky[60:205, 212:218] = 4
+    image = np.clip(sky, 0, 255).astype(np.uint8)
+    indexes = np.arange(image.size, dtype=np.int32).reshape(image.shape)
+    levels = horizon._branch_tops(image, indexes, 26.)
+    assert np.nanmax(levels) < 27
+    for tips in levels[horizon.SKYLINE_LEVELS.index(1):]:
+        assert np.nanmedian(tips) == pytest.approx(15., abs=.3)
+        assert np.nanmax(tips[212:218]) == pytest.approx(25.625, abs=.4)
+
+
+def test_sensitivity_only_selects_fine_edges_and_preserves_a_continuous_ring(tmp_path, monkeypatch):
+    path = tmp_path / 'reference'
+    path.touch()
+    broad = np.full(180, 12.)
+    tips = np.full((len(horizon._BRANCH_CONTRAST), len(horizon._BRANCH_AZ)), np.nan)
+    tips[:, 400:410] = 36.  # strong branch at every setting
+    tips[5:, [-1, 0]] = 27.  # fainter limb straddling north
+    tips[7:, 300:305] = 20.
+    tips[1:, 600:606] = 18.
+    tips[-1, 800:806] = 30.
+    calls = []
+
+    def measure(*args):
+        calls.append(1)
+        return broad, np.full(180, 40.), tips
+    monkeypatch.setattr(horizon, '_measure_frame', measure)
+    result = horizon.measure_horizon([(path, model())])
+    curves = np.array([result['sensitivity_curves'].get(str(i), result['envelope']) for i in horizon.SKYLINE_LEVELS])
+    assert calls == [1]
+    assert np.isfinite(curves).all()
+    assert np.all(np.diff(curves, axis=0) >= 0)
+    assert np.max(np.abs(curves - np.roll(curves, 1, axis=1))) <= 4 * horizon.STEP + .001
+    assert np.all(curves[:, 402] == 36.)
+    assert list(curves[:, 0]) == [12] * 5 + [27] * 6
+    assert list(curves[:, 302]) == [12] * 7 + [20] * 4
+    assert list(curves[:, 602]) == [12] + [18] * 10
+    assert list(curves[:, 802]) == [12] * 10 + [30]
 
 
 def model(stamp=1700000000):
@@ -114,7 +181,7 @@ def test_repeated_tip_survives_one_faint_frame_but_single_high_edge_stays_unknow
         tips = np.full(len(horizon._BRANCH_AZ), 10.)
         tips[17:19] = twig  # half a degree in azimuth
         tips[55] = cloud
-        fine[str(path)] = tips
+        fine[str(path)] = np.tile(tips, (len(horizon._BRANCH_CONTRAST), 1))
     monkeypatch.setattr(horizon, '_measure_frame', lambda path, *args: (
         np.full(180, 10.), np.full(180, 40.), fine[path]))
     result = horizon.measure_horizon(frames)
