@@ -222,3 +222,5 @@ def base_config(tmp_path):
     return cfg
 
 
+def pytest_configure(config):
+    config.addinivalue_line('markers', 'app: needs Flask and the web requirements (run with -m app)')

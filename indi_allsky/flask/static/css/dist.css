@@ -2328,6 +2328,29 @@
     .tw\:textarea:has( > textarea[disabled]) > textarea[disabled] {
       cursor: not-allowed;
     }
+    .tw\:btn-active {
+      --btn-bg: var(--btn-color, var(--color-base-200));
+    }
+    @supports (color: color-mix(in lab, red, red)) {
+      .tw\:btn-active {
+        --btn-bg: color-mix(in oklab, var(--btn-color, var(--color-base-200)), #000 5%);
+      }
+    }
+    .tw\:btn-active {
+      color: var(--btn-fg, var(--color-base-content));
+      --btn-border: var(--btn-color, var(--color-base-200));
+    }
+    @supports (color: color-mix(in lab, red, red)) {
+      .tw\:btn-active {
+        --btn-border: color-mix(in oklab, var(--btn-color, var(--color-base-200)), #000 7%);
+      }
+    }
+    .tw\:btn-active {
+      --btn-border-style: solid;
+      --btn-inset: 0 0 0 0 oklch(0% 0 0/0);
+      --btn-shadow: 0 0 0 0 oklch(0% 0 0/0);
+      isolation: isolate;
+    }
   }
   @layer daisyui.l1.l2.l3 {
     .tw\:modal-backdrop {
@@ -5290,6 +5313,17 @@
       background-color: color-mix(in oklab, var(--color-warning) 20%, transparent);
     }
   }
+  @layer daisyui {
+    .tw\:btn-link {
+      text-decoration-line: underline;
+      --btn-bg: #0000;
+      color: var(--btn-color, var(--color-primary));
+      --btn-border: #0000;
+      background-image: none;
+      --btn-inset: 0 0 0 0 oklch(0% 0 0/0);
+      --btn-shadow: 0 0 0 0 oklch(0% 0 0/0);
+    }
+  }
   @layer daisyui.l1.l2.l3 {
     .tw\:btn-outline {
       --btn-bg: #0000;
@@ -5472,6 +5506,9 @@
   }
   .tw\:pr-10 {
     padding-right: calc(var(--tw-spacing) * 10);
+  }
+  .tw\:pb-0 {
+    padding-bottom: 0px;
   }
   .tw\:pb-1 {
     padding-bottom: var(--tw-spacing);
