@@ -250,24 +250,38 @@ def test_cloudiness_clear_does_not_retry_mqtt_certificate_failure(mqtt_pipeline,
     timer.assert_not_called()
 
 
-def test_image_publish_reports_mqtt_certificate_failure(mqtt_pipeline, tmp_path):
+@pytest.mark.parametrize('image_topic, metadata, publish_image', [
+    ('latest', {'exposure': 1.0}, True),
+    ('latest', {'exposure': 1.0}, False),
+    ('panorama', {}, True),
+])
+@pytest.mark.parametrize('error, failure, notification', [
+    (ssl.SSLCertVerificationError('certificate verify failed'), 'Certificate validation failure', 'certificate'),
+    # Other TLS and network errors are still connection failures.
+    (ssl.SSLError('handshake failure'), 'Connection failure', 'connection'),
+    (ConnectionRefusedError('refused'), 'Connection failure', 'connection'),
+])
+def test_every_image_publish_reports_mqtt_failures(
+        mqtt_pipeline, monkeypatch, tmp_path, image_topic, metadata, publish_image, error, failure, notification):
+    timer = Mock()
+    monkeypatch.setattr(mqtt_pipeline.uploader_module.threading, 'Timer', timer)
     image = tmp_path / 'image.jpg'
     image.write_bytes(b'image')
-    task = mqtt_pipeline.task(data={
-        'action': constants.TRANSFER_MQTT,
-        'local_file': str(image),
-        'image_topic': 'latest',
-        'metadata': {'exposure': 1.0},
-    })
-    mqtt_pipeline.publish.side_effect = ssl.SSLCertVerificationError('certificate verify failed')
     config = _config(False)
-    config['MQTTPUBLISH']['TLS'] = True
+    config['MQTTPUBLISH'].update(TLS=True, PUBLISH_IMAGE=publish_image)
+    mqtt_pipeline.upload(config, Mock(), None).mqtt_publish_image(image, image_topic, metadata)
+    task = mqtt_pipeline.session.add.call_args.args[0]
+    mqtt_pipeline.publish.side_effect = error
 
     worker = _run_task(mqtt_pipeline, config, task)
 
-    task.setFailed.assert_called_once_with('Certificate validation failure')
+    mqtt_pipeline.publish.assert_called_once()
+    task.setFailed.assert_called_once_with(failure)
+    task.setSuccess.assert_not_called()
     worker._miscDb.addNotification.assert_called_once()
-    assert worker._miscDb.addNotification.call_args.args[1] == 'certificate'
+    assert worker._miscDb.addNotification.call_args.args[1] == notification
+    timer.assert_not_called()
+    assert image.exists()
 
 
 def test_cloudiness_enable_publish_disable_clear_sequence(mqtt_pipeline, tmp_path):
