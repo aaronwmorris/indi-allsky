@@ -4,7 +4,6 @@ import time
 
 import cv2
 import numpy
-from scipy.spatial import cKDTree
 
 from . import catalog as catalog_mod
 from . import fitting
@@ -68,6 +67,7 @@ class IndiAllSkyLensSolver(object):
                        initial_params, image_width, image_height,
                        lens_altitude=90.0, pointing_azimuth=0.0, *, flip_h=False, flip_v=False,
                        auto_orientation=False):
+        from scipy.spatial import cKDTree  # lazy, keeps scipy out of the workers
         self._residual_evals = 0
         self._predict_calls = 0
         self._coarse_s = 0.0

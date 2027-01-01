@@ -305,7 +305,7 @@ sudo tee /etc/apt/sources.list.d/indi-allsky.sources <<EOF
 Types: deb
 URIs: https://apt.indi-allsky.org
 Suites: $(lsb_release -cs)
-Components: nightly
+Components: stable
 Architectures: $(dpkg --print-architecture)
 Signed-By: /etc/apt/keyrings/indi-allsky.gpg
 EOF
@@ -315,7 +315,7 @@ sudo apt update
 sudo apt install -y indi-allsky
 ```
 
-*(An interactive terminal wizard will prompt for camera driver selection, admin credentials, and observatory coordinates).*
+*(Replace `stable` with `nightly` in `Components:` if you prefer continuous nightly builds. An interactive terminal wizard will prompt for camera driver selection, admin credentials, and observatory coordinates).*
 
 Visit the [APT Repository Web Portal](https://apt.indi-allsky.org/) to view repository status.
 
