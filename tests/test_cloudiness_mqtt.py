@@ -102,6 +102,7 @@ def _run_task(pipeline, config, task, upload_q=None):
     pipeline.task.query.filter.return_value.filter.return_value.filter.return_value.one.return_value = task
     worker = pipeline.uploader(1, config, None, upload_q)
     worker.processUpload({'task_id': task.id})
+    return worker
 
 
 @pytest.mark.parametrize('before,after,old_mqtt,new_mqtt,queued', [
@@ -247,6 +248,27 @@ def test_cloudiness_clear_does_not_retry_mqtt_certificate_failure(mqtt_pipeline,
     task.setFailed.assert_called_once_with('Certificate validation failure')
     assert task.data.get('cloudiness_clear_retries', 0) == 0
     timer.assert_not_called()
+
+
+def test_image_publish_reports_mqtt_certificate_failure(mqtt_pipeline, tmp_path):
+    image = tmp_path / 'image.jpg'
+    image.write_bytes(b'image')
+    task = mqtt_pipeline.task(data={
+        'action': constants.TRANSFER_MQTT,
+        'local_file': str(image),
+        'image_topic': 'latest',
+        'metadata': {'exposure': 1.0},
+    })
+    mqtt_pipeline.publish.side_effect = ssl.SSLCertVerificationError('certificate verify failed')
+    config = _config(False)
+    config['MQTTPUBLISH']['TLS'] = True
+
+    worker = _run_task(mqtt_pipeline, config, task)
+
+    task.setFailed.assert_called_once_with('Certificate validation failure')
+    worker._miscDb.addNotification.assert_called_once()
+    assert worker._miscDb.addNotification.call_args.args[1] == 'certificate'
+
 
 def test_cloudiness_enable_publish_disable_clear_sequence(mqtt_pipeline, tmp_path):
     image = tmp_path / 'image.jpg'

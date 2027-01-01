@@ -874,6 +874,7 @@ function updateCloudinessIndexVisibility() {
     const matchingCloudSensors = sensorLetters.map(sensorSlot => {
         const classname = $('#TEMP_SENSOR__' + sensorSlot + '_CLASSNAME').val();
         return {
+            letter: sensorSlot,
             slot: $('#TEMP_SENSOR__' + sensorSlot + '_USER_VAR_SLOT').val(),
             classname: classname,
             label: sensorLabels[classname] || classname,
@@ -883,9 +884,12 @@ function updateCloudinessIndexVisibility() {
     // Keep the server-rendered choices in sync with sensor assignments on this page.
     const cloudSensorSelect = $('#TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR');
     const previousSelection = cloudSensorSelect.val();
-    const selectedCloudSlot = matchingCloudSensors.some(sensor => sensor.slot === previousSelection)
-        ? previousSelection
-        : (matchingCloudSensors.length === 1 ? matchingCloudSensors[0].slot : '');
+    const selectedCloudSensor = (previousSelection === cloudSensorChoice.slot
+            && matchingCloudSensors.find(sensor => sensor.letter === cloudSensorChoice.letter))
+        || matchingCloudSensors.find(sensor => sensor.slot === previousSelection)
+        || (matchingCloudSensors.length === 1 ? matchingCloudSensors[0] : undefined);
+    const selectedCloudSlot = selectedCloudSensor ? selectedCloudSensor.slot : '';
+    cloudSensorChoice = {slot: selectedCloudSlot, letter: selectedCloudSensor ? selectedCloudSensor.letter : null};
     cloudSensorSelect.empty();
     const autoGroup = $('<optgroup>').attr('label', 'Auto');
     autoGroup.append($('<option>').val('').text('Auto'));
@@ -909,7 +913,6 @@ function updateCloudinessIndexVisibility() {
     $('#cloudiness-index-stars-settings').toggle(cloudinessEnabled && starsEnabled);
     $('#cloudiness-index-star-weight-settings').toggle(cloudinessEnabled && starsEnabled && usesMlx);
     $('#cloudiness-index-settings').toggle(cloudinessEnabled);
-    const selectedCloudSensor = matchingCloudSensors.find(sensor => sensor.slot === selectedCloudSlot);
     const requiresExternalAmbient = selectedCloudSensor
         && selectedCloudSensor.classname === 'blinka_temp_sensor_mlx90640_i2c';
     const enabled = $('#TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING').prop('checked');
@@ -920,9 +923,12 @@ function updateCloudinessIndexVisibility() {
     );
 }
 
+// The sensor chosen for cloudiness, so the choice follows it to another reading slot.
+let cloudSensorChoice = {slot: null, letter: null};
 $('#TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE, #TEMP_SENSOR__CLOUDINESS_INDEX_MLX_ENABLE, #TEMP_SENSOR__CLOUDINESS_INDEX_STARS_ENABLE, #TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING, #TEMP_SENSOR__CLOUDINESS_INDEX_USE_GROUND_SENSOR, #TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR').on('change', updateCloudinessIndexVisibility);
 Array.from({{ form_config.sensor_letters|tojson }}).forEach(sensorSlot => {
     $('#TEMP_SENSOR__' + sensorSlot + '_CLASSNAME').on('change', updateCloudinessIndexVisibility);
+    $('#TEMP_SENSOR__' + sensorSlot + '_USER_VAR_SLOT').on('change', updateCloudinessIndexVisibility);
 });
 updateCloudinessIndexVisibility();
 

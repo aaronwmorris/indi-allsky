@@ -5481,7 +5481,6 @@ class AjaxConfigView(BaseView):
         self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_ENABLE']       = bool(request.json.get('TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE', self.indi_allsky_config['TEMP_SENSOR'].get('CLOUDINESS_INDEX_ENABLE', False)))
         self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_MLX_ENABLE']   = bool(request.json.get('TEMP_SENSOR__CLOUDINESS_INDEX_MLX_ENABLE', self.indi_allsky_config['TEMP_SENSOR'].get('CLOUDINESS_INDEX_MLX_ENABLE', True)))
         self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_STARS_ENABLE'] = bool(request.json.get('TEMP_SENSOR__CLOUDINESS_INDEX_STARS_ENABLE', self.indi_allsky_config['TEMP_SENSOR'].get('CLOUDINESS_INDEX_STARS_ENABLE', False)))
-        self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_STARS_MIN_COUNT'] = int(request.json.get('TEMP_SENSOR__CLOUDINESS_INDEX_STARS_MIN_COUNT', self.indi_allsky_config['TEMP_SENSOR'].get('CLOUDINESS_INDEX_STARS_MIN_COUNT', 10)))
         self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_SHOW_TUNING']  = bool(request.json.get('TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING', self.indi_allsky_config['TEMP_SENSOR'].get('CLOUDINESS_INDEX_SHOW_TUNING', False)))
         self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_SMOOTHING']    = bool(request.json.get('TEMP_SENSOR__CLOUDINESS_INDEX_SMOOTHING', self.indi_allsky_config['TEMP_SENSOR'].get('CLOUDINESS_INDEX_SMOOTHING', False)))
         self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_SENSOR']       = str(request.json.get('TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR', self.indi_allsky_config['TEMP_SENSOR'].get('CLOUDINESS_INDEX_SENSOR', '')))
@@ -5496,6 +5495,10 @@ class AjaxConfigView(BaseView):
             field = getattr(form_config, 'TEMP_SENSOR__' + key)
             if field.data is not None:
                 self.indi_allsky_config['TEMP_SENSOR'][key] = float(field.data)
+        star_minimum = form_config.TEMP_SENSOR__CLOUDINESS_INDEX_STARS_MIN_COUNT.data
+        # Keep the saved floor when an older client omits it or it is blank while disabled.
+        if 'TEMP_SENSOR__CLOUDINESS_INDEX_STARS_MIN_COUNT' in request.json and star_minimum is not None:
+            self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_STARS_MIN_COUNT'] = int(star_minimum)
         star_reference = form_config.TEMP_SENSOR__CLOUDINESS_INDEX_STARS_CLEAR_COUNT.data
         if star_reference not in (None, ''):
             self.indi_allsky_config['TEMP_SENSOR']['CLOUDINESS_INDEX_STARS_CLEAR_COUNT'] = star_reference

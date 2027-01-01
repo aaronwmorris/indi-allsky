@@ -788,3 +788,69 @@ test('daytime capture toggles preserve the image-saving preference and dependenc
         }
     }
 });
+
+test('cloudiness sensor choices follow reading-slot changes', () => {
+    const elements = new Map();
+    const makeElement = () => ({
+        value: '', children: [], handlers: [],
+        data() { return ['mlx-sensor']; },
+        val(value) {
+            if (!arguments.length) return this.value;
+            this.value = value;
+            return this;
+        },
+        attr() { return this; },
+        text() { return this; },
+        toggle() { return this; },
+        prop() { return true; },
+        empty() { this.children = []; return this; },
+        append(child) { this.children.push(child); return this; },
+        on(event, handler) { this.handlers.push(handler); return this; },
+        change(value) { this.value = value; this.handlers.forEach(handler => handler()); },
+    });
+    const $ = selector => {
+        if (selector.startsWith('<')) return makeElement();
+        const matches = selector.split(', ').map(id => {
+            if (!elements.has(id)) elements.set(id, makeElement());
+            return elements.get(id);
+        });
+        if (matches.length === 1) return matches[0];
+        return {on: (event, handler) => matches.forEach(match => match.on(event, handler))};
+    };
+    const start = source.indexOf('function updateCloudinessIndexVisibility()');
+    const end = source.indexOf('function updateWindSpeedSensorVisibility()', start);
+    assert.ok(start >= 0 && end > start);
+
+    const sensorClass = letter => $(`#TEMP_SENSOR__${letter}_CLASSNAME`);
+    const slot = letter => $(`#TEMP_SENSOR__${letter}_USER_VAR_SLOT`);
+    const choice = $('#TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR');
+    const options = () => choice.children.flatMap(group => group.children.map(option => option.value));
+    sensorClass('A').value = 'mlx-sensor';
+    slot('A').value = 'sensor_user_10';
+    sensorClass('B').value = 'mlx-sensor';
+    slot('B').value = 'sensor_user_20';
+    choice.value = 'sensor_user_20';
+    vm.runInNewContext(
+        source.slice(start, end).replaceAll('{{ form_config.sensor_letters|tojson }}', JSON.stringify('ABC')), {$});
+    assert.deepEqual(options(), ['', 'sensor_user_10', 'sensor_user_20']);
+
+    // The chosen sensor stays chosen when it moves, even through a slot in use.
+    slot('B').change('sensor_user_10');
+    slot('A').change('sensor_user_30');
+    assert.deepEqual(options(), ['', 'sensor_user_30', 'sensor_user_10']);
+    assert.equal(choice.value, 'sensor_user_10');
+    slot('B').change('sensor_user_40');
+    assert.equal(choice.value, 'sensor_user_40');
+
+    // A new choice is followed instead, and Auto stays Auto.
+    choice.change('sensor_user_30');
+    slot('A').change('sensor_user_50');
+    assert.equal(choice.value, 'sensor_user_50');
+    choice.change('');
+    slot('A').change('sensor_user_10');
+    assert.equal(choice.value, '');
+
+    choice.change('sensor_user_10');
+    sensorClass('A').change('other-sensor');
+    assert.equal(choice.value, 'sensor_user_40', 'the only remaining MLX sensor is selected');
+});

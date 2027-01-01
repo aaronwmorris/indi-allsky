@@ -3507,9 +3507,18 @@ def CLOUDINESS_INDEX_TEMP_validator(form, field):
         raise ValidationError('Please enter a valid number')
 
 
+class NullableIntegerField(IntegerField):
+    def process_formdata(self, valuelist):
+        # A JSON null reaches WTForms as None, which IntegerField cannot convert.
+        super().process_formdata([value for value in valuelist if value is not None])
+
+
 def CLOUDINESS_INDEX_STARS_MIN_COUNT_validator(form, field):
     if (not form.TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE.data
             or not getattr(getattr(form, 'TEMP_SENSOR__CLOUDINESS_INDEX_STARS_ENABLE', None), 'data', True)):
+        if field.data is None:
+            # A blank hidden field must not block saving.
+            field.errors = []
         raise StopValidation()
 
     # Older saved configurations and legacy save payloads may omit this new
@@ -5486,7 +5495,7 @@ class IndiAllskyConfigForm(FlaskForm):
     TEMP_SENSOR__CLOUDINESS_INDEX_CLOUDY_GROUND_TEMP = FloatField('Cloudy-Sky Reference: Ground Reading', validators=[CLOUDINESS_INDEX_TEMP_validator], widget=NumberInput(step=0.1))
     TEMP_SENSOR__CLOUDINESS_INDEX_COEFFICIENT = FloatField('Live Temperature Difference Scaling', validators=[CLOUDINESS_INDEX_COEFFICIENT_validator], widget=NumberInput(step=0.05, min=CLOUDINESS_MIN_COEFFICIENT, max=CLOUDINESS_MAX_COEFFICIENT))
     TEMP_SENSOR__CLOUDINESS_INDEX_OFFSET      = FloatField('Live Difference Offset (°C)', validators=[CLOUDINESS_INDEX_OFFSET_validator], widget=NumberInput(step=1, min=-CLOUDINESS_MAX_OFFSET_C, max=CLOUDINESS_MAX_OFFSET_C))
-    TEMP_SENSOR__CLOUDINESS_INDEX_STARS_MIN_COUNT = IntegerField('Minimum Star Count Floor', default=CLOUDINESS_STAR_MINIMUM_COUNT, validators=[CLOUDINESS_INDEX_STARS_MIN_COUNT_validator], widget=NumberInput(step=1, min=1, max=CLOUDINESS_MAX_STAR_MINIMUM_COUNT))
+    TEMP_SENSOR__CLOUDINESS_INDEX_STARS_MIN_COUNT = NullableIntegerField('Minimum Star Count Floor', default=CLOUDINESS_STAR_MINIMUM_COUNT, validators=[CLOUDINESS_INDEX_STARS_MIN_COUNT_validator], widget=NumberInput(step=1, min=1, max=CLOUDINESS_MAX_STAR_MINIMUM_COUNT))
     TEMP_SENSOR__CLOUDINESS_INDEX_STARS_CLEAR_COUNT = TextAreaField('Clear-Night Reference Star Count(s) (required when enabled)', validators=[CLOUDINESS_INDEX_STARS_CLEAR_COUNT_validator], render_kw={'rows': 2})
     TEMP_SENSOR__CLOUDINESS_INDEX_STARS_WEIGHT = FloatField('Night-Time Star-Count Contribution', validators=[CLOUDINESS_INDEX_STARS_WEIGHT_validator], widget=NumberInput(step=0.05, min=CLOUDINESS_STARS_WEIGHT_MIN, max=CLOUDINESS_STARS_WEIGHT_MAX))
     TEMP_SENSOR__OPENWEATHERMAP_APIKEY = PasswordField('OpenWeatherMap API Key', widget=PasswordInput(hide_value=False), validators=[TEMP_SENSOR__OPENWEATHERMAP_APIKEY_validator], render_kw={'autocomplete' : 'new-password'})

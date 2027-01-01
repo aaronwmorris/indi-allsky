@@ -2047,17 +2047,22 @@ def test_cloudiness_tracker_clears_smoothing_history_when_sensor_selection_chang
     ({'TEMP_SENSOR': {'CLOUDINESS_INDEX_ENABLE': True,
                       'CLOUDINESS_INDEX_STARS_ENABLE': True,
                       'A_CLASSNAME': 'blinka_temp_sensor_mlx90614_i2c'}}, False),
-    # A configured driver with an invalid slot is not a usable MLX source.
+    # A configured MLX sensor that cannot be resolved is a configuration error,
+    # not a star-only setup.
     ({'TEMP_SENSOR': {'CLOUDINESS_INDEX_ENABLE': True,
                       'CLOUDINESS_INDEX_STARS_ENABLE': True,
                       'A_CLASSNAME': 'blinka_temp_sensor_mlx90614_i2c',
-                      'A_USER_VAR_SLOT': 'invalid_slot'}}, True),
-    # Multiple MLX sensors without an explicit selection are ambiguous.
+                      'A_USER_VAR_SLOT': 'invalid_slot'}}, False),
+    # Multiple MLX sensors without an explicit selection.
     ({'TEMP_SENSOR': {'CLOUDINESS_INDEX_ENABLE': True,
                       'CLOUDINESS_INDEX_STARS_ENABLE': True,
                       'A_CLASSNAME': 'blinka_temp_sensor_mlx90614_i2c',
-                      'B_CLASSNAME': 'blinka_temp_sensor_mlx90615_i2c'}}, True),
-    # An explicit valid selection makes the MLX source usable again.
+                      'B_CLASSNAME': 'blinka_temp_sensor_mlx90615_i2c'}}, False),
+    # An MLX90640 without the external ambient sensor it requires.
+    ({'TEMP_SENSOR': {'CLOUDINESS_INDEX_ENABLE': True,
+                      'CLOUDINESS_INDEX_STARS_ENABLE': True,
+                      'A_CLASSNAME': 'blinka_temp_sensor_mlx90640_i2c'}}, False),
+    # An explicit valid selection.
     ({'TEMP_SENSOR': {'CLOUDINESS_INDEX_ENABLE': True,
                       'CLOUDINESS_INDEX_STARS_ENABLE': True,
                       'A_CLASSNAME': 'blinka_temp_sensor_mlx90614_i2c',
@@ -2086,6 +2091,14 @@ def test_star_only_cloudiness_source_detection(config, expected):
             'CLOUDINESS_INDEX_STARS_ENABLE': True,
         },
     }, 'Night-time only'),
+    # An MLX sensor that cannot be resolved must not look like a star-only setup.
+    (None, False, {
+        'TEMP_SENSOR': {
+            'CLOUDINESS_INDEX_ENABLE': True,
+            'CLOUDINESS_INDEX_STARS_ENABLE': True,
+            'A_CLASSNAME': 'blinka_temp_sensor_mlx90640_i2c',
+        },
+    }, 'N/A'),
     (42.4, True, {
         'TEMP_SENSOR': {
             'CLOUDINESS_INDEX_ENABLE': True,

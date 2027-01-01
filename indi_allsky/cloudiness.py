@@ -244,12 +244,15 @@ def is_star_only_cloudiness(config):
         return False
     if not settings.get('CLOUDINESS_INDEX_STARS_ENABLE', False):
         return False
+    if not settings.get('CLOUDINESS_INDEX_MLX_ENABLE', True):
+        return True
 
-    # A configured MLX driver is not necessarily a usable source: its slot,
-    # channel metadata or explicit selection may be invalid or ambiguous.
-    # Reuse the same resolver as the calculation so the daytime label reflects
-    # whether an MLX sky/ambient pair can actually be selected.
-    return resolve_cloudiness_sensor_indices(config) is None
+    # A configured MLX sensor that cannot be resolved is a configuration error.
+    # Do not report it as star-only, which would hide the missing daytime value.
+    return not any(
+        settings.get('{0:s}_CLASSNAME'.format(letter)) in constants.CLOUD_SENSOR_CLASSNAMES
+        for letter in SENSOR_DEFAULTS
+    )
 
 
 

@@ -259,6 +259,33 @@ def test_star_only_cloudiness_settings_survive_save_reload_and_remain_usable(con
     assert Config().config['TEMP_SENSOR']['CLOUDINESS_INDEX_STARS_MIN_COUNT'] == 15
 
 
+@pytest.mark.parametrize('blank', [None, ''])
+@pytest.mark.parametrize('disabled', [
+    {'TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE': False},
+    {
+        'TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE': True,
+        'TEMP_SENSOR__CLOUDINESS_INDEX_STARS_ENABLE': False,
+        'TEMP_SENSOR__G_CLASSNAME': 'blinka_temp_sensor_mlx90614_i2c',
+        'TEMP_SENSOR__G_USER_VAR_SLOT': 'sensor_user_35',
+        'TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_TEMP': -10.0,
+        'TEMP_SENSOR__CLOUDINESS_INDEX_CLOUDY_TEMP': 5.0,
+        'TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_GROUND_TEMP': 10.0,
+        'TEMP_SENSOR__CLOUDINESS_INDEX_CLOUDY_GROUND_TEMP': 10.0,
+    },
+])
+def test_blank_star_floor_is_ignored_while_star_count_is_disabled(config_endpoint, disabled, blank):
+    client, Config, _, _ = config_endpoint
+    payload = client.get('/config').get_json()
+    payload['TEMP_SENSOR__CLOUDINESS_INDEX_STARS_MIN_COUNT'] = 15
+    assert client.post('/config', json=payload).status_code == 200
+
+    payload.update(disabled, TEMP_SENSOR__CLOUDINESS_INDEX_STARS_MIN_COUNT=blank)
+    response = client.post('/config', json=payload)
+
+    assert response.status_code == 200, response.get_json()
+    assert Config().config['TEMP_SENSOR']['CLOUDINESS_INDEX_STARS_MIN_COUNT'] == 15
+
+
 def test_omitted_configured_sensor_is_still_validated(config_endpoint):
     client, Config, _, _ = config_endpoint
     payload = client.get('/config').get_json()

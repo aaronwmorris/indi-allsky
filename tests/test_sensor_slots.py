@@ -702,8 +702,14 @@ def test_editor_add_remove_and_readd_reset_submitted_values(sensor_form):
             # B starts inside A's seven readings (10-16), so selecting a driver moves it past them.
             page.locator('#add-sensor-slot').click()
             card_b.locator('#TEMP_SENSOR__B_USER_VAR_SLOT').select_option('sensor_user_10')
+            page.evaluate('''() => {
+                window.slotChanges = [];
+                document.getElementById('TEMP_SENSOR__B_USER_VAR_SLOT')
+                    .addEventListener('change', event => window.slotChanges.push(event.target.value));
+            }''')
             card_b.locator('#TEMP_SENSOR__B_CLASSNAME').select_option('kernel_temp_sensor_ds18x20_w1')
             assert card_b.locator('#TEMP_SENSOR__B_USER_VAR_SLOT').input_value() == 'sensor_user_17'
+            assert page.evaluate('window.slotChanges') == ['sensor_user_17']
 
             page.evaluate('''() => {
                 const error = document.getElementById('TEMP_SENSOR__A_LABEL-error');
