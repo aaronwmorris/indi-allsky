@@ -24,11 +24,16 @@
 
     // Prefer the name written after # xy, with or without parentheses. Position
     // names are recalculated because dragging changes the coordinates but not the comment.
-    function getTextGroupHeading(xyLine, imageSize) {
-        const comment = xyLine.replace(/^#\s*xy\s*:\s*-?\d+\s*,\s*-?\d+/i, '').replace(/\[[^\]]*\]/g, '').trim();
+    function getTextGroupName(xyLine) {
+        const comment = xyLine.trim().replace(/^#\s*xy\s*:\s*-?\d+\s*,\s*-?\d+/i, '').replace(/\[[^\]]*\]/g, '').trim();
         const parenthesized = /\(([^)]+)\)/.exec(comment);
         const name = (parenthesized ? parenthesized[1] : comment).trim();
-        if (name && !/^((upper|lower|top|bottom|middle|cent(er|re)|left|right)[\s-]*)+$/i.test(name)) return name;
+        return /^((upper|lower|top|bottom|middle|cent(er|re)|left|right)[\s-]*)+$/i.test(name) ? '' : name;
+    }
+
+    function getTextGroupHeading(xyLine, imageSize) {
+        const name = getTextGroupName(xyLine);
+        if (name) return name;
 
         const xy = /xy\s*:\s*(-?\d+)\s*,\s*(-?\d+)/i.exec(xyLine);
         if (!xy) return 'Text';
@@ -67,7 +72,114 @@
         return {parts: parts, groups: groups};
     }
 
+    // The renderer carries these from one group to the next. Patterns match
+    // _processLabelComment() in processing.py.
+    const STYLE_DIRECTIVES = {
+        size: /size:\d+/i,
+        anchor: /anchor:[a-z]{2}/i,
+        color: /color:\d{1,3},\d{1,3},\d{1,3}/i
+    };
+
+    function readStyle(lines, startStyle) {
+        const style = Object.assign({}, startStyle);
+        lines.forEach(function(line) {
+            if (!line.startsWith('#')) return;
+            Object.keys(STYLE_DIRECTIVES).forEach(function(name) {
+                const match = STYLE_DIRECTIVES[name].exec(line);
+                if (match) style[name] = match[0];
+            });
+        });
+        return style;
+    }
+
+    function styleLines(style) {
+        return Object.keys(style).map(function(name) {
+            return '# ' + style[name] + ' (this group)';
+        });
+    }
+
+    function getFieldLines(field) {
+        return field.xyLine === null ? field.lines : [field.xyLine].concat(field.lines);
+    }
+
     window.IndiAllSkyTextGroups = {
+        // Split a template into one editable field per entry of getGroups().
+        // xyLine is null for unpositioned text.
+        splitFields: function(template) {
+            const lines = template.split(/\r?\n|\\n/);
+            const starts = [];
+            lines.forEach(function(line, index) {
+                if (/^\s*#\s*xy\s*:/i.test(line)) starts.push(index);
+            });
+            const preamble = lines.slice(0, starts.length ? starts[0] : lines.length);
+            const fields = starts.map(function(start, index) {
+                return {xyLine: lines[start], lines: lines.slice(start + 1, starts[index + 1])};
+            });
+            if (!starts.length || preamble.some(function(line) {
+                return line.trim() && !line.trim().startsWith('#');
+            })) {
+                fields.unshift({xyLine: null, lines: preamble});
+            } else if (preamble.length) {
+                // Directives before the first #xy belong to that group. Anything set
+                // on the #xy line itself still has to win over them.
+                fields[0].lines = preamble.filter(function(line) { return line.trim(); })
+                    .concat(styleLines(readStyle([fields[0].xyLine], {})), fields[0].lines);
+            }
+            return fields;
+        },
+        joinFields: function(fields) {
+            return fields.map(getFieldLines).reduce(function(all, lines) { return all.concat(lines); }, []).join('\n');
+        },
+        // Replace one field, or remove it when replacement is null. If that changes
+        // a style the next group inherits, give the next group its previous style so
+        // editing one group never restyles another.
+        replaceField: function(fields, index, replacement, defaultStyle) {
+            const startStyle = fields.slice(0, index).reduce(function(style, field) {
+                return readStyle(getFieldLines(field), style);
+            }, defaultStyle);
+            const before = readStyle(getFieldLines(fields[index]), startStyle);
+            const after = replacement ? readStyle(getFieldLines(replacement), startStyle) : startStyle;
+            const result = fields.slice();
+            const next = fields[index + 1];
+            if (next) {
+                const nextLines = getFieldLines(next);
+                const firstText = nextLines.findIndex(function(line) { return !line.startsWith('#'); });
+                const ownStyle = readStyle(firstText < 0 ? nextLines : nextLines.slice(0, firstText), {});
+                const inherited = {};
+                Object.keys(before).forEach(function(name) {
+                    if (before[name] !== after[name] && !ownStyle[name]) inherited[name] = before[name];
+                });
+                result[index + 1] = {xyLine: next.xyLine, lines: styleLines(inherited).concat(next.lines)};
+            }
+            if (replacement) result[index] = replacement;
+            else result.splice(index, 1);
+            return result;
+        },
+        // Append a group that starts with the default style instead of the last group's.
+        addField: function(fields, x, y, defaultStyle) {
+            return fields.concat({
+                xyLine: '# xy:' + x + ',' + y + ' (New text)',
+                lines: styleLines(defaultStyle).concat('New text')
+            });
+        },
+        getPosition: function(xyLine) {
+            const match = /xy\s*:\s*(-?\d+)\s*,\s*(-?\d+)/i.exec(xyLine);
+            return match ? {x: match[1], y: match[2]} : {x: '', y: ''};
+        },
+        setPosition: function(xyLine, x, y) {
+            return '# xy:' + x + ',' + y + xyLine.replace(/^\s*#\s*xy\s*:\s*(-?\d+\s*,\s*-?\d+)?/i, '');
+        },
+        getName: getTextGroupName,
+        setName: function(xyLine, name) {
+            const position = /^\s*#\s*xy\s*:\s*-?\d+\s*,\s*-?\d+/i.exec(xyLine);
+            if (!position) return xyLine;
+            const comment = xyLine.slice(position[0].length);
+            // Keep size hints and any directives that share the line.
+            const kept = comment.match(/\[[^\]]*\]|\b(?:size|anchor|color):[\w,]+/gi) || [];
+            // These characters would end the name or be read as a directive or variable.
+            const safeName = name.replace(/[()[\]{}:\\\r\n]/g, ' ').replace(/\s+/g, ' ').trim();
+            return [position[0]].concat(safeName ? '(' + safeName + ')' : [], kept).join(' ');
+        },
         // Move each #xy group to the position of its counterpart in the default
         // template: first by name, then by the values they share. Groups without a
         // counterpart return to their saved position.

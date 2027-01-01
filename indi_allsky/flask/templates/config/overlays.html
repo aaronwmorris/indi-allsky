@@ -35,6 +35,19 @@
 .indi-text-group-control[data-text-group-color] {
   border-color: var(--indi-composition-handle-border);
 }
+.indi-text-group-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.5rem 5.5rem;
+  gap: .5rem;
+}
+@media (max-width: 639px) {
+  .indi-text-group-settings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .indi-text-group-settings > :first-child {
+    grid-column: 1 / -1;
+  }
+}
 .composition-overlay-handle.is-colliding {
   border-color: var(--indi-composition-collision-border);
   background: var(--indi-composition-collision-background);
@@ -245,9 +258,17 @@
                         <div id="IMAGE_LABEL_LOCATION_TEXT-error" class="tw:text-error tw:text-xs" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1 tw:md:col-span-2">
-                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.IMAGE_LABEL_TEMPLATE.label.text }}</span>
+                        <div class="tw:flex tw:items-center tw:justify-between tw:gap-2">
+                            <span class="tw:text-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.IMAGE_LABEL_TEMPLATE.label.text }}</span>
+                            <button type="button" id="IMAGE_LABEL_TEMPLATE-add-group" class="tw:btn tw:btn-sm tw:btn-outline" hidden>Add text group</button>
+                        </div>
+                        <span class="tw:text-xs tw:text-base-content/60">Each text group has its own fields, in the color of its preview box. To style a group without changing the others, add lines such as <code># size:40</code>, <code># color:255,200,0</code> or <code># anchor:ra</code> above the text they apply to. Negative X and Y are measured from the right and bottom edges.</span>
+                        <div id="IMAGE_LABEL_TEMPLATE-groups" class="tw:flex tw:flex-col tw:gap-3"></div>
+                        <details id="IMAGE_LABEL_TEMPLATE-full" open>
+                            <summary class="tw:text-xs tw:text-base-content/80">Edit all groups as one template</summary>
                         {{ form_config.IMAGE_LABEL_TEMPLATE(class='tw:textarea tw:textarea-bordered tw:bg-base-100 tw:text-base-content tw:w-full tw:text-xs tw:font-mono', rows='28', spellcheck='true', autocapitalize='off', autocomplete='off', aria_describedby='IMAGE_LABEL_TEMPLATE-validation') }}
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Image-label template using Python format syntax. See the Image Labels wiki for available variables.</span>
+                        </details>
                         <div id="IMAGE_LABEL_TEMPLATE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                         <div id="IMAGE_LABEL_TEMPLATE-validation" class="tw:text-xs tw:mt-1" role="status" aria-live="polite"></div>
                     </div>

@@ -1437,3 +1437,182 @@ test('text-group visibility preserves the single unpositioned group and existing
     page.checkboxes()[0].dispatch('change');
     assert.equal(page.disabledField.value, '');
 });
+
+// -----------------------------------------------------------------------------
+// Separate fields for each text group
+// -----------------------------------------------------------------------------
+
+const FOUR_GROUPS = [
+    '# size:30', '# xy:-15,15 (Upper Right)', '# anchor:ra', '# color:150,0,0', 'Date',
+    '# xy:-15,-240 (Lower Right) [Use -15,-450 for size 60]', 'Sun',
+    '# xy:15,-120 (Lower Left)', '# anchor:la', 'Stars',
+    '# xy:15,15 (Upper Left)', '# color:0,150,0', 'Exposure',
+].join('\n');
+
+function createTextGroupFields(template, disabled = '') {
+    const document = {activeElement: null, createElement: () => new FieldElement()};
+    class FieldElement extends FakeElement {
+        replaceChildren(...children) { this.children = children; }
+        focus() {
+            const previous = document.activeElement;
+            document.activeElement = this;
+            if (previous && previous !== this) previous.dispatch('blur');
+        }
+        blur() {
+            document.activeElement = null;
+            this.dispatch('blur');
+        }
+        enter(value) {
+            this.focus();
+            this.value = value;
+            this.dispatch('input');
+        }
+    }
+    const ids = {
+        'IMAGE_LABEL_TEMPLATE-groups': new FieldElement(),
+        'IMAGE_LABEL_TEMPLATE-add-group': new FieldElement(),
+        'IMAGE_LABEL_TEMPLATE-full': Object.assign(new FieldElement(), {open: true}),
+        TEXT_PROPERTIES__PIL_FONT_SIZE: Object.assign(new FieldElement(), {value: '24'}),
+        TEXT_PROPERTIES__FONT_COLOR: Object.assign(new FieldElement(), {value: '200, 200, 200'}),
+    };
+    document.getElementById = id => ids[id] || null;
+    const templateField = Object.assign(new FieldElement(), {value: template});
+    const disabledField = Object.assign(new FieldElement(), {value: disabled});
+    const window = {};
+    vm.runInNewContext(textGroupSource, {window});
+    const start = controlsSource.indexOf('    function initTextGroupFields(');
+    const end = controlsSource.indexOf('    function init() {', start);
+    assert.ok(start >= 0 && end > start, 'Expected production text-group fields');
+    vm.runInNewContext(
+        controlsSource.slice(start, end) + '\ninitTextGroupFields(templateField, disabledField, renderedImage);',
+        {document, window, Event: FakeEvent, templateField, disabledField, renderedImage: new FieldElement()},
+    );
+    const cards = () => ids['IMAGE_LABEL_TEMPLATE-groups'].children.map(root => {
+        const [header, settings, text] = root.children.length === 3 ? root.children : [root.children[0], null, root.children[1]];
+        const [name, x, y] = settings ? settings.children.map(label => label.children[1]) : [];
+        return {root, heading: header.children[0].textContent, remove: header.children[1], name, x, y, text};
+    });
+    return {templateField, disabledField, cards, ids, groups: window.IndiAllSkyTextGroups};
+}
+
+// The style each text line is drawn with, following the renderer's carry-over rules.
+function drawnStyles(template) {
+    const style = {size: 'size:24', anchor: 'anchor:la', color: 'color:200,200,200'};
+    const drawn = {};
+    for (const line of template.split('\n')) {
+        if (!line.startsWith('#')) {
+            drawn[line] = Object.values(style).join(' ');
+            continue;
+        }
+        for (const name of Object.keys(style)) {
+            const match = new RegExp(name + ':[\\w,]+').exec(line);
+            if (match) style[name] = match[0];
+        }
+    }
+    return drawn;
+}
+
+test('each text group gets its own name, position and text fields', () => {
+    const {cards, templateField, ids} = createTextGroupFields(FOUR_GROUPS);
+
+    assert.deepEqual(cards().map(card => card.heading), [
+        'Upper right: Date', 'Lower right: Sun', 'Lower left: Stars', 'Upper left: Exposure',
+    ]);
+    assert.deepEqual(cards().map(card => card.root.getAttribute('data-text-group-color')), ['0', '1', '2', '3']);
+    assert.deepEqual(cards().map(card => [card.x.value, card.y.value].join()), ['-15,15', '-15,-240', '15,-120', '15,15']);
+    // Directives above the first #xy line belong to the first group.
+    assert.equal(cards()[0].text.value, '# size:30\n# anchor:ra\n# color:150,0,0\nDate');
+    assert.equal(cards()[1].text.value, 'Sun');
+    assert.equal(templateField.value, FOUR_GROUPS, 'opening the editor must not change the template');
+    assert.equal(ids['IMAGE_LABEL_TEMPLATE-full'].open, false);
+});
+
+test('styling one text group leaves every other group unchanged', () => {
+    const {cards, templateField} = createTextGroupFields(FOUR_GROUPS);
+    const before = drawnStyles(FOUR_GROUPS);
+
+    cards()[0].text.enter('# size:60\n# anchor:ma\n# color:1,2,3\nDate');
+    assert.deepEqual(drawnStyles(templateField.value), {...before, Date: 'size:60 anchor:ma color:1,2,3'});
+
+    // The last group inherits its size through the groups between them.
+    cards()[2].text.enter('# size:12\nStars');
+    assert.deepEqual(drawnStyles(templateField.value), {
+        ...before, Date: 'size:60 anchor:ma color:1,2,3', Stars: 'size:12 anchor:ra color:150,0,0',
+    });
+
+    cards()[1].remove.dispatch('click');
+    const {Sun, ...remaining} = drawnStyles(templateField.value);
+    assert.equal(Sun, undefined);
+    assert.deepEqual(remaining, {
+        Date: 'size:60 anchor:ma color:1,2,3', Stars: 'size:12 anchor:ra color:150,0,0', Exposure: before.Exposure,
+    });
+});
+
+test('text group name and position fields update only their own #xy line', () => {
+    const {cards, templateField} = createTextGroupFields(FOUR_GROUPS);
+
+    cards()[1].name.enter('Sky: {objects} (mine)');
+    cards()[1].x.enter('-40');
+    cards()[1].y.enter('');
+    assert.match(templateField.value, /^# xy:-40,-240 \(Sky objects mine\) \[Use -15,-450 for size 60\]$/m);
+    cards()[1].y.blur();
+    assert.equal(cards()[1].y.value, '-240', 'an unfinished position returns to the saved one');
+    assert.equal(cards()[1].heading, 'Sky objects mine: Sun');
+
+    // Dragging in the preview rewrites the template.
+    templateField.value = templateField.value.replace('xy:-40,-240', 'xy:-90,-300');
+    templateField.dispatch('input');
+    assert.deepEqual([cards()[1].x.value, cards()[1].y.value], ['-90', '-300']);
+    assert.equal(
+        templateField.value.replace(/^# xy:-90.*$/m, '# xy:-15,-240 (Lower Right) [Use -15,-450 for size 60]').split('\n').slice(-8).join('\n'),
+        FOUR_GROUPS.split('\n').slice(-8).join('\n'),
+    );
+});
+
+test('hidden text groups stay hidden when groups are removed, added or split', () => {
+    const {cards, disabledField, ids, templateField} = createTextGroupFields(FOUR_GROUPS, '1,3');
+
+    cards()[0].remove.dispatch('click');
+    assert.equal(disabledField.value, '0,2');
+    ids['IMAGE_LABEL_TEMPLATE-add-group'].dispatch('click');
+    assert.equal(disabledField.value, '0,2');
+    assert.equal(cards().length, 4);
+    assert.equal(drawnStyles(templateField.value)['New text'], 'size:24 anchor:la color:200,200,200');
+
+    // A # xy line typed into a field starts a group once the field loses focus.
+    const text = cards()[1].text;
+    text.enter('Stars\n# xy:5');
+    text.enter('Stars\n# xy:5,5 (Extra)\nMore');
+    assert.equal(cards().length, 4);
+    assert.equal(disabledField.value, '0,3');
+    text.blur();
+    assert.deepEqual(cards().map(card => card.heading.split(':')[0]), ['Lower right', 'Lower left', 'Extra', 'Upper left', 'New text']);
+
+    cards()[0].remove.dispatch('click');
+    assert.equal(disabledField.value, '2', 'removing a hidden group must not hide another one');
+});
+
+test('unpositioned text is edited as a single field without position settings', () => {
+    const page = createTextGroupFields('#position:bottom-left\nTemp {temp}');
+    assert.equal(page.cards().length, 1);
+    assert.equal(page.cards()[0].x, undefined);
+    assert.equal(page.cards()[0].remove.disabled, true, 'an empty template cannot be saved');
+    assert.equal(page.ids['IMAGE_LABEL_TEMPLATE-add-group'].disabled, true, 'an #xy group would cancel #position');
+    page.cards()[0].text.enter('#position:bottom-left\nTemperature {temp}');
+    assert.equal(page.templateField.value, '#position:bottom-left\nTemperature {temp}');
+    page.cards()[0].text.enter('Temperature {temp}');
+    assert.equal(page.ids['IMAGE_LABEL_TEMPLATE-add-group'].disabled, false);
+
+    const mixed = createTextGroupFields('Title\n# xy:1,1\nBody', '1');
+    mixed.cards()[0].text.enter('');
+    mixed.cards()[0].text.blur();
+    assert.deepEqual(mixed.cards().map(card => card.heading), ['Upper left: Body']);
+    assert.equal(mixed.disabledField.value, '0');
+});
+
+test('a directive on the #xy line still wins over directives above it', () => {
+    const {cards, templateField} = createTextGroupFields('# color:1,1,1\n# xy:5,5 color:2,2,2\nText');
+    cards()[0].name.enter('Renamed');
+    assert.equal(drawnStyles(templateField.value).Text, 'size:24 anchor:la color:2,2,2');
+    assert.match(templateField.value, /^# xy:5,5 \(Renamed\) color:2,2,2$/m);
+});

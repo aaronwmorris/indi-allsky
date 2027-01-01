@@ -57,6 +57,11 @@ Stacking {stack_method:s}
 
 _Note: Leave enough room for additional labels after your last entry.  indi-allsky will add additional labels such as moon mode and eclipse info at the end.  It is best to return to the upper left or right so that space is available._
 
+## Editing Text Groups
+Config > Overlays shows each `xy:` group in the template with its own name, position and text fields. Use **Add text group** and **Remove** to change how many there are. The fields are saved as one template, which you can still edit directly under **Edit all groups as one template**.
+
+In the template, size, color and anchor carry over from one group to the next. The separate fields keep groups independent: if a change would restyle the next group, that group is given its own copy of the previous setting. To change every group at once, edit the full template.
+
 ## Label Colors
 The color of the text may be changed by adding a formatted comment `color:#,#,#` The numbers are RGB color codes.  The color is persistent for all subsequent lines and can be changed as many times as you wish.
 ```

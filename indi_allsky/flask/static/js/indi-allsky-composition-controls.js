@@ -187,7 +187,7 @@
             groupPanel.appendChild(groupHeading);
             const groupHelp = document.createElement('span');
             groupHelp.className = 'tw:text-[0.7rem] tw:text-base-content/60';
-            groupHelp.textContent = 'Each color matches the group\'s box in the preview. Hidden groups keep their saved text and position. To name a group, add (Name) to the end of its # xy line.';
+            groupHelp.textContent = 'Each color matches the group\'s box in the preview. Hidden groups keep their saved text and position. To rename a group, use its Name box under Label content.';
             groupPanel.appendChild(groupHelp);
 
             let renderedGroupsKey = null;
@@ -288,6 +288,186 @@
             });
         }
 
+        initTextGroupFields(templateField, disabledField, renderedImage);
+    }
+
+    // Give each text group its own name, position and text fields. The template
+    // field stays the only saved value; these fields read from it and write to it.
+    function initTextGroupFields(templateField, disabledField, renderedImage) {
+        const container = document.getElementById('IMAGE_LABEL_TEMPLATE-groups');
+        const addButton = document.getElementById('IMAGE_LABEL_TEMPLATE-add-group');
+        const fullTemplate = document.getElementById('IMAGE_LABEL_TEMPLATE-full');
+        if (!templateField || !disabledField || !container || !addButton || !fullTemplate) return;
+
+        const textGroups = window.IndiAllSkyTextGroups;
+        const MIN_TEXT_ROWS = 4;
+        const MAX_TEXT_ROWS = 16;
+        let fields = [];
+        let cards = [];
+        let savedGroupCount = 0;
+
+        function getDefaultStyle() {
+            const size = document.getElementById('TEXT_PROPERTIES__PIL_FONT_SIZE');
+            const color = document.getElementById('TEXT_PROPERTIES__FONT_COLOR');
+            return {
+                size: 'size:' + (size && size.value || 30),
+                anchor: 'anchor:la',
+                color: 'color:' + (color && color.value || '200,200,200').replace(/\s/g, '')
+            };
+        }
+
+        // Hidden groups are saved by number, so renumber them when groups are
+        // added, removed or split by typing a # xy line into a text field.
+        function renumberHiddenGroups(index, previousSpan, change) {
+            const end = index + previousSpan;
+            disabledField.value = disabledField.value.split(',').map(function(value) {
+                return value.trim();
+            }).filter(function(value) {
+                return /^\d+$/.test(value)
+                    && (Number(value) < index + Math.min(previousSpan, previousSpan + change) || Number(value) >= end);
+            }).map(function(value) {
+                return Number(value) >= end ? Number(value) + change : Number(value);
+            }).join(',');
+            disabledField.dispatchEvent(new Event('input', {bubbles: true}));
+            disabledField.dispatchEvent(new Event('change', {bubbles: true}));
+        }
+
+        function saveFields(nextFields, index) {
+            const template = textGroups.joinFields(nextFields);
+            const groupCount = textGroups.splitFields(template).length;
+            const change = groupCount - savedGroupCount;
+            if (change) renumberHiddenGroups(index, savedGroupCount - fields.length + 1, change);
+            savedGroupCount = groupCount;
+            fields = nextFields;
+            templateField.value = template;
+            templateField.dispatchEvent(new Event('input', {bubbles: true}));
+        }
+
+        function saveField(index, replacement) {
+            saveFields(textGroups.replaceField(fields, index, replacement, getDefaultStyle()), index);
+        }
+
+        function makeElement(tagName, className, text) {
+            const element = document.createElement(tagName);
+            element.className = className;
+            if (text) element.textContent = text;
+            return element;
+        }
+
+        function makeInput(parent, labelText, type, className) {
+            const label = makeElement('label', 'tw:flex tw:flex-col tw:gap-1 ' + className);
+            label.appendChild(makeElement('span', 'tw:text-xs tw:text-base-content/60', labelText));
+            const input = makeElement('input', 'tw:input tw:input-bordered tw:input-sm tw:bg-base-100 tw:text-base-content tw:w-full');
+            input.type = type;
+            if (type === 'number') input.step = '1';
+            label.appendChild(input);
+            parent.appendChild(label);
+            return input;
+        }
+
+        function makeCard(index) {
+            const card = {root: makeElement('div', 'indi-text-group-control tw:flex tw:flex-col tw:gap-2')};
+            const header = makeElement('div', 'tw:flex tw:items-center tw:justify-between tw:gap-2');
+            card.heading = makeElement('span', 'tw:text-xs tw:font-semibold tw:text-base-content');
+            card.remove = makeElement('button', 'tw:btn tw:btn-ghost tw:btn-xs', 'Remove');
+            card.remove.type = 'button';
+            card.remove.addEventListener('click', function() {
+                saveField(index, null);
+                addButton.focus();
+            });
+            header.appendChild(card.heading);
+            header.appendChild(card.remove);
+            card.root.appendChild(header);
+
+            if (fields[index].xyLine !== null) {
+                const settings = makeElement('div', 'indi-text-group-settings');
+                card.name = makeInput(settings, 'Name', 'text', '');
+                card.x = makeInput(settings, 'X', 'number', '');
+                card.y = makeInput(settings, 'Y', 'number', '');
+                card.root.appendChild(settings);
+                card.name.addEventListener('input', function() {
+                    saveField(index, {
+                        xyLine: textGroups.setName(fields[index].xyLine, card.name.value),
+                        lines: fields[index].lines
+                    });
+                });
+                [card.x, card.y].forEach(function(input) {
+                    input.addEventListener('input', function() {
+                        if (!/^-?\d+$/.test(card.x.value) || !/^-?\d+$/.test(card.y.value)) return;
+                        saveField(index, {
+                            xyLine: textGroups.setPosition(fields[index].xyLine, card.x.value, card.y.value),
+                            lines: fields[index].lines
+                        });
+                    });
+                });
+                [card.name, card.x, card.y].forEach(function(input) { input.addEventListener('blur', render); });
+            }
+
+            card.text = makeElement('textarea', 'tw:textarea tw:textarea-bordered tw:bg-base-100 tw:text-base-content tw:w-full tw:text-xs tw:font-mono');
+            card.text.spellcheck = false;
+            card.text.setAttribute('autocapitalize', 'off');
+            card.text.addEventListener('input', function() {
+                saveField(index, {xyLine: fields[index].xyLine, lines: card.text.value.split('\n')});
+            });
+            card.text.addEventListener('blur', render);
+            card.root.appendChild(card.text);
+            return card;
+        }
+
+        function setValue(input, value) {
+            // Never move the cursor while someone is typing in the field.
+            if (input !== document.activeElement && input.value !== value) input.value = value;
+        }
+
+        function render() {
+            const nextFields = textGroups.splitFields(templateField.value);
+            const groups = textGroups.getGroups(templateField.value, renderedImage);
+            const isSameLayout = nextFields.length === cards.length && nextFields.every(function(field, index) {
+                return (field.xyLine === null) === !cards[index].x;
+            });
+            if (!isSameLayout) {
+                // A # xy line typed into a text field starts a new group. Wait until
+                // the field loses focus before splitting it.
+                if (cards.some(function(card) { return card.text === document.activeElement; })) return;
+                fields = nextFields;
+                cards = nextFields.map(function(field, index) { return makeCard(index); });
+                container.replaceChildren.apply(container, cards.map(function(card) { return card.root; }));
+            }
+            fields = nextFields;
+            savedGroupCount = fields.length;
+            // The renderer ignores #position once any #xy group exists, so adding
+            // one would move the existing text.
+            addButton.disabled = /^\s*#\s*position\s*:/im.test(templateField.value);
+            addButton.title = addButton.disabled ? 'Remove the #position line to use separate text groups.' : '';
+            cards.forEach(function(card, index) {
+                const field = fields[index];
+                const group = groups[index];
+                card.heading.textContent = group.name;
+                if (group.colorIndex !== null) card.root.setAttribute('data-text-group-color', group.colorIndex);
+                card.remove.disabled = cards.length === 1;
+                card.remove.setAttribute('aria-label', 'Remove ' + group.name);
+                card.text.setAttribute('aria-label', 'Text for ' + group.name);
+                setValue(card.text, field.lines.join('\n'));
+                card.text.rows = Math.max(MIN_TEXT_ROWS, Math.min(MAX_TEXT_ROWS, field.lines.length + 1));
+                if (!card.x) return;
+                const position = textGroups.getPosition(field.xyLine);
+                setValue(card.name, textGroups.getName(field.xyLine));
+                setValue(card.x, position.x);
+                setValue(card.y, position.y);
+                card.name.placeholder = group.name.split(':')[0];
+            });
+        }
+
+        addButton.addEventListener('click', function() {
+            const y = renderedImage.naturalHeight ? Math.round(renderedImage.naturalHeight / 2) : 300;
+            saveFields(textGroups.addField(fields, 15, y, getDefaultStyle()), fields.length - 1);
+            cards[cards.length - 1].text.focus();
+        });
+        templateField.addEventListener('input', render);
+        renderedImage.addEventListener('load', render);
+        render();
+        addButton.hidden = false;
+        fullTemplate.open = false;
     }
 
     function init() {

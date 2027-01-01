@@ -381,7 +381,7 @@
                 ? 'tw:text-xs tw:text-warning tw:mt-1'
                 : 'tw:text-xs tw:text-base-content/60 tw:mt-1';
             status.textContent = warnings.length
-                ? 'Preview note (not a save error): ' + warnings.join(' ') + ' The server is authoritative when saving.'
+                ? 'Preview note (not a save error): ' + warnings.join(' ') + ' Line numbers refer to the full template. The server is authoritative when saving.'
                 : (template.trim()
                     ? 'Template syntax check only. The server validates it when saved.'
                     : 'Enter a template to check its syntax.');
