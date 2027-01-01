@@ -965,12 +965,7 @@ class GlobalMapTest(MapServiceTestCase):
                     raise RuntimeError('private ' + self.s.identifier())
                 context = patch.object(G, 'post', side_effect=fail)
             else:
-                original = self.s._ensure
-                def fail(key, value):
-                    if key == G.RESPONSE_KEY:
-                        raise RuntimeError('evidence persistence unavailable')
-                    return original(key, value)
-                context = patch.object(self.s, '_ensure', side_effect=fail)
+                context = patch.object(db.session, 'merge', side_effect=RuntimeError('evidence persistence unavailable'))
             with context:
                 result = self.s.execute(task, **task.data['kwargs'])
             self.assertFalse(result['ok'])
@@ -1104,12 +1099,7 @@ class GlobalMapTest(MapServiceTestCase):
         task_id = self.s.enqueue('register', self.s.preview()['preview_token'])
         task = db.session.get(IndiAllSkyDbTaskQueueTable, task_id)
         task.setRunning()
-        original = self.s._ensure
-        def ensure(key, value):
-            if key == G.RESPONSE_KEY:
-                raise G.MapError('diagnostic store unavailable')
-            return original(key, value)
-        with patch.object(self.s, '_ensure', side_effect=ensure):
+        with patch.object(db.session, 'merge', side_effect=G.MapError('diagnostic store unavailable')):
             result = self.s.execute(task, **task.data['kwargs'])
         self.assertFalse(result['ok'])
         self.assertEqual(len(self.calls), 1)

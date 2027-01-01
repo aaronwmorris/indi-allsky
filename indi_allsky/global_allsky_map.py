@@ -310,7 +310,7 @@ def parse_response(text, deleting=False):
 
 
 def post(data, opener=None, record=None):
-    """One attempt; retain bounded, redacted evidence before protocol validation."""
+    """Record bounded, redacted evidence once on success or handled failure."""
     identifier = data.get('machine_id')
     req = request.Request(ENDPOINT, data=json.dumps(data).encode('utf-8'), method='POST', headers={
         'Accept': 'application/json', 'Content-Type': 'application/json',
@@ -327,9 +327,7 @@ def post(data, opener=None, record=None):
         content_type = getattr(response, 'headers', {}).get('Content-Type', '')
         evidence = {'http_status': status,
                     'content_type': _redact_response(content_type, identifier)[:256],
-                    'body': '', 'body_truncated': False, 'bytes_read': 0,
-                    'outcome': 'awaiting_body'}
-        retain(evidence)  # Even a subsequent read failure retains status/content type.
+                    'body': '', 'body_truncated': False, 'bytes_read': 0}
         try:
             body = response.read(MAX_RESPONSE + 1) or b''
         except (OSError, http.client.HTTPException) as exc:
@@ -340,9 +338,7 @@ def post(data, opener=None, record=None):
         redacted = _redact_response(text, identifier).encode('utf-8')
         evidence.update(body=redacted[:MAX_DIAGNOSTIC_BODY].decode('utf-8', errors='replace'),
                         body_truncated=len(body) > MAX_DIAGNOSTIC_BODY or len(redacted) > MAX_DIAGNOSTIC_BODY,
-                        bytes_read=len(body), response_limit_exceeded=len(body) > MAX_RESPONSE,
-                        outcome='unparsed')
-        retain(evidence)
+                        bytes_read=len(body), response_limit_exceeded=len(body) > MAX_RESPONSE)
         if http_error or status != 200:
             evidence['outcome'] = 'http_error'
             retain(evidence)
@@ -351,8 +347,10 @@ def post(data, opener=None, record=None):
             if len(body) > MAX_RESPONSE:
                 raise MapError('Map response exceeds the size limit')
             result = parse_response(text, data.get('website_url') == 'DELETE')
-        except MapError as exc:
-            evidence.update(outcome='protocol_ambiguous', protocol_error=str(exc))
+        except ValueError as exc:
+            # Integer conversion can reject excessively long decimal counts.
+            detail = str(exc) if isinstance(exc, MapError) else 'Malformed map response counts'
+            evidence.update(outcome='protocol_ambiguous', protocol_error=detail)
             retain(evidence)  # Durable before the failure is recorded by the worker.
             raise
         result['message'] = _redact_response(result['message'], identifier)
@@ -680,9 +678,8 @@ class GlobalMapService:
                     stored['body'] = stored['body'][:len(stored['body']) // 2]
                     stored['body_truncated'] = True
                     value = json.dumps(stored)
-                self._ensure(RESPONSE_KEY, '{}')
-                IndiAllSkyDbStateTable.query.filter_by(key=RESPONSE_KEY).update(
-                    {'value': value}, synchronize_session=False)
+                # Insert or update the latest evidence in the same commit as the task.
+                db.session.merge(IndiAllSkyDbStateTable(key=RESPONSE_KEY, value=value))
                 task.data = dict(task.data, response_evidence=stored)
                 db.session.commit()
             result = post(data, self.opener, record=record_response)

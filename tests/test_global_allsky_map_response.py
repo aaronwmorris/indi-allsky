@@ -4,7 +4,7 @@ import io
 import json
 import unittest
 from urllib import error
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from tests import test_global_allsky_map as fixtures
 from indi_allsky import global_allsky_map as G
 from indi_allsky.flask import db
@@ -126,18 +126,78 @@ class MapResponseTest(fixtures.MapServiceTestCase):
         self.assertTrue(records[-1]['body_read_failed'])
         self.assertEqual(records[-1]['outcome'],'transport_ambiguous')
 
-    def test_response_body_committed_before_parser_failure(self):
-        self.s.opener=lambda *a,**k:self.response(b'<html>diagnostic fixture</html>')
-        def fail_after_check(text,deleting=False):
+    def test_one_durable_response_commit_per_attempt(self):
+        def unavailable(*args, **kwargs):
+            raise error.HTTPError(G.ENDPOINT, 503, 'unavailable', {}, io.BytesIO(b'busy'))
+
+        unreadable = self.response(b'')
+        unreadable.read = Mock(side_effect=TimeoutError())
+        cases = [
+            ('success', self.open),
+            ('http_error', unavailable),
+            ('transport_ambiguous', lambda *a, **k: unreadable),
+            ('protocol_ambiguous', lambda *a, **k: self.response(b'invalid')),
+        ]
+        post = G.post
+
+        def measured_post(*args, **kwargs):
+            # Exclude the earlier claim and later registration/task commits.
+            with patch.object(db.session, 'commit', wraps=db.session.commit) as commit:
+                try:
+                    return post(*args, **kwargs)
+                finally:
+                    commits.append(commit.call_count)
+
+        for outcome, opener in cases:
+            self.now += G.MIN_INTERVAL + 1
+            self.s.opener = opener
+            commits = []
+            with self.subTest(outcome=outcome), patch.object(G, 'post', measured_post):
+                task, result = self.run_job()
+                self.assertEqual(commits, [1])
+                self.assertEqual(result['ok'], outcome == 'success')
+                db.session.expire_all()
+                evidence = task.data['response_evidence']
+                self.assertEqual(evidence['outcome'], outcome)
+                if outcome == 'protocol_ambiguous':
+                    self.assertEqual(evidence['protocol_error'], 'No terminal RETURN status in map response')
+                self.assertEqual(self.s.status()['response_evidence'], evidence)
+
+    def test_count_conversion_failure_records_only_final_diagnostic(self):
+        data = self.s._payload(self.cfg, True)
+        records = []
+        with patch.object(G, 'parse_response', side_effect=ValueError('private detail')), self.assertRaises(ValueError):
+            G.post(data, lambda *a, **k: self.response(b'RETURN UPDATED 1 5'), record=records.append)
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]['protocol_error'], 'Malformed map response counts')
+        self.assertNotIn('private detail', json.dumps(records))
+
+    def test_interrupted_body_read_leaves_claim_for_review(self):
+        self.run_job()
+        previous = self.s.status()['response_evidence']
+        self.now += G.REFRESH_SECONDS
+        task_id = self.s.schedule()
+        task = db.session.get(IndiAllSkyDbTaskQueueTable, task_id)
+        task.setRunning()
+        response = self.response(b'')
+
+        def interrupt(*args):
             self.assertFalse(db.session().in_transaction())
-            task=IndiAllSkyDbTaskQueueTable.query.order_by(IndiAllSkyDbTaskQueueTable.id.desc()).first()
-            self.assertEqual(task.data['response_evidence']['body'],text)
-            self.assertEqual(task.data['response_evidence']['outcome'],'unparsed')
-            raise G.MapError('No terminal RETURN status in map response')
-        with patch.object(G,'parse_response',side_effect=fail_after_check):
-            task,result=self.run_job()
-        self.assertEqual(task.data['response_evidence']['outcome'],'protocol_ambiguous')
-        self.assertFalse(result['ok']);self.assertTrue(self.s.state()['needs_review'])
+            raise KeyboardInterrupt
+
+        self.s.opener = lambda *a, **k: response
+        with patch.object(response, 'read', interrupt), self.assertRaises(KeyboardInterrupt):
+            self.s.execute(task, **task.data['kwargs'])
+        db.session.rollback()
+        self.assertEqual(self.s.state()['attempted_task'], task_id)
+        self.assertNotIn('response_evidence', task.data)
+        self.assertEqual(self.s.status()['response_evidence'], previous)
+        task.state = fixtures.TaskQueueState.EXPIRED
+        db.session.commit()
+        self.now += G.REFRESH_SECONDS
+        self.assertIsNone(self.s.schedule())
+        self.assertTrue(self.s.state()['needs_review'])
+        self.assertEqual(self.s.execute(task, **task.data['kwargs'])['status'], 'NOT_SENT')
 
     def test_latest_failure_survives_routine_task_cleanup(self):
         self.s.opener=lambda *a,**k:self.response(b'<html>keep after task cleanup</html>')
