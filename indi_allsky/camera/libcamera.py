@@ -1205,3 +1205,55 @@ class IndiClientLibCameraImx335(IndiClientLibCameraGeneric):
             1 : '',
         }
 
+
+class IndiClientLibCameraImx585(IndiClientLibCameraGeneric):
+
+    def __init__(self, *args, **kwargs):
+        super(IndiClientLibCameraImx585, self).__init__(*args, **kwargs)
+
+        self.ccd_device_name = 'libcamera_imx585'
+
+        self.camera_info = {
+            'width'         : 3840,
+            'height'        : 2160,
+            'pixel'         : 2.9,
+            'min_gain'      : 1.0,
+            'max_gain'      : 31.62,  # 30 dB analog; sensor allows up to ~3981 (72 dB) incl. digital
+            'min_binning'   : 1,
+            'max_binning'   : 1,
+            'min_exposure'  : 0.000035,
+            'max_exposure'  : 30.0,  # verified, likely higher
+            'cfa'           : None,  # mono
+            'bit_depth'     : 16,
+        }
+
+        self._binmode_options = {
+            1 : '',
+        }
+
+
+class IndiClientLibCameraImx585Color(IndiClientLibCameraGeneric):
+
+    def __init__(self, *args, **kwargs):
+        super(IndiClientLibCameraImx585Color, self).__init__(*args, **kwargs)
+
+        self.ccd_device_name = 'libcamera_imx585_color'
+
+        self.camera_info = {
+            'width'         : 3840,
+            'height'        : 2160,
+            'pixel'         : 2.9,
+            'min_gain'      : 1.0,
+            'max_gain'      : 31.62,  # 30 dB analog; sensor allows up to ~3981 (72 dB) incl. digital
+            'min_binning'   : 1,
+            'max_binning'   : 1,
+            'min_exposure'  : 0.000035,
+            'max_exposure'  : 30.0,  # verified, likely higher
+            'cfa'           : 'RGGB',  # unverified
+            'bit_depth'     : 16,
+        }
+
+        self._binmode_options = {
+            1 : '',
+        }
+
