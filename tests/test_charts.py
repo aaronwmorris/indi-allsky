@@ -1624,7 +1624,8 @@ def production_config_validation(configuration):
     chart_defaults = next(value for key, value in zip(defaults.value.args[0].keys, defaults.value.args[0].values)
                           if isinstance(key, ast.Constant) and key.value == 'CHARTS')
     validator = next(node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == '_validateConfig')
-    namespace = {'app': SimpleNamespace(logger=MagicMock()), 'ConfigSaveException': ConfigSaveException}
+    namespace = {'__name__': 'indi_allsky.config', '__package__': 'indi_allsky',
+                 'app': SimpleNamespace(logger=MagicMock()), 'ConfigSaveException': ConfigSaveException}
     exec(compile(ast.Module(body=[validator], type_ignores=[]), 'production-config-validation', 'exec'), namespace)
     namespace['_validateConfig'](SimpleNamespace(config=configuration, base_config={'CHARTS': ast.literal_eval(chart_defaults)}))
 

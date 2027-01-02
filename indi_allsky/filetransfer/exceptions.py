@@ -6,6 +6,10 @@ class ConnectionFailure(Exception):
     pass
 
 
+class RateLimitFailure(ConnectionFailure):
+    pass
+
+
 class TransferFailure(Exception):
     pass
 

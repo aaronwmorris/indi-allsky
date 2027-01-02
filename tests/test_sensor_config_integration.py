@@ -16,7 +16,7 @@ from flask_sqlalchemy import SQLAlchemy
 import psutil
 import pytest
 
-from indi_allsky import asi676mc, constants, sensor_slots
+from indi_allsky import asi676mc, constants, sensor_slots, syncapi_sync
 from indi_allsky.devices import sensors
 from indi_allsky.devices.exceptions import DeviceControlException, SensorException
 from indi_allsky.exceptions import ConfigSaveException
@@ -83,6 +83,8 @@ def config_endpoint(monkeypatch, tmp_path):
              for name in ('ConfigView', 'AjaxConfigView')], namespace)
     monkeypatch.setattr(psutil, 'sensors_temperatures', lambda: {}, raising=False)
     monkeypatch.setattr(psutil, 'net_if_addrs', lambda: {})
+    # Archive state lives in the application's own database, not in this schema.
+    monkeypatch.setattr(syncapi_sync, 'get_state', lambda key, default=None: default)
     app.add_url_rule('/youtube-callback', 'indi_allsky.youtube_oauth2callback_view',
                      lambda: '')
 

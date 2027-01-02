@@ -121,9 +121,11 @@ def test_endpoint_saves_validated_calibration_and_disabled_preference(endpoint):
 
 
 @pytest.fixture
-def config_store(endpoint):
+def config_store(endpoint, request):
     app, view, namespace, saved = endpoint
     path = Path(__file__).resolve().parents[3] / 'indi_allsky/config.py'
+    if path.with_name('syncapi_schedule.py').exists():
+        request.getfixturevalue('sync_env')
     tree = ast.parse(path.read_text(encoding='utf-8'))
     tree.body = [n for n in tree.body if isinstance(n, ast.ClassDef)
                  and n.name in ('IndiAllSkyConfigBase', 'IndiAllSkyConfig')]
