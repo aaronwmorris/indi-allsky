@@ -10,6 +10,7 @@ CLOUDINESS_STAR_MINIMUM_COUNT = 10
 # -12 degrees is the end of nautical twilight; consider -18 degrees
 # (astronomical night) if star counts need stricter darkness requirements.
 CLOUDINESS_STARS_MIN_SUN_ALTITUDE = -12.0
+CLOUDINESS_STARS_MIN_MOON_ALTITUDE = 0.0
 # Smooth short-term fluctuations while keeping the current measurement dominant.
 # The current reading contributes 80%; the mean of up to three prior raw readings 20%.
 CLOUDINESS_SMOOTHING_HISTORY_LENGTH = 3
