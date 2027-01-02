@@ -19,7 +19,7 @@ from .cloudiness_constants import (
     CLOUDINESS_MIN_COEFFICIENT, CLOUDINESS_MAX_COEFFICIENT, CLOUDINESS_MAX_OFFSET_C,
     CLOUDINESS_INDEX_MIN, CLOUDINESS_INDEX_MAX,
     CLOUDINESS_STARS_WEIGHT_MIN, CLOUDINESS_STARS_WEIGHT_MAX,
-    CLOUDINESS_STARS_MIN_SUN_ALTITUDE,
+    CLOUDINESS_STARS_MIN_SUN_ALTITUDE, CLOUDINESS_STARS_MIN_MOON_ALTITUDE,
 )
 
 logger = logging.getLogger('indi_allsky')
@@ -649,7 +649,7 @@ class CloudinessTracker:
                 all(not isinstance(value, bool) and math.isfinite(value)
                     for value in (sun_altitude, moon_altitude))
                 and sun_altitude <= CLOUDINESS_STARS_MIN_SUN_ALTITUDE
-                and moon_altitude < 0.0
+                and moon_altitude < CLOUDINESS_STARS_MIN_MOON_ALTITUDE
             )
         except (TypeError, ValueError, OverflowError):
             stars_are_reliable = False
