@@ -66,6 +66,7 @@ def get_fresh_sensor_value(values, read_times, index, now=None, max_age=CLOUDINE
 
     Missing timestamps, invalid values and readings older than max_age are treated as
     unavailable; zero remains a valid sensor value when it has a fresh timestamp.
+    The default 60-second age limit is a stale-data safeguard, not a polling interval.
     """
     if read_times is None:
         return None
@@ -117,7 +118,12 @@ class CloudinessCalibration:
     temp_unit: str = CLOUDINESS_DEFAULT_TEMP_UNIT
 
     def normalized_deltas(self):
-        """Return the clear delta and calibration span in Celsius, or None."""
+        """Return the clear delta and calibration span in Celsius, or None.
+
+        The clear-sky and cloudy-sky ground-to-sky differences must be separated
+        by more than 2 C. A smaller span makes the resulting index too sensitive
+        to ordinary sensor noise and small temperature variations.
+        """
         try:
             references = tuple(_display_temperature_to_celsius(float(value), self.temp_unit)
                                for value in (self.clear_sky_temp, self.cloudy_sky_temp,
@@ -534,8 +540,10 @@ def apply_cloudiness_smoothing(cloudiness_index, history):
     """Apply temporal smoothing to the current raw cloudiness index.
 
     Weight the current raw index by 80% and the mean of up to three preceding
-    valid raw indices by 20%. History contains raw values, never smoothed results,
-    so the result is not recursively filtered. Leave None or no-history values unchanged.
+    valid raw indices by 20%. This keeps the latest measurement dominant while
+    damping short-term fluctuations. History contains raw values, never smoothed
+    results, so the result is not recursively filtered. Leave None or no-history
+    values unchanged.
     Ignore non-numeric, boolean and non-finite values in the three-entry history window.
     """
     if cloudiness_index is None or not history:
