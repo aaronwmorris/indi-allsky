@@ -7,11 +7,11 @@ from indi_allsky import video
 
 
 @pytest.fixture
-def dispatch(monkeypatch):
+def dispatch(monkeypatch, tmp_path):
     model = MagicMock()
     logger = MagicMock()
     monkeypatch.setattr(video, 'IndiAllSkyDbTaskQueueTable', model)
-    monkeypatch.setattr(video, 'TaskQueueState', SimpleNamespace(QUEUED='queued'))
+    monkeypatch.setattr(video, 'TaskQueueState', SimpleNamespace(QUEUED='queued', FAILED='failed'))
     monkeypatch.setattr(video, 'TaskQueueQueue', SimpleNamespace(VIDEO='video'))
     monkeypatch.setattr(video, 'NoResultFound', LookupError)
     monkeypatch.setattr(video, 'logger', logger)
@@ -19,6 +19,8 @@ def dispatch(monkeypatch):
     task = model.query.filter.return_value.filter.return_value.filter.return_value.one.return_value
     task.id = 42
     worker = video.VideoWorker.__new__(video.VideoWorker)
+    worker.config = {'IMAGE_FOLDER': str(tmp_path)}
+    worker.activity = MagicMock()
     return worker, task, logger
 
 

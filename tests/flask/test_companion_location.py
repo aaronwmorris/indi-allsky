@@ -3,6 +3,7 @@ import ipaddress
 import math
 import socket
 from datetime import datetime, timedelta, timezone
+from functools import cached_property
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -22,7 +23,7 @@ def functions():
     names = {'cameraSetup', 'getCameraPrivacyLatLong', 'getSunSetDate',
              'companion_status', 'local_station_status', 'latest_companion_image', 'verify_admin_network', 'local_images_allowed'}
     scope = dict(archive_health=None, sensor_health=None, star_alignment=None, Path=Path, NoResultFound=NoResultFound,
-                 datetime=datetime, timedelta=timedelta, timezone=timezone, math=math,
+                 datetime=datetime, timedelta=timedelta, timezone=timezone, math=math, cached_property=cached_property,
                  ephem=ephem, request=request, abort=abort, camera_timezone=camera_timezone,
                  app=current_app, ipaddress=ipaddress, socket=socket,
                  psutil=SimpleNamespace(net_if_addrs=lambda: {}),

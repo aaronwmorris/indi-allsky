@@ -29,7 +29,7 @@ from indi_allsky.camera.libcamera import (
     IndiClientLibCameraImx678,
     IndiClientLibCameraImx335,
 )
-from indi_allsky.exceptions import BinModeException, TimeOutException
+from indi_allsky.exceptions import BinModeException, CameraException, TimeOutException
 from indi_allsky import constants
 
 
@@ -268,12 +268,20 @@ def test_set_ccd_exposure_sync_success_and_error(libcamera_client):
          patch.object(libcamera_client, '_processMetadata') as mock_proc_meta, \
          patch.object(libcamera_client, '_queueImage') as mock_queue:
         mock_proc = MagicMock()
-        mock_proc.returncode = 1
-        mock_proc.stdout.readlines.return_value = ['Error line 1', 'Error line 2']
+        mock_proc.returncode = 0
+        mock_proc.wait.side_effect = lambda **kwargs: libcamera_client.current_exposure_file_p.write_bytes(b'frame')
         mock_popen.return_value = mock_proc
 
         libcamera_client.setCcdExposure(1.0, 1.0, 1, sync=True)
         assert libcamera_client.active_exposure is False
+        mock_proc_meta.assert_called_once()
+        mock_queue.assert_called_once()
+        libcamera_client.current_exposure_file_p.unlink()
+
+        mock_proc.returncode = 1
+        with pytest.raises(CameraException, match='did not produce an image'):
+            libcamera_client.setCcdExposure(1.0, 1.0, 1, sync=True)
+        assert not libcamera_client.current_exposure_file_p.exists()
         mock_proc_meta.assert_called_once()
         mock_queue.assert_called_once()
 
@@ -288,7 +296,9 @@ def test_set_ccd_exposure_sync_timeout(libcamera_client):
             libcamera_client.setCcdExposure(1.0, 1.0, 1, sync=True, timeout=1.0)
 
 
-def test_get_ccd_exposure_status_running_and_finished(libcamera_client):
+def test_get_ccd_exposure_status_running_and_finished(libcamera_client, tmp_path):
+    libcamera_client.current_exposure_file_p = tmp_path / 'frame.jpg'
+    libcamera_client.current_exposure_file_p.write_bytes(b'frame')
     # Process running
     mock_proc = MagicMock()
     mock_proc.poll.return_value = None
@@ -316,10 +326,12 @@ def test_get_ccd_exposure_status_running_and_finished(libcamera_client):
     mock_proc.stdout.readlines.return_value = ['Capture failed']
     libcamera_client.active_exposure = True
     with patch.object(libcamera_client, '_processMetadata'), \
-         patch.object(libcamera_client, '_queueImage'):
+         patch.object(libcamera_client, '_queueImage') as mock_queue:
         ready, state = libcamera_client.getCcdExposureStatus()
         assert ready is True
-        assert state == 'READY'
+        assert state == 'ERROR'
+        assert not libcamera_client.current_exposure_file_p.exists()
+        mock_queue.assert_not_called()
 
 
 def test_process_metadata_full(libcamera_client, tmp_path):
@@ -407,6 +419,7 @@ def test_abort_ccd_exposure(libcamera_client, tmp_path):
     poll_results_kill = [None] * 10
     mock_proc2 = MagicMock()
     mock_proc2.poll.side_effect = lambda: poll_results_kill.pop(0) if poll_results_kill else 0
+    mock_proc2.wait.side_effect = [subprocess.TimeoutExpired('rpicam-still', 3), 0]
     libcamera_client.libcamera_process = mock_proc2
     libcamera_client.current_exposure_file_p = None
     libcamera_client.current_metadata_file_p = None

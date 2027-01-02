@@ -2,6 +2,7 @@ import time
 import signal
 import traceback
 import logging
+import math
 
 #from threading import Thread
 import queue
@@ -10,6 +11,10 @@ import queue
 from multiprocessing import Process
 
 from . import constants
+from .sensor_health import SensorHealth, SensorRetry
+from .sensor_slots import SENSOR_LETTERS
+
+
 from .worker_init import configure_worker_logging
 
 from .devices import generic as indi_allsky_gpios
@@ -19,6 +24,14 @@ from .devices.exceptions import SensorReadException
 from .devices.exceptions import DeviceControlException
 
 logger = logging.getLogger('indi_allsky')
+
+
+def _clear_sensor_readings(metadata, slot, values):
+    """Invalidate only this device's channels and named readings under the lock."""
+    for channel in range(slot, min(slot + metadata.get('count', 1), len(values))):
+        values[channel] = float('nan')
+    for alias in metadata.get('alias_slots', ()):
+        values[alias] = float('nan')
 
 
 def _map_sensor_readings(sensor, sensor_data, values, ambiguous_alias_slots):
@@ -72,6 +85,7 @@ class SensorWorker(Process):
         sensors_user_av,
         night_av,
         astro_av,
+        sensor_health=None,
     ):
         super(SensorWorker, self).__init__()
 
@@ -90,9 +104,13 @@ class SensorWorker(Process):
         self.gpio = None
         self.dew_heater = None
         self.fan = None
-        self.sensors = [None, None, None, None, None, None]
+        self.sensor_letters = SENSOR_LETTERS[:6]
+        self.sensors = [None] * len(self.sensor_letters)
+        self.ambiguous_alias_slots = set()
+        self.sensor_health = sensor_health if sensor_health is not None else SensorHealth()
+        self.retries = [SensorRetry() for _ in self.sensors]
 
-        self.next_run = time.time()  # run immediately
+        self.next_run = time.monotonic()  # run immediately
         self.next_run_offset = 15
 
         # dew heater
@@ -213,13 +231,13 @@ class SensorWorker(Process):
                 self.fan.deinit()
                 self.dew_heater.deinit()
 
-                for sensor in self.sensors:
-                    sensor.deinit()
+                for i in range(len(self.sensors)):
+                    self._close_sensor(i)
 
                 return
 
 
-            now = time.time()
+            now = time.monotonic()
             if not now >= self.next_run:
                 continue
 
@@ -471,77 +489,158 @@ class SensorWorker(Process):
 
 
     def init_sensors(self):
-        from .sensor_slots import initialize_sensors
+        import time
+        from .sensor_slots import initialize_sensor_slots
+        from .sensor_health import SensorRetry
 
-        self.sensors = initialize_sensors(self.config, self.night_av, self.astro_av)
+        self.sensors = []
+        self.sensor_specs = []
+        self.sensor_letters = []
+        self.retries = []
+        for letter, spec, device, failed in initialize_sensor_slots(self.config, self.night_av, self.astro_av):
+            self.sensor_letters.append(letter)
+            self.sensor_specs.append(spec)
+            self.sensors.append(device)
+            retry = SensorRetry()
+            if failed:
+                retry.retry_later(time.monotonic())
+            else:
+                retry.last_observed = time.monotonic()  # Allow the first measurement to warm up.
+            self.retries.append(retry)
+            if getattr(self, 'sensor_health', None) is not None:
+                with self.sensors_user_av.get_lock():
+                    self.sensor_health.invalidate(device.slot, spec[0].METADATA['count'])
+                    if failed:
+                        _clear_sensor_readings(spec[0].METADATA, device.slot, self.sensors_user_av)
+
+
+    def _close_sensor(self, i):
+        sensor, self.sensors[i] = self.sensors[i], None
+        if sensor is not None:
+            try:
+                sensor.deinit()
+            except Exception as exc:
+                logger.warning('%s cleanup failed: %s', getattr(sensor, 'name', self.sensor_letters[i]), exc)
+
+
+    def _write_sample(self, i, sensor, result, now):
+        if result.get('sample_disabled'):
+            with self.sensors_user_av.get_lock():
+                self.sensor_health.invalidate(sensor.slot, sensor.METADATA['count'])
+                _clear_sensor_readings(sensor.METADATA, sensor.slot, self.sensors_user_av)
+            return
+        values = []
+        for raw in result['data']:
+            try:
+                values.append(float(raw))
+            except (TypeError, ValueError, OverflowError):
+                values.append(float('nan'))
+        if not values:
+            # Some drivers deliberately return an empty cache until warmed up.
+            return
+        if len(values) > sensor.METADATA['count'] or sensor.slot + len(values) > len(self.sensors_user_av):
+            raise SensorReadException('Reading exceeds configured sensor channels')
+        # Drivers with a slower polling cadence return the previous result
+        # object between actual measurements. Its timestamp must not advance.
+        if result is self.retries[i].previous_sample:
+            return
+        fresh_for = max(60, 2 * getattr(sensor, 'next_run_offset', 0) + self.next_run_offset)
+        stamps = result.get('observed', [now] * len(values))
+        if len(stamps) != len(values):
+            raise SensorReadException('Missing per-channel measurement timestamps')
+        had_sample = False
+        with self.sensors_user_av.get_lock():
+            self.sensor_health.invalidate(sensor.slot, sensor.METADATA['count'])
+            for j, (value, stamp) in enumerate(zip(values, stamps)):
+                if not math.isfinite(value) or stamp <= 0:
+                    self.sensors_user_av[sensor.slot + j] = float('nan')
+                    continue
+                self.sensors_user_av[sensor.slot + j] = value
+                self.sensor_health.expires[sensor.slot + j] = stamp + fresh_for
+                if stamp + fresh_for > now:
+                    had_sample = True
+            if had_sample:
+                # The channel values have already been validated and written above.
+                _map_sensor_readings(sensor, dict(result, data=()), self.sensors_user_av, self.ambiguous_alias_slots)
+                # Store the timestamp of the observation, not repeated polls of
+                # async devices such as MQTT.
+                newest = max(stamp for value, stamp in zip(values, stamps)
+                             if value is not None and math.isfinite(value) and stamp > 0)
+                index = SENSOR_LETTERS.index(self.sensor_letters[i])
+                self.sensor_health.last_good[index] = int(time.time() - max(0, now - newest))
+                self.retries[i].last_observed = newest
+        self.retries[i].previous_sample = result
+        if had_sample:
+            self.retries[i].success()
 
 
     def update_sensors(self):
-        # Global aliases are only meaningful when exactly one configured sensor owns them.
+        # Count configured owners even while a driver is offline or reopening.
+        specs = getattr(self, 'sensor_specs', ())
+        drivers = [spec[0] for spec in specs] if specs else self.sensors
         alias_counts = {}
-        for configured_sensor in self.sensors:
-            for alias_slot in getattr(configured_sensor, 'METADATA', {}).get('alias_slots', ()):
-                alias_counts[alias_slot] = alias_counts.get(alias_slot, 0) + 1
-
-        ambiguous_alias_slots = {
-            slot for slot, count in alias_counts.items() if count > 1
-        }
-        if ambiguous_alias_slots:
+        for driver in drivers:
+            for alias in getattr(driver, 'METADATA', {}).get('alias_slots', ()):
+                alias_counts[alias] = alias_counts.get(alias, 0) + 1
+        self.ambiguous_alias_slots = {slot for slot, count in alias_counts.items() if count > 1}
+        if self.ambiguous_alias_slots:
             with self.sensors_user_av.get_lock():
-                for slot in ambiguous_alias_slots:
+                for slot in self.ambiguous_alias_slots:
                     self.sensors_user_av[slot] = float('nan')
 
-        # update sensor readings
-        for sensor in self.sensors:
+        errors = self._sensor_read_errors = getattr(self, '_sensor_read_errors', {})
+        for i, driver in enumerate(drivers):
+            sensor = self.sensors[i]
+            metadata = getattr(driver, 'METADATA', {})
+            if metadata.get('count') == 0:
+                continue
+            retry = self.retries[i] if specs else None
+            if retry:
+                factory, label, slot, options = specs[i]
+                if time.monotonic() < retry.next_open:
+                    continue
+            else:
+                # A pre-opened device has no constructor to retry.
+                label, slot = getattr(sensor, 'name', 'unknown'), sensor.slot
             try:
-                sensor_data = sensor.update()
-
-                read_errors = getattr(self, '_sensor_read_errors', {})
-                previous_error = read_errors.pop(id(sensor), None)
+                if retry and (sensor is None or retry.next_open):
+                    self._close_sensor(i)
+                    sensor = factory(self.config, label, self.night_av, self.astro_av, **options)
+                    sensor.slot = slot
+                    self.sensors[i] = sensor
+                    retry.next_open = 0
+                    retry.last_observed = time.monotonic()
+                result = sensor.update()
+                if getattr(self, 'sensor_health', None) is None:
+                    with self.sensors_user_av.get_lock():
+                        _map_sensor_readings(sensor, result, self.sensors_user_av, self.ambiguous_alias_slots)
+                else:
+                    completed = time.monotonic()
+                    self._write_sample(i, sensor, result, completed)
+                    if result.get('sample_disabled'):
+                        retry.last_observed = completed
+                        retry.success()
+                    elif completed - retry.last_observed > max(60, 2 * getattr(sensor, 'next_run_offset', 0) + self.next_run_offset):
+                        raise SensorReadException('No new measurement within the expected interval')
+                previous_error = errors.pop(i, None)
                 if previous_error is not None:
-                    logger.info(
-                        '[%s] Sensor read recovered after: %s',
-                        getattr(sensor, 'name', 'unknown'), previous_error,
-                    )
-
+                    logger.info('[%s] Sensor read recovered after: %s', label, previous_error)
+            except Exception as exc:
                 with self.sensors_user_av.get_lock():
-                    _map_sensor_readings(sensor, sensor_data, self.sensors_user_av, ambiguous_alias_slots)
-            except SensorReadException as e:
-                error_key = (type(e), str(e))
-                read_errors = getattr(self, '_sensor_read_errors', None)
-                if read_errors is None:
-                    read_errors = self._sensor_read_errors = {}
-                if read_errors.get(id(sensor)) != error_key:
-                    read_errors[id(sensor)] = error_key
-                    logger.exception(
-                        '[%s] SensorReadException: %s',
-                        getattr(sensor, 'name', 'unknown'), str(e),
-                    )
-                with self.sensors_user_av.get_lock():
-                    slot_count = sensor.METADATA.get('count', 1)
-                    for i in range(slot_count):
-                        self.sensors_user_av[sensor.slot + i] = float('nan')
-
-                    # Named readings live outside the sensor's configured slots.
-                    for i in sensor.METADATA.get('alias_slots', ()):
-                        if alias_counts.get(i, 0) == 1:
-                            self.sensors_user_av[i] = float('nan')
-            except OSError as e:
-                # IOError is an alias of OSError on supported Python versions.
-                logger.error('Sensor OSError: {0:s}'.format(str(e)))
-                with self.sensors_user_av.get_lock():
-                    slot_count = sensor.METADATA.get('count', 1)
-                    for i in range(slot_count):
-                        self.sensors_user_av[sensor.slot + i] = float('nan')
-
-                    # Named readings live outside the sensor's configured slots.
-                    for alias_slot in sensor.METADATA.get('alias_slots', ()):
-                        if alias_counts.get(alias_slot, 0) == 1:
-                            self.sensors_user_av[alias_slot] = float('nan')
-            except IndexError as e:
-                logger.error('Sensor slot error: {0:s}'.format(str(e)))
-            except Exception as e:
-                logger.exception('Sensor update exception on %s: %s', getattr(sensor, 'name', 'unknown'), str(e))
+                    if getattr(self, 'sensor_health', None) is not None:
+                        self.sensor_health.invalidate(slot, metadata.get('count', 1))
+                    _clear_sensor_readings(metadata, slot, self.sensors_user_av)
+                key = (type(exc), str(exc))
+                if errors.get(i) != key:
+                    errors[i] = key
+                    logger.exception('[%s] %s: %s', label, type(exc).__name__, exc)
+                if retry:
+                    retry.failures += 1
+                    if self.sensors[i] is None or retry.failures >= 3:
+                        self._close_sensor(i)
+                        retry.retry_later(time.monotonic())
+                        logger.warning('Retrying sensor %s (%s) in %ds', self.sensor_letters[i], label,
+                                       round(retry.next_open - time.monotonic()))
 
 
     def check_dew_heater_thresholds(self):

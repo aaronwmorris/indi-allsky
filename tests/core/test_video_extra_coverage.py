@@ -10,6 +10,7 @@ import cv2
 import ephem
 import numpy as np
 import pytest
+from sqlalchemy.orm import Query
 
 from indi_allsky import constants
 from indi_allsky.exceptions import TimelapseException
@@ -197,10 +198,11 @@ def test_load_asi676mc_calibration_database_oserror(video_worker, app, tmp_path)
             assert res['source_details']['missing_local_count'] == 1
 
 
-def test_timelapse_smoke_rating_value_error(video_worker, app, tmp_path):
+def test_timelapse_smoke_rating_value_error(video_worker, app, tmp_path, encoded_movie):
     """Test line 633: ValueError when converting max_smoke_rating in generateVideo()."""
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()
+        video_worker.config['TIMELAPSE_SKIP_FRAMES'] = 0
         day_date = datetime(2026, 1, 1).date()
 
         # Add an image so timelapse proceeds
@@ -235,7 +237,7 @@ def test_timelapse_smoke_rating_value_error(video_worker, app, tmp_path):
 
         with patch('sqlalchemy.orm.query.Query.first', return_value=mock_data), \
              patch('indi_allsky.video.TimelapseGenerator') as mock_tg:
-            mock_tg.return_value.generate.return_value = True
+            mock_tg.return_value.generate.side_effect = encoded_movie
             video_worker.generateVideo(task, timespec='20260101', night=True, camera_id=cam.id)
             task.setSuccess.assert_called_once()
 
@@ -526,7 +528,7 @@ def test_mini_timelapse_coverage_branches(video_worker, app, tmp_path):
             task.setSuccess.assert_called_once()
 
 
-def test_timelapse_panorama_extra_coverage(video_worker, app, tmp_path):
+def test_timelapse_panorama_extra_coverage(video_worker, app, tmp_path, encoded_movie):
     """Test lines 1374-1375, 1413-1417, 1430, 1443-1444, 1447, 1490-1492 in generatePanoramaVideo."""
     now = datetime(2026, 1, 10, 12, 0, 0)
     class MockDt(datetime):
@@ -584,12 +586,22 @@ def test_timelapse_panorama_extra_coverage(video_worker, app, tmp_path):
         video_worker.config['TIMELAPSE'] = {'USE_NIGHT_CONFIG': False}
         video_worker.config['TIMELAPSE_SKIP_FRAMES'] = 0
 
+        # Only stub the weather statistics. A blanket first() mock makes
+        # empty panorama source queries look as if they matched a frame.
+        first = Query.first
+
+        def first_or_stats(query):
+            if any(col['name'] == 'image_max_smoke_rating' for col in query.column_descriptions):
+                return mock_tl_data
+            return first(query)
+
         task = MagicMock()
-        with patch('sqlalchemy.orm.query.Query.first', return_value=mock_tl_data), \
+        with patch.object(Query, 'first', first_or_stats), \
              patch('indi_allsky.video.TimelapseGenerator') as mock_tg:
-            mock_tg.return_value.generate.return_value = True
+            mock_tg.return_value.generate.side_effect = encoded_movie
             video_worker.generatePanoramaVideo(task, timespec='20260110', night=True, camera_id=cam.id)
             task.setSuccess.assert_called_once()
+            assert mock_tg.return_value.generate.call_args.args[1] == [p_valid]
 
 
 def test_timelapse_keogram_startrail_extra_coverage(video_worker, app, tmp_path):
@@ -597,6 +609,7 @@ def test_timelapse_keogram_startrail_extra_coverage(video_worker, app, tmp_path)
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()
         day_date = datetime(2026, 1, 15).date()
+        video_worker.config['TIMELAPSE_SKIP_FRAMES'] = 0
 
         # Add images: valid, missing, empty
         f_valid = Path(video_worker.image_dir) / 'keo_valid.jpg'
@@ -644,8 +657,8 @@ def test_timelapse_keogram_startrail_extra_coverage(video_worker, app, tmp_path)
         mock_thumb.fileSize = 50
 
         with patch('sqlalchemy.orm.query.Query.first', return_value=mock_img_data), \
-             patch('indi_allsky.video.KeogramGenerator') as mock_kg_cls, \
-             patch('indi_allsky.video.StarTrailGenerator') as mock_stg_cls, \
+             patch('indi_allsky.keogram.KeogramGenerator') as mock_kg_cls, \
+             patch('indi_allsky.starTrails.StarTrailGenerator') as mock_stg_cls, \
              patch('indi_allsky.video.TimelapseGenerator') as mock_tg_cls, \
              patch.object(video_worker._miscDb, 'addThumbnail', return_value=mock_thumb), \
              patch.object(video_worker._miscUpload, 'syncapi_thumbnail'), \
@@ -761,7 +774,8 @@ def test_allsky_map_ping_db_notify_invoked(video_worker, app):
             task.setSuccess.assert_called_once()
 
 
-def test_expire_data_sessions_expired_info(video_worker, app):
+def test_expire_data_sessions_expired_info(video_worker, app, writable_archive):
+    writable_archive(video_worker)
     """Test line 2618: calibration_session_count > 0 logs info."""
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()
@@ -787,7 +801,8 @@ def test_video_worker_signals_and_missing_task(video_worker, app):
         video_worker.processTask({'task_id': 999999})
 
 
-def test_expire_data_rmdir_exceptions(video_worker, app):
+def test_expire_data_rmdir_exceptions(video_worker, app, writable_archive):
+    writable_archive(video_worker)
     """Test lines 2598-2601: PermissionError and OSError on rmdir."""
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()

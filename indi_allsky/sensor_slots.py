@@ -90,47 +90,46 @@ def _resolve_sensor_assignment(letter, defaults, settings, classname):
         return sensor_slot_index(defaults['USER_VAR_SLOT']), None
 
 
-def _initialize_sensor_driver(config, letter, defaults, settings, classname, night_av, astro_av):
-    """Initialize the requested driver, or use the simulator if it cannot be loaded."""
-    from .devices import sensors
-    from .devices.exceptions import DeviceControlException, SensorException
+def initialize_sensor_slots(config, night_av, astro_av):
+    """Yield the letter, validated driver arguments and opened device together.
 
-    if not classname:
-        return sensors.sensor_simulator(config, defaults['LABEL'], night_av, astro_av)
-
-    try:
-        sensor_class = getattr(sensors, classname)
-        sensor_reading_count(sensor_class)
-        return sensor_class(
-            config, settings.get(letter + '_LABEL', defaults['LABEL']), night_av, astro_av,
-            pin_1_name=settings.get(letter + '_PIN_1', 'notdefined'),
-            pin_2_name=settings.get(letter + '_PIN_2', 'notdefined'),
-            i2c_address=settings.get(letter + '_I2C_ADDRESS', defaults['I2C_ADDRESS']),
-        )
-    except (AttributeError, ValueError, DeviceControlException, SensorException) as e:
-        logger.error('Error initializing sensor %s: %s', letter, str(e))
-        return sensors.sensor_simulator(config, defaults['LABEL'], night_av, astro_av)
-
-
-def initialize_sensors(config, night_av, astro_av):
-    """Build the runtime sensor list in letter order.
-
-    A-F retain their historical simulator entries when unconfigured. G-Z are
-    opt-in and are skipped until a driver is selected. Each configured entry gets
-    its resolved slot before it is exposed to the sensor worker.
+    Keep the real driver available for a retry if opening hardware fails. A
+    removed driver or invalid assignment has no safe target to retry.
     """
-    devices = []
+    from .devices import sensors
+
     settings = config.get('TEMP_SENSOR', {})
     for letter, defaults in SENSOR_DEFAULTS.items():
         classname = settings.get(letter + '_CLASSNAME')
         if not classname and letter > 'F':
             continue
+        slot, classname = _resolve_sensor_assignment(letter, defaults, settings, classname)
+        spec = (sensors.sensor_simulator, defaults['LABEL'], slot, {})
+        failed = False
+        if classname:
+            try:
+                factory = getattr(sensors, classname)
+                sensor_reading_count(factory)
+            except (TypeError, AttributeError, ValueError) as exc:
+                logger.error('Error initializing sensor %s: %s', letter, exc)
+            else:
+                spec = (factory, settings.get(letter + '_LABEL', defaults['LABEL']), slot, dict(
+                    pin_1_name=settings.get(letter + '_PIN_1', 'notdefined'),
+                    pin_2_name=settings.get(letter + '_PIN_2', 'notdefined'),
+                    i2c_address=settings.get(letter + '_I2C_ADDRESS', defaults['I2C_ADDRESS']),
+                ))
 
-        slot, resolved_classname = _resolve_sensor_assignment(letter, defaults, settings, classname)
-        sensor = _initialize_sensor_driver(
-            config, letter, defaults, settings, resolved_classname, night_av, astro_av,
-        )
-
+        factory, label, slot, options = spec
+        try:
+            sensor = factory(config, label, night_av, astro_av, **options)
+        except Exception as exc:
+            logger.error('Error initializing sensor %s: %s', letter, exc)
+            sensor = sensors.sensor_simulator(config, defaults['LABEL'], night_av, astro_av)
+            failed = True
         sensor.slot = slot
-        devices.append(sensor)
-    return devices
+        yield letter, spec, sensor, failed
+
+
+def initialize_sensors(config, night_av, astro_av):
+    """Keep A-F placeholders and include only configured G-Z devices."""
+    return [device for _, _, device, _ in initialize_sensor_slots(config, night_av, astro_av)]

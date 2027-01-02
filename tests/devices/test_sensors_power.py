@@ -315,14 +315,8 @@ def test_ups_hat_waveshare_e():
                     0x78, 0x00,
                     0x00, 0x00,
                 ])
-            elif reg == 0x30:  # Cells (4000, 4000, 0, 0)
-                # 4000 = 0x0FA0 -> [0xA0, 0x0F]
-                in_buf[0:8] = bytearray([
-                    0xA0, 0x0F,
-                    0xA0, 0x0F,
-                    0x00, 0x00,
-                    0x00, 0x00,
-                ])
+            elif reg == 0x30:  # Four valid 4000 mV cells
+                in_buf[0:8] = bytearray([0xA0, 0x0F] * 4)
 
         mock_device.write_then_readinto.side_effect = fake_write_then_readinto
 
@@ -341,8 +335,17 @@ def test_ups_hat_waveshare_e():
         assert data['data'][9] == 0.0     # Time to full min
         assert data['data'][10] == 4000.0 # Cell 1
         assert data['data'][11] == 4000.0 # Cell 2
-        assert data['data'][12] == 0.0    # Cell 3
-        assert data['data'][13] == 0.0    # Cell 4
+        assert data['data'][12] == 4000.0 # Cell 3
+        assert data['data'][13] == 4000.0 # Cell 4
+
+        def missing_cells(out_buf, in_buf, out_end=1):
+            fake_write_then_readinto(out_buf, in_buf, out_end)
+            if out_buf[0] == 0x30:
+                in_buf[4:8] = bytes(4)
+
+        mock_device.write_then_readinto.side_effect = missing_cells
+        with pytest.raises(SensorReadException, match='Invalid UPS cell voltage'):
+            sensor.update()
 
         # Test other status bits: BIT_CHG, BIT_DIS, IDLE
         def status_chg(out_buf, in_buf, out_end=1):

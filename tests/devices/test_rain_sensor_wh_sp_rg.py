@@ -409,7 +409,7 @@ def test_rain_aliases_render_in_web_status(metadata, expected):
                              binmode=1, temp=0.0, adu=0.0, sqm=0.0, stars=0,
                              detections=0, process_elapsed=0.0)
              if metadata is not None else None)
-    view = SimpleNamespace(latest_image_entry=image, cardinal_directions=('N', 'N'),
+    view = SimpleNamespace(local_indi_allsky=False, latest_image_entry=image, cardinal_directions=('N', 'N'),
                            indi_allsky_config={'WEB_STATUS_TEMPLATE': '{rain_rate:0.1f} / {rain_24h:0.1f}'})
     assert namespace['get_status_text'](view, namespace['get_image_data'](view)) == f'<div>{expected}</div>'
 

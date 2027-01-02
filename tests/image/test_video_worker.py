@@ -46,6 +46,7 @@ def video_worker_fixture(app, base_config, tmp_path):
         config['LOCATION_LONGITUDE'] = 138.6007
         config['LOCATION_ELEVATION'] = 50
         config['IMAGE_DIR'] = str(tmp_path / 'images')
+        config['IMAGE_FOLDER'] = config['IMAGE_DIR']
         config['VARLIB_FOLDER'] = str(tmp_path / 'varlib')
         config['FILETRANSFER'] = {'UPLOAD_IMAGE': False}
         Path(config['IMAGE_DIR']).mkdir(parents=True, exist_ok=True)
@@ -181,7 +182,8 @@ def test_video_worker_send_allsky_map_ping(video_worker_fixture, app):
             mock_task.setRunning.assert_called_once()
 
 
-def test_video_worker_expire_data(video_worker_fixture, app):
+def test_video_worker_expire_data(video_worker_fixture, app, writable_archive):
+    writable_archive(video_worker_fixture)
     worker = video_worker_fixture
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()

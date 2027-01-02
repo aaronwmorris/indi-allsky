@@ -107,10 +107,9 @@ def test_sensor_slots_cleared_on_exception():
     )
 
     # Instantiate minimal sensor manager
-    mgr = SimpleNamespace(
-        sensors=[mock_sensor],
-        sensors_user_av=sensors_user_av,
-    )
+    mgr = SensorWorker(0, {}, None, None, None, sensors_user_av, [0], [0])
+    mgr.sensor_specs = [(mock_sensor, 'A', 10, {})]
+    mgr.sensors[0] = mock_sensor
 
     # Call update_sensors logic directly
     SensorWorker.update_sensors(mgr)

@@ -128,7 +128,7 @@ def config_store(endpoint):
     tree.body = [n for n in tree.body if isinstance(n, ast.ClassDef)
                  and n.name in ('IndiAllSkyConfigBase', 'IndiAllSkyConfig')]
     scope = dict(__name__='indi_allsky.config', __package__='indi_allsky',
-                 OrderedDict=OrderedDict, Path=Path, app=app, datetime=datetime,
+                 OrderedDict=OrderedDict, Path=Path, app=app, datetime=datetime, deepcopy=deepcopy,
                  timezone=timezone, ConfigSaveException=ConfigSaveException,
                  IndiAllSkyDbUserTable=MagicMock(), SENSOR_DEFAULTS=SENSOR_DEFAULTS)
     exec(compile(tree, str(path), 'exec'), scope)

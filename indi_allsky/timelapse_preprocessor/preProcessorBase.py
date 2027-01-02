@@ -8,6 +8,7 @@ class PreProcessorBase(object):
 
     def __init__(self, *args, **kwargs):
         self.config = args[0]
+        self.activity = kwargs.get('activity')
 
 
         self._seqfolder = None

@@ -161,8 +161,7 @@ def test_ecowitt_full_valid_response():
 
 
 def test_sensor_worker_exception_resilience():
-    worker = MagicMock()
-    worker.sensors_user_av = Array(ctypes.c_float, 100)
+    worker = SensorWorker(0, {}, None, None, None, Array(ctypes.c_float, 100), [0], [0])
 
     # Sensor A fails with KeyError as in Discussion #3313
     failing_sensor = MagicMock()
@@ -177,6 +176,10 @@ def test_sensor_worker_exception_resilience():
         'data': (22.5, 45.0),
     }
 
+    failing_sensor.slot = 20
+    failing_sensor.METADATA = working_sensor.METADATA = {'count': 2}
+    working_sensor.next_run_offset = 0
+    worker.sensor_specs = [(failing_sensor, 'A', 20, {}), (working_sensor, 'B', 10, {})]
     worker.sensors = [failing_sensor, working_sensor]
 
     # Execute update_sensors — should catch exception and not crash

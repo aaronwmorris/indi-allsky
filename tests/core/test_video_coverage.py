@@ -375,10 +375,11 @@ def test_generate_video_validation(test_worker, app):
         worker.config['FFMPEG_CODEC'] = 'libx264'
 
 
-def test_generate_video_existing_entry_overwrite(test_worker, app, tmp_path):
+def test_generate_video_existing_entry_overwrite(test_worker, app, tmp_path, encoded_movie, keogram_source):
     worker = test_worker
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()
+        worker.config['TIMELAPSE_SKIP_FRAMES'] = 0
         day_date = datetime(2026, 1, 1).date()
 
         # Add existing video
@@ -398,18 +399,20 @@ def test_generate_video_existing_entry_overwrite(test_worker, app, tmp_path):
         task.setFailed.assert_called_with('Timelapse already exists, overwrite not permitted')
 
         # Overwrite enabled
+        keogram_source(worker, cam, day_date)
         worker.config['TIMELAPSE_OVERWRITE'] = True
         task.reset_mock()
         with patch('indi_allsky.video.TimelapseGenerator') as mock_tg:
-            mock_tg.return_value.generate.return_value = True
+            mock_tg.return_value.generate.side_effect = encoded_movie
             worker.generateVideo(task, timespec='20260101', night=True, camera_id=cam.id)
             task.setSuccess.assert_called_once()
 
 
-def test_generate_video_success_and_timelapse_exception(test_worker, app, tmp_path):
+def test_generate_video_success_and_timelapse_exception(test_worker, app, tmp_path, encoded_movie):
     worker = test_worker
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()
+        worker.config['TIMELAPSE_SKIP_FRAMES'] = 0
         day_date = datetime(2026, 1, 2).date()
 
         # Add some images
@@ -445,7 +448,7 @@ def test_generate_video_success_and_timelapse_exception(test_worker, app, tmp_pa
         with patch('indi_allsky.video.TimelapseGenerator') as mock_tg:
             mock_tg.return_value.generate.side_effect = TimelapseException("Encoding error")
             worker.generateVideo(task, timespec='20260102', night=False, camera_id=cam.id)
-            assert "Failed to generate timelapse" in task.setFailed.call_args[0][0]
+            assert "Encoding error" in task.setFailed.call_args[0][0]
 
         # Success path
         task.reset_mock()
@@ -454,7 +457,7 @@ def test_generate_video_success_and_timelapse_exception(test_worker, app, tmp_pa
              patch.object(worker._miscUpload, 's3_upload_video') as mock_s3, \
              patch.object(worker._miscUpload, 'upload_video') as mock_up, \
              patch.object(worker._miscUpload, 'youtube_upload_video') as mock_yt:
-            mock_tg.return_value.generate.return_value = True
+            mock_tg.return_value.generate.side_effect = encoded_movie
             worker.generateVideo(task, timespec='20260102', night=False, camera_id=cam.id)
             task.setSuccess.assert_called_once()
             mock_sync.assert_called_once()
@@ -624,10 +627,11 @@ def test_generate_mini_video_panorama_flow(test_worker, app, tmp_path):
 # 5. generatePanoramaVideo
 # --------------------------------------------------------------------------
 
-def test_generate_panorama_video(test_worker, app, tmp_path):
+def test_generate_panorama_video(test_worker, app, tmp_path, encoded_movie, keogram_source):
     worker = test_worker
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()
+        worker.config['TIMELAPSE_SKIP_FRAMES'] = 0
         day_date = datetime(2026, 1, 3).date()
 
         task = MagicMock()
@@ -655,9 +659,10 @@ def test_generate_panorama_video(test_worker, app, tmp_path):
         task.reset_mock()
         worker.config['TIMELAPSE_OVERWRITE'] = False
         worker.generatePanoramaVideo(task, timespec='20260103', night=True, camera_id=cam.id)
-        task.setFailed.assert_called_with('Panorama Timelapse already exists, overwrite not permitted')
+        task.setFailed.assert_called_with('Panorama timelapse already exists, overwrite not permitted')
 
         # Overwrite enabled & success
+        keogram_source(worker, cam, day_date, panorama=True)
         worker.config['TIMELAPSE_OVERWRITE'] = True
         task.reset_mock()
         with patch('indi_allsky.video.TimelapseGenerator') as mock_tg, \
@@ -665,7 +670,7 @@ def test_generate_panorama_video(test_worker, app, tmp_path):
              patch.object(worker._miscUpload, 's3_upload_panorama_video'), \
              patch.object(worker._miscUpload, 'upload_panorama_video'), \
              patch.object(worker._miscUpload, 'youtube_upload_panorama_video'):
-            mock_tg.return_value.generate.return_value = True
+            mock_tg.return_value.generate.side_effect = encoded_movie
             worker.generatePanoramaVideo(task, timespec='20260103', night=True, camera_id=cam.id)
             task.setSuccess.assert_called_once()
 
@@ -676,7 +681,7 @@ def test_generate_panorama_video(test_worker, app, tmp_path):
 # 6. generateKeogramStarTrails
 # --------------------------------------------------------------------------
 
-def test_generate_keogram_startrails_validation_and_overwrite(test_worker, app):
+def test_generate_keogram_startrails_validation_and_overwrite(test_worker, app, keogram_source):
     worker = test_worker
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()
@@ -702,6 +707,7 @@ def test_generate_keogram_startrails_validation_and_overwrite(test_worker, app):
         db.session.commit()
 
         task.reset_mock()
+        keogram_source(worker, cam, day_date)
         worker.config['TIMELAPSE_OVERWRITE'] = False
         worker.generateKeogramStarTrails(task, timespec='20260104', night=True, camera_id=cam.id)
         assert 'already exists, overwrite not permitted' in task.setFailed.call_args[0][0]
@@ -712,6 +718,7 @@ def test_generate_keogram_startrails_day_and_night(test_worker, app, tmp_path):
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()
         day_date = datetime(2026, 1, 5).date()
+        worker.config['TIMELAPSE_SKIP_FRAMES'] = 0
         worker.config['TIMELAPSE_OVERWRITE'] = True
         worker.config['STARTRAILS_MOONMODE_THOLD'] = True
         worker.config['NIGHT_MOONMODE_ALT_DEG'] = 10.0
@@ -729,13 +736,16 @@ def test_generate_keogram_startrails_day_and_night(test_worker, app, tmp_path):
         cv2.imwrite(str(tif_file), img_mat)
 
         now = datetime(2026, 1, 5, 22, 0, 0)
-        for idx, f in enumerate([jpg_file, png_file, tif_file]):
+        # Include a real daytime source as well as the three night exposures.
+        day_file = tmp_path / 'day.png'
+        cv2.imwrite(str(day_file), img_mat)
+        for idx, f in enumerate([jpg_file, png_file, tif_file, day_file]):
             img_entry = IndiAllSkyDbImageTable(
                 camera_id=cam.id,
                 filename=str(f),
                 dayDate=day_date,
                 createDate=now + timedelta(minutes=idx),
-                night=True,
+                night=f != day_file,
                 exclude=False,
                 binmode=1,
                 exposure=1.0,
@@ -750,8 +760,8 @@ def test_generate_keogram_startrails_day_and_night(test_worker, app, tmp_path):
         mock_thumb.fileSize = 100
 
         task = MagicMock()
-        with patch('indi_allsky.video.KeogramGenerator') as mock_kg_cls, \
-             patch('indi_allsky.video.StarTrailGenerator') as mock_stg_cls, \
+        with patch('indi_allsky.keogram.KeogramGenerator') as mock_kg_cls, \
+             patch('indi_allsky.starTrails.StarTrailGenerator') as mock_stg_cls, \
              patch('indi_allsky.video.TimelapseGenerator') as mock_tg_cls, \
              patch.object(worker._miscDb, 'addThumbnail', return_value=mock_thumb), \
              patch.object(worker._miscUpload, 'syncapi_thumbnail'), \
@@ -769,7 +779,7 @@ def test_generate_keogram_startrails_day_and_night(test_worker, app, tmp_path):
 
             mock_kg = mock_kg_cls.return_value
             mock_kg.shape = (50, 100, 3)
-            mock_kg.processImage.side_effect = [None, KeogramMismatchException("Mismatch"), None]
+            mock_kg.processImage.side_effect = [None, KeogramMismatchException("Mismatch"), None, None]
 
             mock_stg = mock_stg_cls.return_value
             mock_stg.shape = (50, 50, 3)
@@ -840,7 +850,8 @@ def test_upload_allsky_end_of_night(test_worker, app, tmp_path):
 # 8. expireData & _deleteAssets & folder handling
 # --------------------------------------------------------------------------
 
-def test_delete_assets_and_expire_data_error_handling(test_worker, app, tmp_path):
+def test_delete_assets_and_expire_data_error_handling(test_worker, app, tmp_path, writable_archive):
+    writable_archive(test_worker)
     worker = test_worker
     with app.app_context():
         cam = IndiAllSkyDbCameraTable.query.first()

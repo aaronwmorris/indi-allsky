@@ -353,8 +353,9 @@ def test_as3935_sparkfun_update_and_callback():
     mock_gpio = MagicMock()
     mock_rpi.GPIO = mock_gpio
     with patch.dict(sys.modules, {'RPi': mock_rpi, 'RPi.GPIO': mock_gpio}):
+        sensor._interrupt_gpio = 17
         sensor.deinit()
-        mock_gpio.cleanup.assert_called_once()
+        mock_gpio.cleanup.assert_called_once_with(17)
 
 
 def test_as3935_sparkfun_i2c_init():

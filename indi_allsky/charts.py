@@ -6,6 +6,8 @@ import logging
 from collections import OrderedDict, deque
 from threading import RLock
 
+from .sensor_health import EXTERNAL_SLOT_BITS, custom_chart_values
+
 
 logger = logging.getLogger('indi_allsky')
 _reported_layout_warnings = set()
@@ -537,6 +539,19 @@ def chart_editor_context(config, camera_data, source_choices):
     }
 
 
+def chart_data_columns(image_model, sources):
+    """Fetch validity only for charts that include external sensor channels."""
+    columns = []
+    if any(source in EXTERNAL_SLOT_BITS for source in sources):
+        sources = (*sources, 'sensor_valid_mask')
+    for index, source in enumerate(sources):
+        label = 'chart_data_{0}'.format(index)
+        value = image_model.data[source]
+        column = value.as_integer() if source == 'sensor_valid_mask' else value.as_float()
+        columns.append((source, label, column.label(label)))
+    return columns
+
+
 def _iter_chart_source_values(reading, sources, temperature_display):
     """Yield shared source values for browser and saved-image chart renderers.
 
@@ -546,7 +561,7 @@ def _iter_chart_source_values(reading, sources, temperature_display):
     historical browser-chart lookup behaviour.
     """
     metadata = reading.data or {}
-    for source in sources:
+    for source, value in zip(sources, custom_chart_values(metadata, sources)):
         if source == 'jsqm':
             value = reading.jsqm
         elif source == 'stars':
@@ -566,8 +581,6 @@ def _iter_chart_source_values(reading, sources, temperature_display):
             value = reading.gain
         elif source == 'detection':
             value = int(reading.detections > 0) if reading.detections is not None else None
-        else:
-            value = metadata.get(source)
         yield source, value
 
 
@@ -630,7 +643,7 @@ def capture_chart_metadata(config, i_ref, camera_sqm_raw_mag, sensors_temp, sens
 
 
 def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_temp, sensors_user,
-                          image_model, label_bounds=()):
+                          image_model, label_bounds=(), sensor_health=None):
     """Overlay configured history charts on the current capture when enabled.
 
     A per-camera rolling cache avoids rereading the full history window for every
@@ -666,11 +679,7 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
             cached_readings['database_cursor'],
         ) if cached_readings and cached_readings['database_cursor'] else history_start
 
-        data_columns = [
-            (source, 'chart_data_{0}'.format(index),
-             image_model.data[source].as_float().label('chart_data_{0}'.format(index)))
-            for index, source in enumerate(data_sources)
-        ]
+        data_columns = chart_data_columns(image_model, data_sources)
         history_query = image_model.query.with_entities(
             image_model.createDate,
             image_model.sqm.label('jsqm'),
@@ -736,6 +745,10 @@ def render_capture_charts(image_processor, config, i_ref, camera_data, sensors_t
                 config, i_ref, image_processor.camera_sqm_raw_mag, sensors_temp, sensors_user,
             ),
         )
+        if sensor_health is not None:
+            import time
+            with sensors_user.get_lock():
+                current_reading.data.update(sensor_health.metadata(time.monotonic()))
         readings = _capture_chart_history_cache.update(
             i_ref.camera_id, cache_signature, history_start, new_readings, current_reading,
             last_database_date,

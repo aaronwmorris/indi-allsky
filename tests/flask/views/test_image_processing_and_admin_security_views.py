@@ -184,7 +184,9 @@ def test_nonlocal_images_and_daytime_capture_branches(flask_app, config_db, tmp_
                     res_data = view.get_objects()
                     assert res_data["latest_image"]["url"] is None
 
-                    # Daytime capture enabled without save, admin bypass
+                    # Admin access is evaluated per request on a fresh view.
+                    view.__dict__.pop("live_file_allowed", None)
+                    view.__dict__.pop("local_images_allowed", None)
                     with patch.object(view, "verify_admin_network", return_value=True):
                         res_data = view.get_objects()
                         assert "latest.jpg" in res_data["latest_image"]["url"]

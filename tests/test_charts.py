@@ -2,6 +2,8 @@ import pytest
 import ast
 import json
 import logging
+import math
+from copy import deepcopy
 from contextlib import contextmanager
 from datetime import datetime
 from datetime import timedelta
@@ -9,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-from indi_allsky.charts import BUILTIN_CHARTS, chart_definitions, chart_value, custom_charts, validate_custom_charts
+from indi_allsky.charts import BUILTIN_CHARTS, chart_data_columns, chart_definitions, chart_value, custom_charts, validate_custom_charts
 from indi_allsky.charts import chart_configuration, validate_chart_configuration
 from indi_allsky.charts import chart_editor_context, chart_overlay_context, chart_page_context
 from indi_allsky.charts import migrate_chart_configuration, chart_metadata
@@ -57,6 +59,9 @@ def production_chart_handler(config, readings, args, camera=None, latest_image=N
         def as_float(self):
             return self
 
+        def as_integer(self):
+            return self
+
         def label(self, name):
             return self
 
@@ -68,7 +73,7 @@ def production_chart_handler(config, readings, args, camera=None, latest_image=N
     chart_logger = MagicMock()
     namespace = {'request': SimpleNamespace(args=args), 'datetime': datetime, 'timedelta': timedelta,
                  'IndiAllSkyDbImageTable': image, 'IndiAllSkyDbCameraTable': SimpleNamespace(id=column('camera_id')),
-                 'and_': and_, 'func': func, 'BUILTIN_CHARTS': BUILTIN_CHARTS,
+                 'and_': and_, 'func': func, 'BUILTIN_CHARTS': BUILTIN_CHARTS, 'chart_data_columns': chart_data_columns,
                  'build_chart_data': build_chart_data, 'chart_definitions': chart_definitions,
                  'chart_configuration': chart_configuration,
                  'app': SimpleNamespace(logger=chart_logger)}
@@ -93,6 +98,9 @@ def test_render_capture_charts_queries_only_rows_after_cached_capture(monkeypatc
             return Column(name)
 
         def as_float(self):
+            return self
+
+        def as_integer(self):
             return self
 
         def __eq__(self, value):
@@ -336,7 +344,7 @@ def test_production_config_load_and_save_migrate_legacy_charts():
     owner = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'IndiAllSkyConfig')
     methods = [node for node in owner.body if isinstance(node, ast.FunctionDef) and node.name in ('__init__', 'save')]
     database = MagicMock()
-    namespace = {'__name__': 'indi_allsky.config', 'Path': Path, 'IndiAllSkyDbUserTable': database}
+    namespace = {'__name__': 'indi_allsky.config', 'deepcopy': deepcopy, 'Path': Path, 'IndiAllSkyDbUserTable': database}
     exec(compile(ast.Module(body=methods, type_ignores=[]), 'production-chart-migration', 'exec'), namespace)
     legacy = {'CHARTS': {'CUSTOM_SLOT_1': 'sensor_user_25', 'VISIBLE_IDS': ['custom_1'],
                          'OVERLAY_IDS': ['custom_1'], 'SAVED_IMAGE_IDS': ['custom_1']}}
@@ -385,7 +393,7 @@ def test_unsaved_bad_legacy_slot_warns_once_across_config_reloads_until_saved(ca
     tree = ast.parse((ROOT / 'indi_allsky/config.py').read_text(encoding='utf-8'))
     owner = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'IndiAllSkyConfig')
     methods = [node for node in owner.body if isinstance(node, ast.FunctionDef) and node.name in ('__init__', 'save')]
-    namespace = {'__name__': 'indi_allsky.config', 'Path': Path, 'IndiAllSkyDbUserTable': MagicMock()}
+    namespace = {'__name__': 'indi_allsky.config', 'deepcopy': deepcopy, 'Path': Path, 'IndiAllSkyDbUserTable': MagicMock()}
     exec(compile(ast.Module(body=methods, type_ignores=[]), 'production-chart-reload', 'exec'), namespace)
     stored = [{'CHARTS': {'CUSTOM_SLOT_2': 'removed_sensor', 'CUSTOM_SLOT_3_MIN': 'cold'}}]
 
@@ -1008,7 +1016,7 @@ def saved_chart_worker():
                  'constants': constants, 'logger': MagicMock(),
                  'deque': deque, '_capture_chart_history_cache': _CaptureChartHistoryCache(),
                  'chart_configuration': chart_configuration, 'chart_definitions': chart_definitions,
-                 'BUILTIN_CHARTS': BUILTIN_CHARTS,
+                 'BUILTIN_CHARTS': BUILTIN_CHARTS, 'chart_data_columns': chart_data_columns,
                  'render_saved_charts': renderer,
                  'cv2': cv2, 'errno': errno, 'fcntl': fcntl, 'tempfile': tempfile, 'shutil': shutil,
                  'os': __import__('os'), 'Path': Path, 'Image': Image}
@@ -1027,7 +1035,7 @@ def saved_chart_worker():
     assert calls['save_longterm_keogram_data'] < calls['label_image'] < calls['render_capture_charts'] < calls['write_img']
     statements = next(node.body for node in ast.walk(process_image) if isinstance(node, ast.If)
                       and isinstance(node.test, ast.Name) and node.test.id == 'new_filename')
-    metadata_statements = [node for node in statements if isinstance(node, ast.For) or (
+    metadata_statements = [node for node in statements if isinstance(node, (ast.For, ast.With)) or (
         isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == 'image_add_data' for target in node.targets)
     ) or (isinstance(node, ast.If) and isinstance(node.test, ast.Attribute) and node.test.attr == 'chart_label_bounds')]
     metadata_code = compile(ast.Module(body=metadata_statements, type_ignores=[]), 'production-capture-metadata', 'exec')
@@ -1036,7 +1044,9 @@ def saved_chart_worker():
                           **{key: 0 for key in ('uptime', 'kpindex', 'ovation_max', 'aurora_mag_bt',
                             'aurora_mag_gsm_bz', 'aurora_plasma_density', 'aurora_plasma_speed',
                             'aurora_plasma_temp', 'aurora_n_hemi_gw', 'aurora_s_hemi_gw')})
-    worker = SimpleNamespace(config={}, sensors_temp_av=[10.0] * 60, sensors_user_av=list(range(110)),
+    from multiprocessing import Array
+    worker = SimpleNamespace(config={}, sensors_temp_av=[10.0] * 60, sensors_user_av=Array('d', range(110)),
+                             sensor_health=None,
                              image_processor=SimpleNamespace(image=numpy.full((480, 640, 3), 120, dtype=numpy.uint8),
                                                              camera_sqm_raw_mag=21.3),
                              label_bounds=[],
@@ -1044,7 +1054,7 @@ def saved_chart_worker():
                              logger=namespace['logger'])
     def capture_metadata(ref):
         worker.image_processor.chart_label_bounds = worker.label_bounds
-        values = {'self': worker, 'i_ref': ref, 'label_bounds': worker.label_bounds}
+        values = {'self': worker, 'i_ref': ref, 'label_bounds': worker.label_bounds, 'math': math}
         exec(metadata_code, values)
         return values['image_add_data']
     worker.get_image_metadata = capture_metadata
@@ -1448,7 +1458,7 @@ def test_production_endpoint_handles_dynamic_series_and_optional_histogram(histo
     assert response['message'] == ''
     assert query.first.call_count == int(histogram)
     assert query.with_entities.called  # Only the scalar chart columns are loaded.
-    assert query.data_projection.keys == ['sensor_user_0', 'sensor_user_11']
+    assert query.data_projection.keys == ['sensor_user_0', 'sensor_user_11', 'sensor_valid_mask']
 
 
 def test_production_endpoint_preserves_legacy_series_and_empty_history():
@@ -1719,8 +1729,11 @@ def create_chart_preview(login_disabled=True, save_error=None, csrf_enabled=Fals
         <style>body{padding:16px}main{max-width:1200px;margin:auto}nav{display:flex;gap:20px;margin-bottom:20px}</style>
         {% block head %}{% endblock %}</head><body><main><nav><a href="/settings">Settings</a><a href="/charts">Charts</a>
         <a href="/latest">Latest image</a><a href="/canvas">Latest canvas</a></nav>{% block content %}{% endblock %}</main></body></html>'''
+    # The sidebar and the latest image now share the scripts loaded by the layout.
+    live_scripts = '\n'.join(line for line in (templates / 'base.html').read_text().splitlines()
+                             if "filename='js/live_frames.js'" in line or "filename='js/latest_view.js'" in line)
     application.jinja_loader = DictLoader({
-        'base.html': base,
+        'base.html': base.replace('</head>', live_scripts + '</head>'),
         # Render the real production templates so this preview catches template regressions.
         'charts.html': (ROOT / 'indi_allsky/flask/templates/charts.html').read_text(encoding='utf-8'),
         'config/charts.html': (ROOT / 'indi_allsky/flask/templates/config/charts.html').read_text(encoding='utf-8'),
