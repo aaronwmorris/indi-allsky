@@ -541,6 +541,8 @@ test('cloudiness controls remain available and show only relevant settings', () 
         JSON.stringify('ABCDEFGHIJKLMNOPQRSTUVWXYZ'),
     );
     const context = vm.createContext({ $, fields });
+    $('#TEMP_SENSOR__A_CLASSNAME').value = 'mlx-sensor';
+    $('#TEMP_SENSOR__A_USER_VAR_SLOT').value = 'sensor_user_10';
     vm.runInContext(sensorScript, context);
 
     const panel = $('#cloudiness-index-panel');
