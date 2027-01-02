@@ -54,3 +54,35 @@ def test_multiple_anemometers_keep_slots_separate_and_disable_global_alias(error
         assert math.isnan(worker.sensors_user_av[20])
     assert worker.sensors_user_av[30] == pytest.approx(5.0)
     assert math.isnan(worker.sensors_user_av[constants.SENSOR_USER_WIND_SPEED])
+
+
+@pytest.mark.parametrize('wind_fails', [False, True])
+def test_wind_updates_do_not_invalidate_cloud_sensor_freshness(wind_fails):
+    def wind_update():
+        if wind_fails:
+            raise SensorReadException('wind read failed')
+        return {'wind_speed': 2.5, 'data': (2.5,)}
+
+    cloud = SimpleNamespace(
+        name='MLX', slot=10, METADATA={'count': 2},
+        update=lambda: {'data': (20.0, -5.0)},
+    )
+    wind = SimpleNamespace(
+        name='Wind', slot=20, METADATA=sensors.blinka_wind_speed_sensor_wh_sp_ws01.METADATA,
+        update=wind_update,
+    )
+    worker = SimpleNamespace(
+        sensors=[cloud, wind], sensors_user_av=Array('f', [0.0] * 120),
+        sensors_user_read_time_av=Array('d', [0.0] * 120),
+    )
+
+    SensorWorker.update_sensors(worker)
+
+    assert list(worker.sensors_user_av[10:12]) == [20.0, -5.0]
+    assert all(value > 0.0 for value in worker.sensors_user_read_time_av[10:12])
+    if wind_fails:
+        assert math.isnan(worker.sensors_user_av[constants.SENSOR_USER_WIND_SPEED])
+        assert worker.sensors_user_read_time_av[20] == 0.0
+    else:
+        assert worker.sensors_user_av[constants.SENSOR_USER_WIND_SPEED] == pytest.approx(2.5)
+        assert worker.sensors_user_read_time_av[20] > 0.0

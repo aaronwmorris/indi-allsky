@@ -3,6 +3,7 @@ from datetime import datetime
 import logging
 
 from . import constants
+from . import cloudiness_mqtt
 
 from .flask import db
 
@@ -945,6 +946,25 @@ class miscUpload(object):
         db.session.commit()
 
         self.upload_q.put({'task_id' : mqtt_task.id})
+
+
+    def mqtt_clear_cloudiness(self, previous_config):
+        """Queue one retained-topic clear when cloudiness is disabled."""
+        if not cloudiness_mqtt.should_queue_cloudiness_clear(previous_config, self.config):
+            return
+
+        mqtt_task = IndiAllSkyDbTaskQueueTable(
+            queue=TaskQueueQueue.UPLOAD,
+            state=TaskQueueState.QUEUED,
+            data={
+                'action': constants.TRANSFER_MQTT,
+                'metadata': {'cloudiness_index': ''},
+                'cloudiness_clear': True,
+            },
+        )
+        db.session.add(mqtt_task)
+        db.session.commit()
+        self.upload_q.put({'task_id': mqtt_task.id})
 
 
     def s3_upload_asset(self, asset_entry, asset_metadata):

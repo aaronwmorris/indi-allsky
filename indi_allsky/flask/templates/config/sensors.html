@@ -492,5 +492,152 @@
             </div>
         </div>
 
+        <!-- Cloudiness Index Card -->
+        <div id="cloudiness-index-panel" data-sensor-classnames='{{ form_config.cloud_sensor_classnames|tojson }}' data-cloud-sensor-labels='{{ form_config.cloud_sensor_labels|tojson }}' class="tw:card tw:bg-base-200 tw:border tw:border-base-300 tw:rounded-[var(--radius-box)] shadow-sm">
+            <div class="tw:card-body tw:p-6 tw:flex tw:flex-col tw:gap-4">
+                <div class="tw:flex tw:flex-col">
+                    <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-widest tw:text-base-content/50">Cloudiness Index</span>
+                    <span class="tw:text-xs tw:text-base-content/80">An empirical local indicator, not a percentage of sky covered by clouds. It can use MLX infrared readings, night-time camera star counts, or both.</span>
+                    <span class="tw:text-xs tw:text-base-content/80">MLX is the sole source during daylight. Star-count estimation is night-time only.</span>
+                </div>
+
+                <div class="tw:flex tw:items-center tw:gap-3">
+                    {{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
+                    <span class="tw:text-xs tw:text-base-content">{{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE.label.text }}</span>
+                    <div id="TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                </div>
+
+                <div id="cloudiness-index-settings" class="tw:flex tw:flex-col tw:gap-4"{% if not form_config.TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE.data %} style="display: none;"{% endif %}>
+                <div id="cloudiness-index-mlx-source"{% if not form_config.TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR.choices.get('MLX Cloudiness Sensors') %} style="display: none;"{% endif %}>
+                <div class="tw:flex tw:items-center tw:gap-3 tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
+                    {{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_MLX_ENABLE(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
+                    <span class="tw:text-xs tw:text-base-content">{{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_MLX_ENABLE.label.text }}</span>
+                    <div id="TEMP_SENSOR__CLOUDINESS_INDEX_MLX_ENABLE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                </div>
+                </div>
+                <div class="tw:flex tw:items-center tw:gap-3 tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
+                    {{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_STARS_ENABLE(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
+                    <span class="tw:text-xs tw:text-base-content">{{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_STARS_ENABLE.label.text }}</span>
+                    <div id="TEMP_SENSOR__CLOUDINESS_INDEX_STARS_ENABLE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                </div>
+                <div id="cloudiness-index-stars-settings" class="tw:flex tw:flex-col tw:gap-3 tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300"{% if not form_config.TEMP_SENSOR__CLOUDINESS_INDEX_STARS_ENABLE.data %} style="display: none;"{% endif %}>
+                    <span class="tw:text-xs tw:text-base-content/70">Night-time only. Requires Star Detection. Set the minimum reliable detection count and the clear-night reference (maximum) for each camera.</span>
+                    <div class="tw:flex tw:flex-col tw:gap-1 sm:tw:w-1/3">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_STARS_MIN_COUNT.label.text }}</span>
+                        {{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_STARS_MIN_COUNT(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="TEMP_SENSOR__CLOUDINESS_INDEX_STARS_MIN_COUNT-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_STARS_CLEAR_COUNT.label.text }}</span>
+                        {{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_STARS_CLEAR_COUNT(class='tw:textarea tw:textarea-bordered tw:textarea-sm tw:bg-base-100 tw:text-base-content tw:w-full sm:tw:w-2/3') }}
+                        <span class="tw:text-xs tw:text-base-content/60">Enter one clear-night reference count for a single camera, or a JSON object keyed by camera ID (for example {"1": 240, "2": 175}) for multiple cameras. This is the maximum reference and maps to 0 cloudiness. Counts at or below the minimum map to 100 when zero is detected successfully; failed detections remain unavailable.</span>
+                        <div id="TEMP_SENSOR__CLOUDINESS_INDEX_STARS_CLEAR_COUNT-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                </div>
+                <div id="cloudiness-index-mlx-settings"{% if not form_config.TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR.choices.get('MLX Cloudiness Sensors') or not form_config.TEMP_SENSOR__CLOUDINESS_INDEX_MLX_ENABLE.data %} style="display: none;"{% endif %}>
+                <div id="cloudiness-index-star-weight-settings" class="tw:flex tw:flex-col tw:gap-1 tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300"{% if not form_config.TEMP_SENSOR__CLOUDINESS_INDEX_STARS_ENABLE.data %} style="display: none;"{% endif %}>
+                    <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_STARS_WEIGHT.label.text }}</span>
+                    {{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_STARS_WEIGHT(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full sm:tw:w-1/3') }}
+                    <span class="tw:text-xs tw:text-base-content/60">When both providers are valid at night, this controls the star-count contribution: 0 uses MLX only, 0.5 gives both equal weight, and 1 uses star count only. Daytime always uses MLX alone.</span>
+                    <div id="TEMP_SENSOR__CLOUDINESS_INDEX_STARS_WEIGHT-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                </div>
+                <div class="tw:alert tw:alert-info tw:py-2.5 tw:text-xs tw:rounded-[var(--radius-box)]">
+                    <i class="tw:icon-[lucide--info] tw:w-4 tw:h-4"></i>
+                    <span>The index measures how closely the sky IR temperature approaches the ambient reference. Record paired sky and ambient readings under known clear and cloudy conditions; the clear-sky ambient-to-sky difference must be larger. MLX90614/MLX90615 use their paired ambient channel by default. Enable the external-sensor option to use a configured temperature output instead. MLX90640 requires a selected external ambient sensor.</span>
+                </div>
+
+                <div class="tw:grid tw:grid-cols-1 tw:gap-4">
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_TEMP_UNIT.label.text }}</span>
+                        {{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_TEMP_UNIT(class='tw:select tw:select-bordered tw:select-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full sm:tw:w-1/3') }}
+                        <span class="tw:text-[0.625rem] tw:text-base-content/40">Used for all sky and ambient reference readings.</span>
+                        <div id="TEMP_SENSOR__CLOUDINESS_INDEX_TEMP_UNIT-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                </div>
+
+                <div class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-2 tw:gap-4">
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR.label.text }}</span>
+                        {{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR(class='tw:select tw:select-bordered tw:select-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="TEMP_SENSOR__CLOUDINESS_INDEX_SENSOR-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:items-center tw:gap-3 tw:pt-4">
+                        {{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_USE_GROUND_SENSOR(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
+                        <span class="tw:text-xs tw:text-base-content">{{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_USE_GROUND_SENSOR.label.text }}</span>
+                        <div id="TEMP_SENSOR__CLOUDINESS_INDEX_USE_GROUND_SENSOR-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div id="cloudiness-index-ground-sensor" class="tw:flex tw:flex-col tw:gap-1"{% if not form_config.TEMP_SENSOR__CLOUDINESS_INDEX_USE_GROUND_SENSOR.data and not form_config.cloud_sensor_requires_external_ground %} style="display: none;"{% endif %}>
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_GROUND_SENSOR.label.text }}</span>
+                        {{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_GROUND_SENSOR(class='tw:select tw:select-bordered tw:select-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <span class="tw:text-[0.625rem] tw:text-base-content/40">Required for MLX90640; shown automatically when that sensor is selected, or when the external-sensor option is enabled.</span>
+                        <div id="TEMP_SENSOR__CLOUDINESS_INDEX_GROUND_SENSOR-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                </div>
+
+                <span class="tw:text-xs tw:text-base-content/60">Enter raw sensor readings for clear-sky and cloudy-sky calibration; optional tuning adjustments are applied automatically.</span>
+                <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/60">Clear-Sky Reference</span>
+                <div class="tw:grid tw:grid-cols-1 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_TEMP.label.text }}</span>
+                        {{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_TEMP(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_TEMP-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_GROUND_TEMP.label.text }}</span>
+                        {{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_GROUND_TEMP(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="TEMP_SENSOR__CLOUDINESS_INDEX_CLEAR_GROUND_TEMP-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                </div>
+
+                <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/60">Cloudy-Sky Reference</span>
+                <div class="tw:grid tw:grid-cols-1 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_CLOUDY_TEMP.label.text }}</span>
+                        {{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_CLOUDY_TEMP(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <span class="tw:text-[0.625rem] tw:text-base-content/40">Use {cloudiness_index:s} in overlay templates.</span>
+                        <div id="TEMP_SENSOR__CLOUDINESS_INDEX_CLOUDY_TEMP-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_CLOUDY_GROUND_TEMP.label.text }}</span>
+                        {{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_CLOUDY_GROUND_TEMP(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="TEMP_SENSOR__CLOUDINESS_INDEX_CLOUDY_GROUND_TEMP-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                </div>
+
+                <label class="tw:flex tw:items-center tw:gap-3" for="TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING">
+                    {{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING(class='tw:toggle tw:toggle-primary tw:toggle-sm', aria_controls='cloudiness-index-tuning', aria_describedby='cloudiness-index-tuning-description', aria_expanded=('true' if form_config.TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING.data else 'false')) }}
+                    <span class="tw:text-xs tw:text-base-content">{{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING.label.text }}</span>
+                </label>
+                <span id="cloudiness-index-tuning-description" class="tw:text-xs tw:text-base-content/60">Optional empirical tuning: both adjustments apply to the live ground-to-sky temperature difference only; calibration references remain unchanged. Leave both at their neutral defaults unless tuned against local observations.</span>
+                <div id="cloudiness-index-tuning" class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-2 tw:gap-4 tw:py-3"{% if not form_config.TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING.data %} style="display: none;"{% endif %}>
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <label class="tw:flex tw:items-center tw:gap-3" for="TEMP_SENSOR__CLOUDINESS_INDEX_SMOOTHING">
+                            {{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_SMOOTHING(class='tw:toggle tw:toggle-primary tw:toggle-sm', title='Temporal smoothing: 80% of the current raw cloudiness index and 20% of the mean of up to three preceding valid raw indices. This reduces short-term fluctuations without recursively filtering the result. History resets on capture-worker restart or when the index is unavailable.') }}
+                            <span class="tw:text-xs tw:text-base-content">{{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_SMOOTHING.label.text }}</span>
+                        </label>
+                        <div id="TEMP_SENSOR__CLOUDINESS_INDEX_SMOOTHING-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_COEFFICIENT.label.text }}</span>
+                        {{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_COEFFICIENT(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <span class="tw:text-[0.625rem] tw:text-base-content/60">Scale a known difference in sky-temperature response, identified by comparing local readings with reference observations.</span>
+                        <span class="tw:text-[0.625rem] tw:text-base-content/40">Calibration references and displayed raw sensor temperatures remain unchanged.</span>
+                        <div id="TEMP_SENSOR__CLOUDINESS_INDEX_COEFFICIENT-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_OFFSET.label.text }}</span>
+                        {{ form_config.TEMP_SENSOR__CLOUDINESS_INDEX_OFFSET(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <span class="tw:text-[0.625rem] tw:text-base-content/60">Apply a fixed amount to correct a known bias in the live ground-to-sky temperature difference, identified by comparing local readings with reference observations.</span>
+                        <span class="tw:text-[0.625rem] tw:text-base-content/40">Calibration references remain unchanged; enter them as raw sensor readings.</span>
+                        <span class="tw:text-[0.625rem] tw:text-base-content/40">A positive value biases the index towards cloudy; a negative value biases it towards clear. The result remains limited to 0-100%.</span>
+                        <div id="TEMP_SENSOR__CLOUDINESS_INDEX_OFFSET-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                </div>
+                </div>
+                </div>
+
+            </div>
+        </div>
+
     </div>
 </div><!-- end sensors tab -->

@@ -24,6 +24,7 @@ from sqlalchemy import or_
 
 from . import constants
 from . import asi676mc
+from .cloudiness import format_cloudiness_index_label
 
 from . import stretch as stretch_classes
 from .overlay.orb import IndiAllskyOrbGenerator
@@ -1992,7 +1993,11 @@ class ImageProcessor(object):
 
         i_ref = self.getLatestImage()
 
+        # A completed detection is successful even when it finds no stars.
+        # Detector failures leave the result unavailable.
+        i_ref.star_detection_success = False
         i_ref.stars = self._detectStars(i_ref)
+        i_ref.star_detection_success = i_ref.stars is not None
 
 
     def _detectStars(self, i_ref):
@@ -3332,6 +3337,13 @@ class ImageProcessor(object):
         label_data['wind_speed'] = self.sensors_user_av[constants.SENSOR_USER_WIND_SPEED]
 
 
+        label_data['cloudiness_index'] = format_cloudiness_index_label(
+            i_ref.cloudiness_index,
+            self.night_av[constants.NIGHT_NIGHT],
+            self.config,
+        )
+
+
         # dew heater
         if self.sensors_user_av[constants.SENSOR_USER_DEW_HEATER_LEVEL]:
             label_data['dew_heater_status'] = 'On'
@@ -4648,9 +4660,11 @@ class ImageData(object):
 
         self._smoke_rating = constants.SMOKE_RATING_NODATA
 
+        self._cloudiness_index = None
         self._sqm_value = None
         self._lines = list()
         self._stars = list()
+        self.star_detection_success = False
 
         self._uptime = int(time.time() - psutil.boot_time())
 
@@ -4868,6 +4882,14 @@ class ImageData(object):
     @smoke_rating.setter
     def smoke_rating(self, new_smoke_rating):
         self._smoke_rating = int(new_smoke_rating)
+
+    @property
+    def cloudiness_index(self):
+        return self._cloudiness_index
+
+    @cloudiness_index.setter
+    def cloudiness_index(self, new_cloudiness_index):
+        self._cloudiness_index = new_cloudiness_index
 
     @property
     def sqm_value(self):

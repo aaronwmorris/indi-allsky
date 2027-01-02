@@ -11,6 +11,7 @@ from indi_allsky.filetransfer.python_ftpes import python_ftpes, FTP_TLS_reuse
 from indi_allsky.filetransfer.paho_mqtt import paho_mqtt
 from indi_allsky.filetransfer.exceptions import (
     AuthenticationFailure,
+    CertificateValidationFailure,
     ConnectionFailure,
     TransferFailure,
 )
@@ -370,7 +371,7 @@ def test_paho_mqtt_put(tmp_path):
 @pytest.mark.parametrize('raised_exc, expected_exc', [
     (socket.gaierror("lookup fail"), ConnectionFailure),
     (socket.timeout("timed out"), ConnectionFailure),
-    (ssl.SSLCertVerificationError("cert fail"), ConnectionFailure),
+    (ssl.SSLCertVerificationError("cert fail"), CertificateValidationFailure),
     (ConnectionRefusedError("refused"), ConnectionFailure),
     (OSError("os err"), ConnectionFailure),
     (MQTTException("mqtt err"), AuthenticationFailure),

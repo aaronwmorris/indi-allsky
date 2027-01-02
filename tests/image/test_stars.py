@@ -4,6 +4,8 @@ import pytest
 
 from indi_allsky.stars import IndiAllSkyStars
 from indi_allsky.starsSep import IndiAllSkyStarsSEP
+from indi_allsky.processing import ImageProcessor
+from types import SimpleNamespace
 
 
 @pytest.fixture
@@ -71,3 +73,28 @@ def test_indi_allsky_stars_mask_generation_from_sqm_roi(test_image_with_stars):
     blobs = star_detector.detectObjects(test_image_with_stars.copy(), binning=1)
     assert len(blobs) >= 1
 
+
+
+@pytest.mark.parametrize('detections, expected_success', [
+    ([], True),
+    (None, False),
+    ([object()], True),
+])
+def test_detect_stars_marks_successful_results_reliably(detections, expected_success):
+    image_ref = SimpleNamespace(stars=None)
+
+    class StubProcessor:
+        focus_mode = False
+
+        @staticmethod
+        def getLatestImage():
+            return image_ref
+
+        @staticmethod
+        def _detectStars(_image_ref):
+            return detections
+
+    ImageProcessor.detectStars(StubProcessor())
+
+    assert image_ref.stars is detections
+    assert image_ref.star_detection_success is expected_success

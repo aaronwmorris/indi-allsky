@@ -11,6 +11,12 @@ import random
 from pathlib import Path
 from collections import OrderedDict
 from .sensor_slots import SENSOR_DEFAULTS
+from .cloudiness_constants import (
+    CLOUDINESS_DEFAULT_TEMP_UNIT, CLOUDINESS_DEFAULT_COEFFICIENT,
+    CLOUDINESS_DEFAULT_OFFSET_C, CLOUDINESS_DEFAULT_STARS_CLEAR_COUNT,
+    CLOUDINESS_DEFAULT_STARS_WEIGHT, CLOUDINESS_STAR_MINIMUM_COUNT,
+    CLOUDINESS_DEFAULT_CALIBRATION_READING,
+)
 from prettytable import PrettyTable
 import logging
 
@@ -850,6 +856,24 @@ class IndiAllSkyConfigBase(object):
             "AS3935_SPIKE_REJECTION" : 2,
             "LUX_MAGNITUDE_OFFSET"   : 26.0,
             "FC37_ACTIVE_LOW"        : True,
+            "CLOUDINESS_INDEX_ENABLE"       : False,
+            "CLOUDINESS_INDEX_MLX_ENABLE"    : True,
+            "CLOUDINESS_INDEX_STARS_ENABLE"  : False,
+            "CLOUDINESS_INDEX_SHOW_TUNING"  : False,
+            "CLOUDINESS_INDEX_SMOOTHING"    : False,
+            "CLOUDINESS_INDEX_SENSOR"       : "",
+            "CLOUDINESS_INDEX_USE_GROUND_SENSOR" : False,
+            "CLOUDINESS_INDEX_GROUND_SENSOR" : "",
+            "CLOUDINESS_INDEX_CLEAR_TEMP"   : CLOUDINESS_DEFAULT_CALIBRATION_READING,
+            "CLOUDINESS_INDEX_CLOUDY_TEMP"  : CLOUDINESS_DEFAULT_CALIBRATION_READING,
+            "CLOUDINESS_INDEX_CLEAR_GROUND_TEMP" : CLOUDINESS_DEFAULT_CALIBRATION_READING,
+            "CLOUDINESS_INDEX_CLOUDY_GROUND_TEMP" : CLOUDINESS_DEFAULT_CALIBRATION_READING,
+            "CLOUDINESS_INDEX_TEMP_UNIT"    : CLOUDINESS_DEFAULT_TEMP_UNIT,
+            "CLOUDINESS_INDEX_COEFFICIENT"  : CLOUDINESS_DEFAULT_COEFFICIENT,
+            "CLOUDINESS_INDEX_OFFSET"       : CLOUDINESS_DEFAULT_OFFSET_C,
+            "CLOUDINESS_INDEX_STARS_CLEAR_COUNT" : CLOUDINESS_DEFAULT_STARS_CLEAR_COUNT,
+            "CLOUDINESS_INDEX_STARS_MIN_COUNT"   : CLOUDINESS_STAR_MINIMUM_COUNT,
+            "CLOUDINESS_INDEX_STARS_WEIGHT"      : CLOUDINESS_DEFAULT_STARS_WEIGHT,
         },
         "CHARTS" : {
             "CUSTOM"                : None,
@@ -1235,6 +1259,9 @@ class IndiAllSkyConfig(IndiAllSkyConfigBase):
                         if (key, key_l2) == ('VIRTUALSKY', 'CALIBRATION'):
                             # An absent correction is null; a learned model is an object.
                             valid_types = (dict, type(None))
+                        elif (key, key_l2) == ('TEMP_SENSOR', 'CLOUDINESS_INDEX_STARS_CLEAR_COUNT'):
+                            # This setting accepts either one scalar reference or per-camera counts.
+                            valid_types = (int, dict)
                         elif key == 'CHARTS' and key_l2 in ('CUSTOM', 'VISIBLE_IDS'):
                             valid_types = (list, type(None))
                         elif key == 'CHARTS' and key_l2 == 'SAVED_IMAGE_IDS':

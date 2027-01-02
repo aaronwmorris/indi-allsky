@@ -113,9 +113,12 @@
         // Drivers with invalid metadata have no count; the server reports that error on save.
         if (!Number.isInteger(counts[event.target.value])) return;
         const slot = findAvailableReadingSlot(card, counts[event.target.value]);
-        if (slot) {
-            sensorField(card, 'USER_VAR_SLOT').value = slot;
-        } else {
+        const slotField = sensorField(card, 'USER_VAR_SLOT');
+        if (slot && slot !== slotField.value) {
+            slotField.value = slot;
+            // Other controls list sensors by slot and refresh on this event.
+            slotField.dispatchEvent(new Event('change', {bubbles: true}));
+        } else if (!slot) {
             status.textContent = 'Not enough free reading slots for this driver. Adjust initial slots or remove another sensor before saving.';
         }
     }
