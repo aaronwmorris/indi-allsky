@@ -3,6 +3,8 @@
 CLOUDINESS_SENSOR_MAX_AGE_SECONDS = 60.0
 CLOUDINESS_CALIBRATION_MIN_SPAN_C = 2.0
 CLOUDINESS_STAR_MINIMUM_COUNT = 10
+# -12 degrees is the end of nautical twilight; consider -18 degrees
+# (astronomical night) if star counts need stricter darkness requirements.
 CLOUDINESS_STARS_MIN_SUN_ALTITUDE = -12.0
 CLOUDINESS_SMOOTHING_HISTORY_LENGTH = 3
 CLOUDINESS_SMOOTHING_CURRENT_WEIGHT = 0.8
