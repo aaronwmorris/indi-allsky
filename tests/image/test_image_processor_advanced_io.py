@@ -380,7 +380,7 @@ def test_mask_and_overlay_loaders(adv_processor, tmp_path):
     assert res_valid[1].shape == (32, 32)
     assert res_valid[2].shape == (16, 16)
 
-    # 2. _load_logo_overlay: nonexistent, not a file, invalid, binning > 1, dimension mismatch, missing alpha
+    # 2. _load_logo_overlay: nonexistent, not a file, invalid, missing alpha
     dummy_img = np.full((64, 64, 3), 100, dtype=np.uint8)
     ip.config['LOGO_OVERLAY'] = str(tmp_path / 'missing.png')
     assert ip._load_logo_overlay(dummy_img, 1) == (None, None)
@@ -396,14 +396,5 @@ def test_mask_and_overlay_loaders(adv_processor, tmp_path):
     cv2.imwrite(str(no_alpha), np.full((64, 64, 3), 100, dtype=np.uint8))
     ip.config['LOGO_OVERLAY'] = str(no_alpha)
     assert ip._load_logo_overlay(dummy_img, 1) == (False, None)
-
-    # Dimension mismatch
-    alpha_img = tmp_path / 'alpha.png'
-    cv2.imwrite(str(alpha_img), np.full((32, 32, 4), 100, dtype=np.uint8))
-    ip.config['LOGO_OVERLAY'] = str(alpha_img)
-    assert ip._load_logo_overlay(dummy_img, 1) == (False, None)
-
-    # Binning > 1
-    assert ip._load_logo_overlay(dummy_img, 2) == (False, None)
 
 

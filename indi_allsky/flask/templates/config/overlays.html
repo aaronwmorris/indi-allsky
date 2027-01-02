@@ -1,68 +1,353 @@
-<div class="tab-pane fade" id="nav-overlays" role="tabpanel" aria-labelledby="nav-overlays-tab">
+<style>
+:root {
+  --indi-composition-handle-border: #38bdf8;
+  --indi-composition-handle-background: rgba(2, 132, 199, .18);
+  --indi-composition-collision-border: #ef4444;
+  --indi-composition-collision-background: rgba(239, 68, 68, .28);
+  --indi-composition-collision-shadow: 0 0 0 3px rgba(239, 68, 68, .35);
+}
+.composition-overlay-handle {
+  border: 2px solid var(--indi-composition-handle-border);
+  background: transparent;
+  color: transparent;
+}
+/* Show the name only while interacting so it does not cover the rendered text. */
+.composition-overlay-handle:hover,
+.composition-overlay-handle:focus-visible {
+  background: var(--indi-composition-handle-background);
+  color: #fff;
+  text-shadow: 0 0 3px #000, 0 0 3px #000;
+}
+/* One color per text group, shared by its preview box and visibility control. */
+[data-text-group-color="0"] { --indi-composition-handle-border: #fbbf24; }
+[data-text-group-color="1"] { --indi-composition-handle-border: #4ade80; }
+[data-text-group-color="2"] { --indi-composition-handle-border: #f472b6; }
+[data-text-group-color="3"] { --indi-composition-handle-border: #a78bfa; }
+[data-text-group-color="4"] { --indi-composition-handle-border: #2dd4bf; }
+[data-text-group-color="5"] { --indi-composition-handle-border: #fb923c; }
+[data-text-group-color="6"] { --indi-composition-handle-border: #bef264; }
+[data-text-group-color="7"] { --indi-composition-handle-border: #e2e8f0; }
+.indi-text-group-control {
+  border: 2px solid var(--color-base-300);
+  border-radius: 4px;
+  padding: .375rem .625rem;
+}
+.indi-text-group-control[data-text-group-color] {
+  border-color: var(--indi-composition-handle-border);
+}
+.indi-text-group-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.5rem 5.5rem;
+  gap: .5rem;
+}
+@media (max-width: 639px) {
+  .indi-text-group-settings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .indi-text-group-settings > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+.composition-overlay-handle.is-colliding {
+  border-color: var(--indi-composition-collision-border);
+  background: var(--indi-composition-collision-background);
+  box-shadow: var(--indi-composition-collision-shadow);
+}
+#IMAGE_LABEL_TEMPLATE-position-guide.is-colliding {
+  border-color: var(--indi-composition-collision-border) !important;
+  background-color: var(--indi-composition-collision-background) !important;
+  box-shadow: var(--indi-composition-collision-shadow) !important;
+}
+.indi-composition-editor-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+.indi-composition-preview-pane,
+.indi-composition-controls-pane {
+  min-width: 0;
+}
+.indi-composition-viewport {
+  max-width: 100%;
+  overflow: auto;
+}
+#IMAGE_LABEL_TEMPLATE-canvas {
+  margin-inline: auto;
+}
+#IMAGE_LABEL_TEMPLATE-canvas:not(.has-preview) {
+  min-height: 14rem;
+}
+#IMAGE_LABEL_TEMPLATE-canvas:not(.has-preview) > #IMAGE_LABEL_TEMPLATE-position-guide {
+  visibility: hidden;
+}
+.indi-composition-controls-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+.indi-composition-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+.indi-composition-reset {
+  background-color: #d6336c;
+  border-color: #d6336c;
+  color: #000;
+}
+.indi-composition-reset:hover,
+.indi-composition-reset:focus-visible {
+  background-color: #e64980;
+  border-color: #e64980;
+}
+.indi-composition-fullscreen-exit {
+  display: none;
+  position: absolute;
+  top: .75rem;
+  right: .75rem;
+  z-index: 30;
+}
+@media (min-width: 1280px) {
+  .indi-composition-editor-grid {
+    grid-template-columns: minmax(0, 1.35fr) minmax(22rem, 1fr);
+  }
+  .indi-composition-preview-pane {
+    position: sticky;
+    /* Clear the sticky Save Configuration bar. */
+    top: 4rem;
+    align-self: start;
+    max-height: calc(100vh - 11.5rem);
+    overflow-y: auto;
+  }
+}
+#IMAGE_LABEL_TEMPLATE-canvas:fullscreen {
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0;
+}
+#IMAGE_LABEL_TEMPLATE-canvas:fullscreen > #IMAGE_LABEL_TEMPLATE-rendered {
+  width: auto !important;
+  height: auto !important;
+  max-width: 100vw;
+  max-height: 100vh;
+  object-fit: contain;
+}
+#IMAGE_LABEL_TEMPLATE-canvas:fullscreen > #IMAGE_LABEL_TEMPLATE-position-guide {
+  z-index: 20;
+}
+</style>
+<div class="tab-pane fade" id="nav-overlays" role="tabpanel" aria-labelledby="nav-overlays-tab" data-preview-script-url="{{ versioned_static('js/indi-allsky-image-label-preview.js') }}" data-editor-controls-script-url="{{ versioned_static('js/indi-allsky-composition-controls.js') }}">
     <div class="tw:flex tw:flex-col tw:gap-6">
+        <div class="tw:flex tw:flex-col tw:gap-1">
+            <h2 class="tw:text-lg tw:font-semibold tw:text-base-content">Image composition</h2>
+            <p class="tw:text-sm tw:text-base-content/70">Configure labels, astronomical overlays and observatory branding applied to your all-sky images.</p>
+            <div class="tw:flex tw:flex-col tw:gap-1 tw:mt-2">
+                <span class="tw:text-xs tw:font-bold tw:text-base-content/80">Static Image Elements</span>
+                <p class="tw:text-xs tw:text-base-content/60">These are fixed image overlays and labels. Object-tracking annotations are configured separately.</p>
+            </div>
+        </div>
 
         <!-- Image Text Labels & Font Properties Card -->
         <div class="tw:card tw:bg-base-200 tw:border tw:border-base-300 tw:rounded-[var(--radius-box)] shadow-sm">
             <div class="tw:card-body tw:p-6 tw:flex tw:flex-col tw:gap-4">
                 <div class="tw:flex tw:items-center tw:justify-between">
-                    <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-widest tw:text-base-content/50">Image Label Templates & Text Properties</span>
-                    <a href="https://github.com/aaronwmorris/indi-allsky/wiki/Image-Labels" class="tw:link tw:link-info tw:text-xs tw:no-underline" target="_blank">Image Labels Wiki</a>
+                    <span class="tw:text-sm tw:font-semibold tw:text-base-content">Image labels &amp; typography</span>
                 </div>
 
+                <!-- Keep the rendered image dominant while making its controls easy to reach. -->
+                <section class="tw:rounded-[var(--radius-box)] tw:border tw:border-base-300 tw:bg-base-100 tw:p-4 tw:flex tw:flex-col tw:gap-4" aria-labelledby="image-label-preview-heading">
+                    <div class="tw:flex tw:flex-wrap tw:items-start tw:justify-between tw:gap-2">
+                        <div class="tw:flex tw:flex-col tw:gap-1">
+                            <span id="image-label-preview-heading" class="tw:text-sm tw:font-bold tw:text-base-content">Live composition preview</span>
+                            <span class="tw:text-xs tw:text-base-content/60">A production-rendered example scaled to your camera's image size, so positions and text sizes match your captures. Sensor values are illustrative; remote image overlays use the configured source.</span>
+                        </div>
+                        <span class="tw:text-[0.7rem] tw:text-base-content/50">Unsaved changes appear here before you save Config.</span>
+                    </div>
+                    <div id="IMAGE_LABEL_GROUPS_DISABLED-field" data-logo-upload-url="{{ url_for('indi_allsky.ajax_logo_overlay_upload_view') }}" hidden>
+                        {{ form_config.IMAGE_LABEL_GROUPS_DISABLED() }}
+                    </div>
+                    <div class="tw:flex tw:flex-col tw:gap-4">
+                        <div class="tw:flex tw:flex-col tw:gap-2">
+                            <div id="IMAGE_LABEL_TEMPLATE-viewport" class="indi-composition-viewport">
+                                <div id="IMAGE_LABEL_TEMPLATE-canvas" data-label-positions='{{ image_label_positions | tojson }}' data-label-default-position="{{ image_label_default_position }}" data-label-grid-divisions="{{ image_label_position_grid_divisions }}" data-label-position-directive="{{ image_label_position_directive }}" data-label-legacy-directive-pattern="{{ image_label_legacy_directive_pattern }}" data-processing-page-url="{{ url_for('indi_allsky.image_processing_view') }}" data-processing-endpoint-url="{{ url_for('indi_allsky.js_image_processing_view') }}" class="tw:relative tw:bg-black tw:rounded-[var(--radius-box)] tw:shadow-sm" style="background-color: #071321;" tabindex="0" aria-label="Image composition preview. Drag the label block or an overlay to position it freely." aria-describedby="IMAGE_LABEL_TEMPLATE-preview-help">
+                                    <img id="IMAGE_LABEL_TEMPLATE-rendered" class="tw:block tw:h-auto tw:w-full" alt="Production-rendered image composition preview" style="display:none;" />
+                                    <span id="IMAGE_LABEL_TEMPLATE-position-guide" aria-hidden="true" style="position:absolute; left:2%; top:98%; width:14px; height:14px; border:2px solid #fff; border-radius:50%; background:rgba(14,165,233,.9); box-shadow:0 0 0 3px rgba(14,165,233,.25); transform:translate(-50%,-50%); pointer-events:none; z-index:10;"></span>
+                                </div>
+                            </div>
+                            <div id="IMAGE_LABEL_TEMPLATE-render-status" class="tw:text-xs tw:text-base-content/60" role="status" aria-live="polite">Loading example all-sky image…</div>
+                        </div>
+                        <div id="IMAGE_LABEL_TEMPLATE-preview-controls" class="tw:flex tw:flex-col tw:gap-3">
+                            <div class="tw:rounded-[var(--radius-box)] tw:bg-base-200/60 tw:p-3 tw:flex tw:flex-col tw:gap-2">
+                                <div class="tw:flex tw:items-center tw:justify-between tw:gap-2">
+                                    <span class="tw:text-xs tw:font-semibold tw:text-base-content">Label position</span>
+                                    <span id="IMAGE_LABEL_TEMPLATE-position-status" class="tw:text-[0.7rem] tw:text-base-content/60">{{ image_label_default_position_label }}</span>
+                                </div>
+                                <button type="button" id="IMAGE_LABEL_TEMPLATE-default-position" class="tw:btn tw:btn-sm indi-composition-reset" data-default-template="{{ image_label_default_template }}" data-overlay-defaults='{{ overlay_position_defaults | tojson }}' title="Move every text group and overlay back to its default position. Nothing is saved until you select Save Configuration.">
+                                    <i class="tw:icon-[lucide--rotate-ccw] tw:w-4 tw:h-4" aria-hidden="true"></i>
+                                    Reset to default
+                                </button>
+                                <p class="tw:text-[0.7rem] tw:text-base-content/60">Drag objects independently; arrow keys fine-tune the label position. <strong>Reset to default</strong> above the preview moves every text group and overlay back to its default position.</p>
+                            </div>
+                            <div class="tw:rounded-[var(--radius-box)] tw:border tw:border-base-300 tw:p-3 tw:flex tw:flex-col tw:gap-2">
+                                <span class="tw:text-xs tw:font-semibold tw:text-base-content">Move individual overlays</span>
+                                <p class="tw:text-[0.7rem] tw:text-base-content/60">Drag any outlined element to position it independently. Existing X/Y settings remain authoritative for overlays that already use them.</p>
+                                <p class="tw:text-[0.7rem] tw:text-base-content/60">Overlapping elements are prevented automatically. If an object is dropped onto another, it moves to the nearest available position. Other objects remain unchanged.</p>
+                            </div>
+                            <div class="tw:rounded-[var(--radius-box)] tw:border tw:border-base-300 tw:bg-base-100 tw:p-3 tw:flex tw:flex-col tw:gap-3">
+                                <div class="tw:flex tw:flex-col tw:gap-1">
+                                    <span class="tw:text-xs tw:font-semibold tw:text-base-content">Cardinal directions</span>
+                                    <span class="tw:text-[0.7rem] tw:text-base-content/60">Show compass labels using the lens azimuth set on the Location tab.</span>
+                                </div>
+                                <label class="tw:flex tw:items-center tw:justify-between tw:gap-3">
+                                    <span class="tw:text-xs tw:font-medium tw:text-base-content">{{ form_config.CARDINAL_DIRS__ENABLE.label.text }}</span>
+                                    {{ form_config.CARDINAL_DIRS__ENABLE(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
+                                </label>
+                                <div id="CARDINAL_DIRS__ENABLE-error" class="tw:text-error tw:text-xs" style="display: none;"></div>
+                                <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:gap-2 tw:border-t tw:border-base-300 tw:pt-2">
+                                    <label class="tw:flex tw:items-center tw:justify-between tw:gap-2">
+                                        <span class="tw:text-xs tw:text-base-content">{{ form_config.CARDINAL_DIRS__SWAP_NS.label.text }}</span>
+                                        {{ form_config.CARDINAL_DIRS__SWAP_NS(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
+                                    </label>
+                                    <label class="tw:flex tw:items-center tw:justify-between tw:gap-2">
+                                        <span class="tw:text-xs tw:text-base-content">{{ form_config.CARDINAL_DIRS__SWAP_EW.label.text }}</span>
+                                        {{ form_config.CARDINAL_DIRS__SWAP_EW(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
+                                    </label>
+                                </div>
+                                <div id="CARDINAL_DIRS__SWAP_NS-error" class="tw:text-error tw:text-xs" style="display: none;"></div>
+                                <div id="CARDINAL_DIRS__SWAP_EW-error" class="tw:text-error tw:text-xs" style="display: none;"></div>
+                            </div>
+                            <p id="IMAGE_LABEL_TEMPLATE-preview-help" class="tw:text-[0.7rem] tw:text-base-content/50">Flag X/Y coordinates override its default corner when both are set. Clear either coordinate or choose a corner to return to corner placement. Label positions are stored as normalized image coordinates, so they scale with image resolution. Save Config to keep your changes. If a label is too large, shorten its template or reduce its font size.</p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Keep the template controls close to the preview they update. -->
+                <div class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:border-t tw:border-base-300/60 tw:pt-4">
+                    <span class="tw:text-sm tw:font-semibold tw:text-base-content">Label content</span>
+                    <span class="tw:text-xs tw:text-base-content/50">Configure what appears in the preview.</span>
+                </div>
                 <!-- Label System, Template & Extra Text -->
-                <div class="tw:grid tw:grid-cols-1 md:tw:grid-cols-3 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
+                <div class="tw:grid tw:grid-cols-1 tw:md:grid-cols-2 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.IMAGE_LABEL_SYSTEM.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.IMAGE_LABEL_SYSTEM.label.text }}</span>
                         {{ form_config.IMAGE_LABEL_SYSTEM(class='tw:select tw:select-bordered tw:select-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <div id="IMAGE_LABEL_SYSTEM-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.IMAGE_EXTRA_TEXT.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.IMAGE_EXTRA_TEXT.label.text }}</span>
                         {{ form_config.IMAGE_EXTRA_TEXT(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <div id="IMAGE_EXTRA_TEXT-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
-                    <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.IMAGE_LABEL_TEMPLATE.label.text }}</span>
-                        {{ form_config.IMAGE_LABEL_TEMPLATE(class='tw:textarea tw:textarea-bordered tw:bg-base-100 tw:text-base-content tw:w-full tw:text-xs', rows='3') }}
+                    <div class="tw:flex tw:flex-col tw:gap-1 tw:md:col-span-2">
+                        <label class="tw:flex tw:items-center tw:justify-between tw:gap-3">
+                            <span class="tw:text-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.IMAGE_LABEL_LOCATION_TEXT.label.text }}</span>
+                            {{ form_config.IMAGE_LABEL_LOCATION_TEXT(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
+                        </label>
+                        {% if install_location %}
+                        <span class="tw:text-xs tw:text-base-content/60">Shows <strong>{{ install_location }}</strong> above the date, latitude and longitude. This is the time zone selected during setup, so it may be a nearby city. Add <code>{install_location}</code> to the template to place it yourself.</span>
+                        {% else %}
+                        <span class="tw:text-xs tw:text-base-content/60">This system's time zone does not name a place, so nothing is added when this is on. Select a city as the system time zone to use it.</span>
+                        {% endif %}
+                        <div id="IMAGE_LABEL_LOCATION_TEXT-error" class="tw:text-error tw:text-xs" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:flex-col tw:gap-1 tw:md:col-span-2">
+                        <div class="tw:flex tw:items-center tw:justify-between tw:gap-2">
+                            <span class="tw:text-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.IMAGE_LABEL_TEMPLATE.label.text }}</span>
+                            <button type="button" id="IMAGE_LABEL_TEMPLATE-add-group" class="tw:btn tw:btn-sm tw:btn-outline" hidden>Add text group</button>
+                        </div>
+                        <span class="tw:text-xs tw:text-base-content/60">Each text group has its own fields, in the color of its preview box. To style a group without changing the others, add lines such as <code># size:40</code>, <code># color:255,200,0</code> or <code># anchor:ra</code> above the text they apply to. Negative X and Y are measured from the right and bottom edges.</span>
+                        <div id="IMAGE_LABEL_TEMPLATE-groups" class="tw:flex tw:flex-col tw:gap-3"></div>
+                        <details id="IMAGE_LABEL_TEMPLATE-full" open>
+                            <summary class="tw:text-xs tw:text-base-content/80">Edit all groups as one template</summary>
+                        {{ form_config.IMAGE_LABEL_TEMPLATE(class='tw:textarea tw:textarea-bordered tw:bg-base-100 tw:text-base-content tw:w-full tw:text-xs tw:font-mono', rows='28', spellcheck='true', autocapitalize='off', autocomplete='off', aria_describedby='IMAGE_LABEL_TEMPLATE-validation') }}
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Image-label template using Python format syntax. See the Image Labels wiki for available variables.</span>
+                        </details>
                         <div id="IMAGE_LABEL_TEMPLATE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                        <div id="IMAGE_LABEL_TEMPLATE-validation" class="tw:text-xs tw:mt-1" role="status" aria-live="polite"></div>
                     </div>
                 </div>
 
+
+                <!-- Discoverable weather and sensor label reference -->
+                <div class="tw:rounded-[var(--radius-box)] tw:border tw:border-base-300 tw:bg-base-100 tw:p-4 tw:flex tw:flex-col tw:gap-3">
+                    <div class="tw:flex tw:flex-col tw:sm:flex-row tw:sm:items-center tw:sm:justify-between tw:gap-1">
+                        <div class="tw:flex tw:flex-col tw:gap-1">
+                            <span class="tw:text-sm tw:font-semibold tw:text-base-content">Weather &amp; sensor labels</span>
+                            <span class="tw:text-xs tw:text-base-content/60">Add these variables to the image-label template above. Configure weather APIs under Sensor Slots; individual readings are exposed as {sensor_user_N}. Named fields depend on the selected driver providing that value.</span>
+                        </div>
+                        <a href="https://github.com/aaronwmorris/indi-allsky/wiki/Image-Labels" class="tw:link tw:link-info tw:text-xs tw:no-underline" target="_blank" rel="noopener noreferrer">Full variable reference</a>
+                    </div>
+                    <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:lg:grid-cols-3 tw:2xl:grid-cols-5 tw:gap-3">
+                        <div class="tw:rounded-[var(--radius-box)] tw:border tw:border-base-300 tw:bg-base-200/50 tw:p-3 tw:flex tw:flex-col tw:gap-1">
+                            <code class="tw:font-bold tw:text-sm tw:text-primary">{wind_speed}</code>
+                            <span class="tw:text-xs tw:text-base-content/70">Wind speed in the configured display unit.</span>
+                            <code class="tw:text-[0.7rem] tw:text-base-content/50">{wind_speed:0.1f}</code>
+                        </div>
+                        <div class="tw:rounded-[var(--radius-box)] tw:border tw:border-base-300 tw:bg-base-200/50 tw:p-3 tw:flex tw:flex-col tw:gap-1">
+                            <code class="tw:font-bold tw:text-sm tw:text-primary">{wind_dir}</code>
+                            <span class="tw:text-xs tw:text-base-content/70">Compass direction (for example, N, NE, E).</span>
+                            <code class="tw:text-[0.7rem] tw:text-base-content/50">{wind_dir:s}</code>
+                        </div>
+                        <div class="tw:rounded-[var(--radius-box)] tw:border tw:border-base-300 tw:bg-base-200/50 tw:p-3 tw:flex tw:flex-col tw:gap-1">
+                            <code class="tw:font-bold tw:text-sm tw:text-primary">{rain_status}</code>
+                            <span class="tw:text-xs tw:text-base-content/70">FC-37 rain sensor state: No Rain or Raining.</span>
+                            <code class="tw:text-[0.7rem] tw:text-base-content/50">{rain_status:s}</code>
+                        </div>
+                        <div class="tw:rounded-[var(--radius-box)] tw:border tw:border-base-300 tw:bg-base-200/50 tw:p-3 tw:flex tw:flex-col tw:gap-1">
+                            <code class="tw:font-bold tw:text-sm tw:text-primary">{rain_rate}</code>
+                            <span class="tw:text-xs tw:text-base-content/70">Rainfall rate calculated over the preceding rolling 60 minutes, in mm/hr.</span>
+                            <code class="tw:text-[0.7rem] tw:text-base-content/50">{rain_rate:0.1f}</code>
+                        </div>
+                        <div class="tw:rounded-[var(--radius-box)] tw:border tw:border-base-300 tw:bg-base-200/50 tw:p-3 tw:flex tw:flex-col tw:gap-1">
+                            <code class="tw:font-bold tw:text-sm tw:text-primary">{rain_24h}</code>
+                            <span class="tw:text-xs tw:text-base-content/70">Rainfall over the previous rolling 24 hours, in mm (not a calendar-day total).</span>
+                            <code class="tw:text-[0.7rem] tw:text-base-content/50">{rain_24h:0.1f}</code>
+                        </div>
+                    </div>
+                    <p class="tw:text-[0.7rem] tw:text-base-content/50">Values depend on the relevant sensor or data source being configured and available. The rain-rate and 24-hour aliases require exactly one WH-SP-RG gauge; with multiple gauges, use their individual sensor slots. Add or remove these examples in your template as needed.</p>
+                </div>
+
                 <!-- Pillow Fonts -->
-                <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/60">Pillow TrueType Font Options</span>
-                <div class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-3 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
+                <span class="tw:text-sm tw:font-semibold tw:text-base-content">Pillow font options</span>
+                <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-3 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEXT_PROPERTIES__PIL_FONT_FILE.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEXT_PROPERTIES__PIL_FONT_FILE.label.text }}</span>
                         {{ form_config.TEXT_PROPERTIES__PIL_FONT_FILE(class='tw:select tw:select-bordered tw:select-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Path to a TrueType or OpenType font used by Pillow.</span>
                         <div id="TEXT_PROPERTIES__PIL_FONT_FILE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEXT_PROPERTIES__PIL_FONT_SIZE.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEXT_PROPERTIES__PIL_FONT_SIZE.label.text }}</span>
                         {{ form_config.TEXT_PROPERTIES__PIL_FONT_SIZE(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Font size in pixels when Pillow renders this label.</span>
                         <div id="TEXT_PROPERTIES__PIL_FONT_SIZE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEXT_PROPERTIES__PIL_FONT_CUSTOM.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEXT_PROPERTIES__PIL_FONT_CUSTOM.label.text }}</span>
                         {{ form_config.TEXT_PROPERTIES__PIL_FONT_CUSTOM(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <div id="TEXT_PROPERTIES__PIL_FONT_CUSTOM-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                 </div>
 
                 <!-- OpenCV Fonts & Positioning -->
-                <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/60">OpenCV Font & Placement</span>
-                <div class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-2 md:tw:grid-cols-4 tw:gap-4 tw:pt-2">
+                <span class="tw:text-sm tw:font-semibold tw:text-base-content">OpenCV font &amp; placement</span>
+                <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:md:grid-cols-4 tw:gap-4 tw:pt-2">
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEXT_PROPERTIES__FONT_FACE.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEXT_PROPERTIES__FONT_FACE.label.text }}</span>
                         {{ form_config.TEXT_PROPERTIES__FONT_FACE(class='tw:select tw:select-bordered tw:select-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <div id="TEXT_PROPERTIES__FONT_FACE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                         {{ form_config.TEXT_PROPERTIES__FONT_SCALE(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content tw:w-full tw:mt-1', placeholder='Scale') }}
                         <div id="TEXT_PROPERTIES__FONT_SCALE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEXT_PROPERTIES__FONT_THICKNESS.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEXT_PROPERTIES__FONT_THICKNESS.label.text }}</span>
                         {{ form_config.TEXT_PROPERTIES__FONT_THICKNESS(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <div id="TEXT_PROPERTIES__FONT_THICKNESS-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Font height for row spacing.</span>
@@ -70,7 +355,7 @@
                         <div id="TEXT_PROPERTIES__FONT_HEIGHT-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">Position (X, Y)</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">Position (X, Y)</span>
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">X coordinate to start writing metadata - Maybe overridden in template.</span>
                         {{ form_config.TEXT_PROPERTIES__FONT_X(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full', placeholder='X') }}
                         <div id="TEXT_PROPERTIES__FONT_X-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
@@ -79,12 +364,12 @@
                         <div id="TEXT_PROPERTIES__FONT_Y-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEXT_PROPERTIES__FONT_COLOR.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.TEXT_PROPERTIES__FONT_COLOR.label.text }}</span>
                         {{ form_config.TEXT_PROPERTIES__FONT_COLOR(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Font color in R,G,B - May be overridden in template.</span>
                         <div id="TEXT_PROPERTIES__FONT_COLOR-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                         <div class="tw:flex tw:items-center tw:justify-between tw:p-2 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300 tw:mt-1">
-                            <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">Outline</span>
+                            <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">Outline</span>
                             {{ form_config.TEXT_PROPERTIES__FONT_OUTLINE(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
                             <div id="TEXT_PROPERTIES__FONT_OUTLINE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                         </div>
@@ -97,41 +382,44 @@
         <!-- Moon Overlay Card -->
         <div class="tw:card tw:bg-base-200 tw:border tw:border-base-300 tw:rounded-[var(--radius-box)] shadow-sm">
             <div class="tw:card-body tw:p-6 tw:flex tw:flex-col tw:gap-4">
-                <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-widest tw:text-base-content/50">Moon Phase Overlay</span>
+                <div class="tw:flex tw:flex-col tw:gap-1">
+                    <span class="tw:text-sm tw:font-semibold tw:text-base-content">Moon phase</span>
+                    <p class="tw:text-xs tw:text-base-content/60">Add a lunar-phase image to the composition. Drag it in the preview or use the X/Y fields for precise placement.</p>
+                </div>
 
-                <div class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-2 md:tw:grid-cols-6 tw:gap-4">
+                <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:md:grid-cols-6 tw:gap-4">
                     <div class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.MOON_OVERLAY__ENABLE.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.MOON_OVERLAY__ENABLE.label.text }}</span>
                         {{ form_config.MOON_OVERLAY__ENABLE(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
                         <div id="MOON_OVERLAY__ENABLE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.MOON_OVERLAY__X.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.MOON_OVERLAY__X.label.text }}</span>
                         {{ form_config.MOON_OVERLAY__X(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Horizontal position in pixels. Negative values offset from the image's right edge.</span>
                         <div id="MOON_OVERLAY__X-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.MOON_OVERLAY__Y.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.MOON_OVERLAY__Y.label.text }}</span>
                         {{ form_config.MOON_OVERLAY__Y(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Negative is offset from the bottom of image.</span>
                         <div id="MOON_OVERLAY__Y-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
                         <div class="tw:flex tw:flex-col">
-                            <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.MOON_OVERLAY__FLIP_V.label.text }}</span>
+                            <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.MOON_OVERLAY__FLIP_V.label.text }}</span>
                             <span class="tw:text-[0.625rem] tw:text-base-content/40">Flip vertically; use with horizontal flip to show the Southern Hemisphere view.</span>
                         </div>
                         {{ form_config.MOON_OVERLAY__FLIP_V(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
                         <div id="MOON_OVERLAY__FLIP_V-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.MOON_OVERLAY__FLIP_H.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.MOON_OVERLAY__FLIP_H.label.text }}</span>
                         {{ form_config.MOON_OVERLAY__FLIP_H(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
                         <div id="MOON_OVERLAY__FLIP_H-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">Scale & Shading</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">Scale & Shading</span>
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Original Moon image is 400x400.</span>
                         {{ form_config.MOON_OVERLAY__SCALE(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content', placeholder='Scale') }}
                         <div id="MOON_OVERLAY__SCALE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
@@ -147,38 +435,41 @@
         <!-- Lightgraph Overlay Card -->
         <div class="tw:card tw:bg-base-200 tw:border tw:border-base-300 tw:rounded-[var(--radius-box)] shadow-sm">
             <div class="tw:card-body tw:p-6 tw:flex tw:flex-col tw:gap-4">
-                <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-widest tw:text-base-content/50">Lightgraph Overlay (Day/Night Timeline)</span>
+                <div class="tw:flex tw:flex-col tw:gap-1">
+                    <span class="tw:text-sm tw:font-semibold tw:text-base-content">Day/night timeline</span>
+                    <p class="tw:text-xs tw:text-base-content/60">Show daylight, dusk, night and the current-time marker as a compact timeline on the image.</p>
+                </div>
 
                 <!-- Dimensions & Offsets -->
-                <div class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-2 md:tw:grid-cols-6 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
+                <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:md:grid-cols-6 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
                     <div class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.LIGHTGRAPH_OVERLAY__ENABLE.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.LIGHTGRAPH_OVERLAY__ENABLE.label.text }}</span>
                         {{ form_config.LIGHTGRAPH_OVERLAY__ENABLE(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
                         <div id="LIGHTGRAPH_OVERLAY__ENABLE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.LIGHTGRAPH_OVERLAY__GRAPH_HEIGHT.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.LIGHTGRAPH_OVERLAY__GRAPH_HEIGHT.label.text }}</span>
                         {{ form_config.LIGHTGRAPH_OVERLAY__GRAPH_HEIGHT(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <div id="LIGHTGRAPH_OVERLAY__GRAPH_HEIGHT-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.LIGHTGRAPH_OVERLAY__GRAPH_BORDER.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.LIGHTGRAPH_OVERLAY__GRAPH_BORDER.label.text }}</span>
                         {{ form_config.LIGHTGRAPH_OVERLAY__GRAPH_BORDER(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <div id="LIGHTGRAPH_OVERLAY__GRAPH_BORDER-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.LIGHTGRAPH_OVERLAY__NOW_MARKER_SIZE.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.LIGHTGRAPH_OVERLAY__NOW_MARKER_SIZE.label.text }}</span>
                         {{ form_config.LIGHTGRAPH_OVERLAY__NOW_MARKER_SIZE(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <div id="LIGHTGRAPH_OVERLAY__NOW_MARKER_SIZE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.LIGHTGRAPH_OVERLAY__OFFSET_X.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.LIGHTGRAPH_OVERLAY__OFFSET_X.label.text }}</span>
                         {{ form_config.LIGHTGRAPH_OVERLAY__OFFSET_X(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Horizontal offset in pixels.</span>
                         <div id="LIGHTGRAPH_OVERLAY__OFFSET_X-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.LIGHTGRAPH_OVERLAY__Y.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.LIGHTGRAPH_OVERLAY__Y.label.text }}</span>
                         {{ form_config.LIGHTGRAPH_OVERLAY__Y(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Negative is offset from the bottom of image.</span>
                         <div id="LIGHTGRAPH_OVERLAY__Y-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
@@ -186,38 +477,38 @@
                 </div>
 
                 <!-- Palette & Fonts -->
-                <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/60">Color Palette & Fonts</span>
-                <div class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-3 md:tw:grid-cols-5 tw:gap-3 tw:pt-2">
+                <span class="tw:text-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/60">Color Palette & Fonts</span>
+                <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-3 tw:md:grid-cols-5 tw:gap-3 tw:pt-2">
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">Day & Dusk</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">Day & Dusk</span>
                         {{ form_config.LIGHTGRAPH_OVERLAY__DAY_COLOR(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content', placeholder='Day') }}
                         <div id="LIGHTGRAPH_OVERLAY__DAY_COLOR-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                         {{ form_config.LIGHTGRAPH_OVERLAY__DUSK_COLOR(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content tw:mt-1', placeholder='Dusk') }}
                         <div id="LIGHTGRAPH_OVERLAY__DUSK_COLOR-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">Night & Moon</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">Night & Moon</span>
                         {{ form_config.LIGHTGRAPH_OVERLAY__NIGHT_COLOR(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content', placeholder='Night') }}
                         <div id="LIGHTGRAPH_OVERLAY__NIGHT_COLOR-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                         {{ form_config.LIGHTGRAPH_OVERLAY__MOONMODE_COLOR(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content tw:mt-1', placeholder='Moonmode') }}
                         <div id="LIGHTGRAPH_OVERLAY__MOONMODE_COLOR-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">Hour & Border</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">Hour & Border</span>
                         {{ form_config.LIGHTGRAPH_OVERLAY__HOUR_COLOR(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content', placeholder='Hour') }}
                         <div id="LIGHTGRAPH_OVERLAY__HOUR_COLOR-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                         {{ form_config.LIGHTGRAPH_OVERLAY__BORDER_COLOR(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content tw:mt-1', placeholder='Border') }}
                         <div id="LIGHTGRAPH_OVERLAY__BORDER_COLOR-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">Now & Font</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">Now & Font</span>
                         {{ form_config.LIGHTGRAPH_OVERLAY__NOW_COLOR(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content', placeholder='Now') }}
                         <div id="LIGHTGRAPH_OVERLAY__NOW_COLOR-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                         {{ form_config.LIGHTGRAPH_OVERLAY__FONT_COLOR(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content tw:mt-1', placeholder='Font') }}
                         <div id="LIGHTGRAPH_OVERLAY__FONT_COLOR-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">Scale & Toggles</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">Scale & Toggles</span>
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Default size: 1446 x 86 (including borders).</span>
                         {{ form_config.LIGHTGRAPH_OVERLAY__SCALE(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content', placeholder='Scale') }}
                         <div id="LIGHTGRAPH_OVERLAY__SCALE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
@@ -226,27 +517,116 @@
                     </div>
                 </div>
 
-                <div class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-4 tw:gap-4 tw:pt-2">
+                <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-4 tw:gap-4 tw:pt-2">
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.LIGHTGRAPH_OVERLAY__PIL_FONT_SIZE.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.LIGHTGRAPH_OVERLAY__PIL_FONT_SIZE.label.text }}</span>
                         {{ form_config.LIGHTGRAPH_OVERLAY__PIL_FONT_SIZE(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <div id="LIGHTGRAPH_OVERLAY__PIL_FONT_SIZE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.LIGHTGRAPH_OVERLAY__OPENCV_FONT_SCALE.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.LIGHTGRAPH_OVERLAY__OPENCV_FONT_SCALE.label.text }}</span>
                         {{ form_config.LIGHTGRAPH_OVERLAY__OPENCV_FONT_SCALE(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Text scale used when OpenCV renders this label.</span>
                         <div id="LIGHTGRAPH_OVERLAY__OPENCV_FONT_SCALE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.LIGHTGRAPH_OVERLAY__LABEL.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.LIGHTGRAPH_OVERLAY__LABEL.label.text }}</span>
                         {{ form_config.LIGHTGRAPH_OVERLAY__LABEL(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
                         <div id="LIGHTGRAPH_OVERLAY__LABEL-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.LIGHTGRAPH_OVERLAY__HOUR_LINES.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.LIGHTGRAPH_OVERLAY__HOUR_LINES.label.text }}</span>
                         {{ form_config.LIGHTGRAPH_OVERLAY__HOUR_LINES(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
                         <div id="LIGHTGRAPH_OVERLAY__HOUR_LINES-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- Astronomical Orbs Card -->
+        <div class="tw:card tw:bg-base-200 tw:border tw:border-base-300 tw:rounded-[var(--radius-box)] shadow-sm">
+            <div class="tw:card-body tw:p-6 tw:flex tw:flex-col tw:gap-4">
+                <div class="tw:flex tw:items-center tw:justify-between">
+                    <span class="tw:text-sm tw:font-semibold tw:text-base-content">Sun, Moon &amp; Planets</span>
+                    <a href="https://github.com/aaronwmorris/indi-allsky/wiki/Orbs" class="tw:link tw:link-info tw:text-xs tw:no-underline" target="_blank">Astronomical overlay guide</a>
+                </div>
+
+                <!-- Orbs Setup -->
+                <!-- Sun and Moon switches control their edge markers and label values. Planet switches control label values only. -->
+                <p class="tw:text-xs tw:text-base-content/60">Sun and Moon switches also hide their edge markers. Planet switches (Mercury through Saturn) hide only their image-label values; they do not draw separate planet markers.</p>
+                <div class="tw:grid tw:grid-cols-2 tw:sm:grid-cols-4 tw:gap-3 tw:pb-3 tw:border-b tw:border-base-300/60">
+                    <label class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.ORB_PROPERTIES__SUN_ENABLE.label.text }}</span>
+                        {{ form_config.ORB_PROPERTIES__SUN_ENABLE(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
+                        <div id="ORB_PROPERTIES__SUN_ENABLE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </label>
+                    <label class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.ORB_PROPERTIES__MOON_ENABLE.label.text }}</span>
+                        {{ form_config.ORB_PROPERTIES__MOON_ENABLE(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
+                        <div id="ORB_PROPERTIES__MOON_ENABLE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </label>
+                    <label class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.ORB_PROPERTIES__MERCURY_ENABLE.label.text }}</span>
+                        {{ form_config.ORB_PROPERTIES__MERCURY_ENABLE(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
+                        <div id="ORB_PROPERTIES__MERCURY_ENABLE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </label>
+                    <label class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.ORB_PROPERTIES__VENUS_ENABLE.label.text }}</span>
+                        {{ form_config.ORB_PROPERTIES__VENUS_ENABLE(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
+                        <div id="ORB_PROPERTIES__VENUS_ENABLE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </label>
+                    <label class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.ORB_PROPERTIES__MARS_ENABLE.label.text }}</span>
+                        {{ form_config.ORB_PROPERTIES__MARS_ENABLE(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
+                        <div id="ORB_PROPERTIES__MARS_ENABLE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </label>
+                    <label class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.ORB_PROPERTIES__JUPITER_ENABLE.label.text }}</span>
+                        {{ form_config.ORB_PROPERTIES__JUPITER_ENABLE(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
+                        <div id="ORB_PROPERTIES__JUPITER_ENABLE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </label>
+                    <label class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.ORB_PROPERTIES__SATURN_ENABLE.label.text }}</span>
+                        {{ form_config.ORB_PROPERTIES__SATURN_ENABLE(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
+                        <div id="ORB_PROPERTIES__SATURN_ENABLE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </label>
+                </div>
+
+                <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:md:grid-cols-6 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">Position Mode</span>
+                        {{ form_config.ORB_PROPERTIES__MODE(class='tw:select tw:select-bordered tw:select-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <span class="tw:text-[0.625rem] tw:text-base-content/40">Choose how the Sun and Moon markers and twilight ticks are positioned on the image.</span>
+                        <div id="ORB_PROPERTIES__MODE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">Marker Radius</span>
+                        {{ form_config.ORB_PROPERTIES__RADIUS(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="ORB_PROPERTIES__RADIUS-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.ORB_PROPERTIES__AZ_OFFSET.label.text }}</span>
+                        {{ form_config.ORB_PROPERTIES__AZ_OFFSET(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="ORB_PROPERTIES__AZ_OFFSET-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
+                        <div class="tw:flex tw:flex-col">
+                            <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.ORB_PROPERTIES__RETROGRADE.label.text }}</span>
+                            <span class="tw:text-[0.625rem] tw:text-base-content/40">Reverse marker movement; this also mirrors their positions horizontally.</span>
+                        </div>
+                        {{ form_config.ORB_PROPERTIES__RETROGRADE(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
+                        <div id="ORB_PROPERTIES__RETROGRADE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.ORB_PROPERTIES__SUN_COLOR.label.text }}</span>
+                        {{ form_config.ORB_PROPERTIES__SUN_COLOR(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="ORB_PROPERTIES__SUN_COLOR-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                    </div>
+                    <div class="tw:flex tw:flex-col tw:gap-1">
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.ORB_PROPERTIES__MOON_COLOR.label.text }}</span>
+                        {{ form_config.ORB_PROPERTIES__MOON_COLOR(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                        <div id="ORB_PROPERTIES__MOON_COLOR-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                 </div>
 
@@ -256,140 +636,206 @@
         <!-- Remote Image Overlay Card -->
         <div class="tw:card tw:bg-base-200 tw:border tw:border-base-300 tw:rounded-[var(--radius-box)] shadow-sm">
             <div class="tw:card-body tw:p-6 tw:flex tw:flex-col tw:gap-4">
-                <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-widest tw:text-base-content/50">Remote Image Overlay (Weather Maps, Radar, etc.)</span>
+                <div class="tw:flex tw:flex-col tw:gap-1">
+                    <span class="tw:text-sm tw:font-semibold tw:text-base-content">Images &amp; observatory branding</span>
+                    <p class="tw:text-xs tw:text-base-content/60">Add a remote image overlay and an optional observatory logo or country flag.</p>
+                </div>
 
                 <!-- Remote Image Setup -->
-                <div class="tw:grid tw:grid-cols-1 md:tw:grid-cols-3 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
+                <div class="tw:grid tw:grid-cols-1 tw:md:grid-cols-3 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
                     <div class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.IMAGE_OVERLAY__ENABLE.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.IMAGE_OVERLAY__ENABLE.label.text }}</span>
                         {{ form_config.IMAGE_OVERLAY__ENABLE(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
                         <div id="IMAGE_OVERLAY__ENABLE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.IMAGE_OVERLAY__LOAD_INTERVAL.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.IMAGE_OVERLAY__LOAD_INTERVAL.label.text }}</span>
                         {{ form_config.IMAGE_OVERLAY__LOAD_INTERVAL(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <div id="IMAGE_OVERLAY__LOAD_INTERVAL-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.IMAGE_OVERLAY__A_IMAGE_FILE_TYPE.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.IMAGE_OVERLAY__A_IMAGE_FILE_TYPE.label.text }}</span>
                         {{ form_config.IMAGE_OVERLAY__A_IMAGE_FILE_TYPE(class='tw:select tw:select-bordered tw:select-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <div id="IMAGE_OVERLAY__A_IMAGE_FILE_TYPE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                 </div>
 
-                <div class="tw:grid tw:grid-cols-1 md:tw:grid-cols-3 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
+                <div class="tw:grid tw:grid-cols-1 tw:md:grid-cols-3 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.IMAGE_OVERLAY__A_URL.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.IMAGE_OVERLAY__A_URL.label.text }}</span>
                         {{ form_config.IMAGE_OVERLAY__A_URL(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <div id="IMAGE_OVERLAY__A_URL-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.IMAGE_OVERLAY__A_USERNAME.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.IMAGE_OVERLAY__A_USERNAME.label.text }}</span>
                         {{ form_config.IMAGE_OVERLAY__A_USERNAME(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <div id="IMAGE_OVERLAY__A_USERNAME-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.IMAGE_OVERLAY__A_PASSWORD.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.IMAGE_OVERLAY__A_PASSWORD.label.text }}</span>
                         {{ form_config.IMAGE_OVERLAY__A_PASSWORD(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <div id="IMAGE_OVERLAY__A_PASSWORD-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                 </div>
 
-                <div class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-2 md:tw:grid-cols-4 tw:gap-4 tw:pt-2">
+                <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:md:grid-cols-4 tw:gap-4 tw:pt-2">
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.IMAGE_OVERLAY__A_WIDTH.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.IMAGE_OVERLAY__A_WIDTH.label.text }}</span>
                         {{ form_config.IMAGE_OVERLAY__A_WIDTH(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Image will be resized to this specification.</span>
                         <div id="IMAGE_OVERLAY__A_WIDTH-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.IMAGE_OVERLAY__A_HEIGHT.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.IMAGE_OVERLAY__A_HEIGHT.label.text }}</span>
                         {{ form_config.IMAGE_OVERLAY__A_HEIGHT(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <div id="IMAGE_OVERLAY__A_HEIGHT-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.IMAGE_OVERLAY__A_X.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.IMAGE_OVERLAY__A_X.label.text }}</span>
                         {{ form_config.IMAGE_OVERLAY__A_X(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Negative is offset from the right side of image.</span>
                         <div id="IMAGE_OVERLAY__A_X-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.IMAGE_OVERLAY__A_Y.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.IMAGE_OVERLAY__A_Y.label.text }}</span>
                         {{ form_config.IMAGE_OVERLAY__A_Y(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Negative is offset from the bottom of image.</span>
                         <div id="IMAGE_OVERLAY__A_Y-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                 </div>
+                <p class="tw:text-xs tw:text-base-content/60">When the remote image is loaded, drag it directly in the composition preview. It is independently positioned and participates in collision avoidance.</p>
 
+                <!-- Observatory branding uses the same image-composition area as remote image overlays. -->
+                <div class="tw:border-t tw:border-base-300/60 tw:pt-4 tw:flex tw:flex-col tw:gap-3">
+                    <span class="tw:text-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/60">Observatory Logo & Branding</span>
+                    <p class="tw:text-xs tw:text-base-content/60">Add a transparent PNG observatory watermark. Drag the visible logo in the composition preview to position it; transparent padding in the PNG is ignored when showing the handle. A logo that does not match the image size is resized automatically.</p>
+                    <!-- Logo image path -->
+                    <div class="tw:grid tw:grid-cols-1 tw:md:grid-cols-4 tw:gap-4 tw:pt-2 tw:items-center">
+                        <div class="tw:flex tw:flex-col">
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.LOGO_OVERLAY.label.text }}</span>
+                        <span class="tw:text-[0.625rem] tw:text-base-content/40">Logo overlay image. Must have an alpha channel.</span>
+                        </div>
+                        <div class="tw:md:col-span-3 tw:flex tw:flex-col">
+                            {{ form_config.LOGO_OVERLAY(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                            <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2 tw:mt-2">
+                                <input type="file" id="LOGO_OVERLAY-upload" accept="image/png,.png" class="tw:file-input tw:file-input-bordered tw:file-input-sm tw:w-full tw:max-w-md" aria-label="Upload transparent PNG logo" />
+                                <button type="button" id="LOGO_OVERLAY-upload-button" class="tw:btn tw:btn-sm tw:btn-outline">Upload logo</button>
+                            </div>
+                            <div id="LOGO_OVERLAY-upload-status" class="tw:text-xs tw:text-base-content/60" role="status" aria-live="polite"></div>
+                            <div id="LOGO_OVERLAY-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                        </div>
+                    </div>
+                    <div class="tw:grid tw:grid-cols-1 tw:md:grid-cols-4 tw:gap-4 tw:pt-3 tw:items-center">
+                        <div class="tw:flex tw:flex-col">
+                            <span class="tw:text-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">Logo placement</span>
+                            <span class="tw:text-[0.625rem] tw:text-base-content/40">Drag the logo in the preview or enter its final-image X/Y offset. Zero keeps the default placement: as drawn for a PNG with the shape of the full image, otherwise the middle right.</span>
+                        </div>
+                        <div class="tw:md:col-span-3 tw:grid tw:grid-cols-1 tw:md:grid-cols-2 tw:gap-3">
+                            <label class="tw:flex tw:flex-col tw:gap-1 tw:text-xs">X offset (pixels){{ form_config.LOGO_OVERLAY_X(class='tw:input tw:input-bordered tw:input-sm tw:w-full') }}<div id="LOGO_OVERLAY_X-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div></label>
+                            <label class="tw:flex tw:flex-col tw:gap-1 tw:text-xs">Y offset (pixels){{ form_config.LOGO_OVERLAY_Y(class='tw:input tw:input-bordered tw:input-sm tw:w-full') }}<div id="LOGO_OVERLAY_Y-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div></label>
+                        </div>
+                    </div>
+                    <div class="tw:grid tw:grid-cols-1 tw:md:grid-cols-4 tw:gap-4 tw:pt-3 tw:items-center">
+                        <div class="tw:flex tw:flex-col">
+                            <span class="tw:text-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.COUNTRY_FLAG.label.text }}</span>
+                            <span class="tw:text-[0.625rem] tw:text-base-content/40">Optional: choose a country to add its flag, or leave Disabled to omit it. The flag is downloaded when Config is saved; image capture uses the cached copy only.</span>
+                        </div>
+                        <div class="tw:md:col-span-3 tw:flex tw:flex-col">
+                            {{ form_config.COUNTRY_FLAG(class='tw:select tw:select-bordered tw:select-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
+                            <div id="COUNTRY_FLAG-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
+                        </div>
+                    </div>
+                    <div id="COUNTRY_FLAG_POSITION-row" class="tw:grid tw:grid-cols-1 tw:md:grid-cols-4 tw:gap-4 tw:pt-3 tw:items-center"{% if not form_config.COUNTRY_FLAG.data %} hidden{% endif %}>
+                        <div class="tw:flex tw:flex-col">
+                            <span class="tw:text-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">Flag placement</span>
+                            <span class="tw:text-[0.625rem] tw:text-base-content/40">Drag the flag in the preview to set free X/Y coordinates. When both coordinates are set, they override the selected corner; if either is blank, the corner is used. Choose a corner to clear both coordinates and return to default placement.</span>
+                        </div>
+                        <div class="tw:md:col-span-3 tw:grid tw:grid-cols-1 tw:md:grid-cols-3 tw:gap-3">
+                            <label class="tw:flex tw:flex-col tw:gap-1 tw:text-xs">Default corner{{ form_config.COUNTRY_FLAG_POSITION(class='tw:select tw:select-bordered tw:select-sm tw:w-full') }}</label>
+                            <label class="tw:flex tw:flex-col tw:gap-1 tw:text-xs">X (pixels){{ form_config.COUNTRY_FLAG_X(class='tw:input tw:input-bordered tw:input-sm tw:w-full') }}</label>
+                            <label class="tw:flex tw:flex-col tw:gap-1 tw:text-xs">Y (pixels){{ form_config.COUNTRY_FLAG_Y(class='tw:input tw:input-bordered tw:input-sm tw:w-full') }}</label>
+                        </div>
+                    </div>
+                    <script>
+                        (() => {
+                            const flagSelect = document.getElementById('COUNTRY_FLAG');
+                            const positionSelect = document.getElementById('COUNTRY_FLAG_POSITION');
+                            const positionRow = document.getElementById('COUNTRY_FLAG_POSITION-row');
+                            const xInput = document.getElementById('COUNTRY_FLAG_X');
+                            const yInput = document.getElementById('COUNTRY_FLAG_Y');
+                            if (!flagSelect || !positionSelect || !positionRow || !xInput || !yInput) return;
+
+                            const updatePositionVisibility = () => {
+                                positionRow.hidden = !flagSelect.value;
+                            };
+                            flagSelect.addEventListener('change', updatePositionVisibility);
+                            positionSelect.addEventListener('change', () => {
+                                // Notify preview and any other field observers that the
+                                // explicit coordinates were cleared with the corner change.
+                                [xInput, yInput].forEach(field => {
+                                    field.value = '';
+                                    field.dispatchEvent(new Event('input', { bubbles: true }));
+                                    field.dispatchEvent(new Event('change', { bubbles: true }));
+                                });
+                            });
+                            updatePositionVisibility();
+                        })();
+                    </script>
+                </div>
             </div>
         </div>
 
         <!-- Cardinal Directions Card -->
         <div class="tw:card tw:bg-base-200 tw:border tw:border-base-300 tw:rounded-[var(--radius-box)] shadow-sm">
             <div class="tw:card-body tw:p-6 tw:flex tw:flex-col tw:gap-4">
-                <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-widest tw:text-base-content/50">Cardinal Directions Overlay (N, S, E, W)</span>
+                <div class="tw:flex tw:flex-col tw:gap-1">
+                    <span class="tw:text-sm tw:font-semibold tw:text-base-content">Cardinal directions</span>
+                    <p class="tw:text-xs tw:text-base-content/60">Place compass labels around the image using the lens azimuth configured on the Location tab.</p>
+                </div>
 
                 <!-- Toggles & Color -->
-                <div class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-2 md:tw:grid-cols-4 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
-                    <div class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
-                        <div class="tw:flex tw:flex-col">
-                            <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.CARDINAL_DIRS__ENABLE.label.text }}</span>
-                            <span class="tw:text-[0.625rem] tw:text-base-content/40">Draw cardinal directions using the lens azimuth configured on the Location tab.</span>
-                        </div>
-                        {{ form_config.CARDINAL_DIRS__ENABLE(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
-                        <div id="CARDINAL_DIRS__ENABLE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
-                    </div>
-                    <div class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.CARDINAL_DIRS__SWAP_NS.label.text }}</span>
-                        {{ form_config.CARDINAL_DIRS__SWAP_NS(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
-                        <div id="CARDINAL_DIRS__SWAP_NS-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
-                    </div>
-                    <div class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.CARDINAL_DIRS__SWAP_EW.label.text }}</span>
-                        {{ form_config.CARDINAL_DIRS__SWAP_EW(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
-                        <div id="CARDINAL_DIRS__SWAP_EW-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
-                    </div>
+                <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:md:grid-cols-4 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.CARDINAL_DIRS__FONT_COLOR.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.CARDINAL_DIRS__FONT_COLOR.label.text }}</span>
                         {{ form_config.CARDINAL_DIRS__FONT_COLOR(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <div id="CARDINAL_DIRS__FONT_COLOR-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                 </div>
 
                 <!-- Custom Characters (N, E, S, W) -->
-                <div class="tw:grid tw:grid-cols-2 sm:tw:grid-cols-4 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
+                <div class="tw:grid tw:grid-cols-2 tw:sm:grid-cols-4 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.CARDINAL_DIRS__CHAR_NORTH.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.CARDINAL_DIRS__CHAR_NORTH.label.text }}</span>
                         {{ form_config.CARDINAL_DIRS__CHAR_NORTH(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Blank to not show direction.</span>
                         <div id="CARDINAL_DIRS__CHAR_NORTH-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.CARDINAL_DIRS__CHAR_EAST.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.CARDINAL_DIRS__CHAR_EAST.label.text }}</span>
                         {{ form_config.CARDINAL_DIRS__CHAR_EAST(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <div id="CARDINAL_DIRS__CHAR_EAST-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.CARDINAL_DIRS__CHAR_SOUTH.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.CARDINAL_DIRS__CHAR_SOUTH.label.text }}</span>
                         {{ form_config.CARDINAL_DIRS__CHAR_SOUTH(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <div id="CARDINAL_DIRS__CHAR_SOUTH-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.CARDINAL_DIRS__CHAR_WEST.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.CARDINAL_DIRS__CHAR_WEST.label.text }}</span>
                         {{ form_config.CARDINAL_DIRS__CHAR_WEST(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <div id="CARDINAL_DIRS__CHAR_WEST-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                 </div>
 
                 <!-- Circle Offsets & Debug -->
-                <div class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-3 md:tw:grid-cols-6 tw:gap-3 tw:pt-2">
+                <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-3 tw:md:grid-cols-6 tw:gap-3 tw:pt-2">
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.CARDINAL_DIRS__DIAMETER.label.text }}</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.CARDINAL_DIRS__DIAMETER.label.text }}</span>
                         {{ form_config.CARDINAL_DIRS__DIAMETER(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
                         <div id="CARDINAL_DIRS__DIAMETER-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">Offsets (X, Y)</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">Offsets (X, Y)</span>
                         <span class="tw:text-[0.625rem] tw:text-base-content/40">Horizontal offset in pixels.</span>
                         {{ form_config.CARDINAL_DIRS__OFFSET_X(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content', placeholder='X') }}
                         <div id="CARDINAL_DIRS__OFFSET_X-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
@@ -397,21 +843,21 @@
                         <div id="CARDINAL_DIRS__OFFSET_Y-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">Offsets (Top, Bottom)</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">Offsets (Top, Bottom)</span>
                         {{ form_config.CARDINAL_DIRS__OFFSET_TOP(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content', placeholder='Top') }}
                         <div id="CARDINAL_DIRS__OFFSET_TOP-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                         {{ form_config.CARDINAL_DIRS__OFFSET_BOTTOM(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content tw:mt-1', placeholder='Bottom') }}
                         <div id="CARDINAL_DIRS__OFFSET_BOTTOM-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">Offsets (Left, Right)</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">Offsets (Left, Right)</span>
                         {{ form_config.CARDINAL_DIRS__OFFSET_LEFT(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content', placeholder='Left') }}
                         <div id="CARDINAL_DIRS__OFFSET_LEFT-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                         {{ form_config.CARDINAL_DIRS__OFFSET_RIGHT(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content tw:mt-1', placeholder='Right') }}
                         <div id="CARDINAL_DIRS__OFFSET_RIGHT-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                     </div>
                     <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">Fonts</span>
+                        <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">Fonts</span>
                         {{ form_config.CARDINAL_DIRS__OPENCV_FONT_SCALE(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content', placeholder='Scale') }}
                         <div id="CARDINAL_DIRS__OPENCV_FONT_SCALE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
                         {{ form_config.CARDINAL_DIRS__PIL_FONT_SIZE(class='tw:input tw:input-bordered tw:input-sm tw:h-9 tw:bg-base-100 tw:text-base-content tw:mt-1', placeholder='PIL Size') }}
@@ -419,7 +865,7 @@
                     </div>
                     <div class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
                         <div class="tw:flex tw:flex-col">
-                            <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.CARDINAL_DIRS__OUTLINE_CIRCLE.label.text }}</span>
+                            <span class="tw:text-xs tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.CARDINAL_DIRS__OUTLINE_CIRCLE.label.text }}</span>
                             <span class="tw:text-[0.625rem] tw:text-base-content/40">Enable for debugging.</span>
                         </div>
                         {{ form_config.CARDINAL_DIRS__OUTLINE_CIRCLE(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
@@ -430,66 +876,7 @@
             </div>
         </div>
 
-        <!-- Orbs & Logo Overlay Card -->
-        <div class="tw:card tw:bg-base-200 tw:border tw:border-base-300 tw:rounded-[var(--radius-box)] shadow-sm">
-            <div class="tw:card-body tw:p-6 tw:flex tw:flex-col tw:gap-4">
-                <div class="tw:flex tw:items-center tw:justify-between">
-                    <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-widest tw:text-base-content/50">Sun & Moon Orbs + Watermark Logo</span>
-                    <a href="https://github.com/aaronwmorris/indi-allsky/wiki/Orbs" class="tw:link tw:link-info tw:text-xs tw:no-underline" target="_blank">Orb Wiki</a>
-                </div>
 
-                <!-- Orbs Setup -->
-                <div class="tw:grid tw:grid-cols-1 sm:tw:grid-cols-2 md:tw:grid-cols-6 tw:gap-4 tw:py-3 tw:border-b tw:border-base-300/60">
-                    <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.ORB_PROPERTIES__MODE.label.text }}</span>
-                        {{ form_config.ORB_PROPERTIES__MODE(class='tw:select tw:select-bordered tw:select-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
-                        <span class="tw:text-[0.625rem] tw:text-base-content/40">Select how Sun, Moon, and planet orbs are positioned on the image.</span>
-                        <div id="ORB_PROPERTIES__MODE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
-                    </div>
-                    <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.ORB_PROPERTIES__RADIUS.label.text }}</span>
-                        {{ form_config.ORB_PROPERTIES__RADIUS(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
-                        <div id="ORB_PROPERTIES__RADIUS-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
-                    </div>
-                    <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.ORB_PROPERTIES__AZ_OFFSET.label.text }}</span>
-                        {{ form_config.ORB_PROPERTIES__AZ_OFFSET(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
-                        <div id="ORB_PROPERTIES__AZ_OFFSET-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
-                    </div>
-                    <div class="tw:flex tw:items-center tw:justify-between tw:p-3 tw:bg-base-100 tw:rounded-[var(--radius-box)] tw:border tw:border-base-300">
-                        <div class="tw:flex tw:flex-col">
-                            <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.ORB_PROPERTIES__RETROGRADE.label.text }}</span>
-                            <span class="tw:text-[0.625rem] tw:text-base-content/40">Reverse orb movement; this also mirrors orb positions horizontally.</span>
-                        </div>
-                        {{ form_config.ORB_PROPERTIES__RETROGRADE(class='tw:toggle tw:toggle-primary tw:toggle-sm') }}
-                        <div id="ORB_PROPERTIES__RETROGRADE-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
-                    </div>
-                    <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.ORB_PROPERTIES__SUN_COLOR.label.text }}</span>
-                        {{ form_config.ORB_PROPERTIES__SUN_COLOR(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
-                        <div id="ORB_PROPERTIES__SUN_COLOR-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
-                    </div>
-                    <div class="tw:flex tw:flex-col tw:gap-1">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:text-base-content/80">{{ form_config.ORB_PROPERTIES__MOON_COLOR.label.text }}</span>
-                        {{ form_config.ORB_PROPERTIES__MOON_COLOR(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
-                        <div id="ORB_PROPERTIES__MOON_COLOR-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
-                    </div>
-                </div>
-
-                <!-- Logo Overlay Image File -->
-                <div class="tw:grid tw:grid-cols-1 md:tw:grid-cols-4 tw:gap-4 tw:pt-2 tw:items-center">
-                    <div class="tw:flex tw:flex-col">
-                        <span class="tw:text-[0.625rem] tw:font-bold tw:uppercase tw:tracking-wider tw:text-base-content/80">{{ form_config.LOGO_OVERLAY.label.text }}</span>
-                        <span class="tw:text-[0.625rem] tw:text-base-content/40">Logo overlay image. Must have an alpha channel.</span>
-                    </div>
-                    <div class="md:tw:col-span-3 tw:flex tw:flex-col">
-                        {{ form_config.LOGO_OVERLAY(class='tw:input tw:input-bordered tw:input-sm tw:h-11 tw:bg-base-100 tw:text-base-content tw:w-full') }}
-                        <div id="LOGO_OVERLAY-error" class="tw:text-error tw:text-xs tw:mt-1" style="display: none;"></div>
-                    </div>
-                </div>
-
-            </div>
-        </div>
 
     </div>
 </div><!-- end overlays tab -->

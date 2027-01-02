@@ -1,5 +1,6 @@
 import os
 import json
+import re
 import pytest
 from pathlib import Path
 from unittest.mock import patch, MagicMock
@@ -846,6 +847,35 @@ def get_base_payload():
     }
 
 
+def test_logo_cleanup_preserves_saved_configs_and_recent_uploads(flask_app, config_db, tmp_path):
+    from indi_allsky.flask.views import _cleanup_orphaned_logo_overlay_uploads
+
+    logo_folder = tmp_path / 'logo_overlays'
+    logo_folder.mkdir()
+    referenced_logo = logo_folder / 'logo_saved.png'
+    orphaned_logo = logo_folder / 'logo_orphaned.png'
+    recent_logo = logo_folder / 'logo_recent.png'
+    for logo_path in (referenced_logo, orphaned_logo, recent_logo):
+        logo_path.write_bytes(b'logo')
+
+    os.utime(referenced_logo, (1, 1))
+    os.utime(orphaned_logo, (1, 1))
+
+    with flask_app.app_context():
+        db.session.add(IndiAllSkyDbConfigTable(
+            data={'LOGO_OVERLAY': str(referenced_logo)},
+            level='1.0',
+            note='saved logo reference',
+        ))
+        db.session.commit()
+
+        _cleanup_orphaned_logo_overlay_uploads(tmp_path)
+
+    assert referenced_logo.is_file()
+    assert not orphaned_logo.exists()
+    assert recent_logo.is_file()
+
+
 def test_ajax_config_view_permissions_and_validation(flask_app, config_db):
     client = flask_app.test_client()
 
@@ -891,6 +921,54 @@ def test_ajax_config_view_asi676mc_check(flask_app, config_db):
                 assert 'IMAGE_ASI676MC_REPAIR__ENABLE' in data
 
 
+def test_config_page_provides_csrf_token_accepted_by_preview_endpoint(flask_app, config_db):
+    """The composition preview and logo upload use fetch(), which reads this hidden field."""
+    client = flask_app.test_client()
+    url = '/indi-allsky/js/processing'
+    with patch.dict(flask_app.config, {'LOGIN_DISABLED': True, 'WTF_CSRF_ENABLED': True}):
+        with patch('indi_allsky.flask.views.current_user') as mock_user:
+            mock_user.is_admin = True
+            mock_user.username = 'admin'
+            page_html = client.get('/indi-allsky/config?camera_id=1').get_data(as_text=True)
+        config_form = page_html.split('<form id="form_config"', 1)[1]
+        token = re.search(r'<input id="csrf_token"[^>]*value="([^"]+)"', config_form)
+        assert token
+
+        payload = {'FLAG_CACHE_STATUS_ONLY': True, 'CAMERA_ID': 1, 'COUNTRY_FLAG': 'invalid'}
+        rejected = client.post(url, json=payload)
+        assert rejected.status_code == 400
+        assert 'CSRF token is missing' in rejected.get_data(as_text=True)
+
+        # With the token, the request reaches the view and gets its JSON response.
+        accepted = client.post(url, json=payload, headers={'X-CSRFToken': token.group(1)})
+        assert accepted.get_json() == {'ready': False}
+
+
+def test_config_page_script_urls_change_when_scripts_are_updated(flask_app, config_db, tmp_path):
+    scripts = (
+        'sensor-slots.js', 'indi-allsky-tabs.js', 'indi-allsky-composition-preview.js',
+        'indi-allsky-composition-controls.js', 'indi-allsky-image-label-preview.js',
+    )
+    (tmp_path / 'js').mkdir()
+    client = flask_app.test_client()
+
+    def get_script_urls(modified):
+        for script in scripts:
+            (tmp_path / 'js' / script).touch()
+            os.utime(tmp_path / 'js' / script, (modified, modified))
+        with patch.dict(flask_app.config, {'LOGIN_DISABLED': True}), \
+             patch('indi_allsky.flask.views.current_user') as mock_user, \
+             patch('indi_allsky.flask.views.bp_allsky._static_folder', str(tmp_path)):
+            mock_user.is_admin = True
+            mock_user.username = 'admin'
+            page_html = client.get('/indi-allsky/config?camera_id=1').get_data(as_text=True)
+        return [re.search(re.escape(script) + r'\?v=\d+', page_html).group(0) for script in scripts]
+
+    before = get_script_urls(1000)
+    after = get_script_urls(2000)
+    assert all(old != new for old, new in zip(before, after))
+
+
 def test_ajax_config_view_success_and_reload(flask_app, config_db):
     client = flask_app.test_client()
     valid_payload = get_base_payload()
@@ -906,6 +984,21 @@ def test_ajax_config_view_success_and_reload(flask_app, config_db):
     valid_payload['TEMP_SENSOR__D_TITLE_TEMPLATE'] = 'Temp'
     valid_payload['TEMP_SENSOR__E_TITLE_TEMPLATE'] = 'Temp'
     valid_payload['TEMP_SENSOR__F_TITLE_TEMPLATE'] = 'Temp'
+    valid_payload['COUNTRY_FLAG'] = 'AU'
+    valid_payload['COUNTRY_FLAG_POSITION'] = 'top-right'
+    valid_payload['COUNTRY_FLAG_X'] = 123
+    valid_payload['COUNTRY_FLAG_Y'] = 456
+    valid_payload['IMAGE_LABEL_GROUPS_DISABLED'] = '1,3'
+    valid_payload['IMAGE_LABEL_LOCATION_TEXT'] = True
+    valid_payload.update({
+        'ORB_PROPERTIES__SUN_ENABLE': False,
+        'ORB_PROPERTIES__MOON_ENABLE': True,
+        'ORB_PROPERTIES__MERCURY_ENABLE': False,
+        'ORB_PROPERTIES__VENUS_ENABLE': True,
+        'ORB_PROPERTIES__MARS_ENABLE': False,
+        'ORB_PROPERTIES__JUPITER_ENABLE': True,
+        'ORB_PROPERTIES__SATURN_ENABLE': False,
+    })
 
     with patch.dict(flask_app.config, {'LOGIN_DISABLED': True}):
         with patch('indi_allsky.flask.views.current_user') as mock_user:
@@ -913,10 +1006,68 @@ def test_ajax_config_view_success_and_reload(flask_app, config_db):
             mock_user.username = 'admin'
             # Mock send_allsky_map_ping success
             with patch('indi_allsky.allsky_map.send_allsky_map_ping', return_value=(True, 'OK')):
-                res = client.post('/indi-allsky/ajax/config?camera_id=1', json=valid_payload)
+                with patch('indi_allsky.overlay.countryFlagCache._prepare_cache'):
+                    res = client.post('/indi-allsky/ajax/config?camera_id=1', json=valid_payload)
                 assert res.status_code == 200
                 data = res.get_json()
                 assert 'Saved new config' in data['success-message']
+
+        # The Config page must reload the persisted flag and its placement,
+        # otherwise its next browser save silently resets the flag settings.
+        with patch('indi_allsky.flask.views.current_user') as mock_user:
+            mock_user.is_admin = True
+            mock_user.username = 'admin'
+            page = client.get('/indi-allsky/config?camera_id=1')
+        assert page.status_code == 200
+        page_html = page.get_data(as_text=True)
+        assert re.search(r'<option(?=[^>]*value="AU")(?=[^>]*selected)[^>]*>', page_html)
+        assert re.search(r'<option(?=[^>]*value="top-right")(?=[^>]*selected)[^>]*>', page_html)
+        assert 'value="123"' in page_html
+        assert 'value="456"' in page_html
+        assert 'value="1,3"' in page_html
+        assert re.search(r'<input\b(?=[^>]*id="IMAGE_LABEL_LOCATION_TEXT")(?=[^>]*\bchecked\b)[^>]*>', page_html)
+
+        checkbox_values = {
+            'SUN': False,
+            'MOON': True,
+            'MERCURY': False,
+            'VENUS': True,
+            'MARS': False,
+            'JUPITER': True,
+            'SATURN': False,
+        }
+        for body, checked in checkbox_values.items():
+            field = f'ORB_PROPERTIES__{body}_ENABLE'
+            checkbox = re.search(
+                rf'<input\b(?=[^>]*(?:id|name)="{field}")(?=[^>]*\bchecked\b)[^>]*>',
+                page_html,
+            )
+            if checked:
+                assert checkbox, f'{field} should be checked after reload'
+            else:
+                assert not checkbox, f'{field} should be unchecked after reload'
+
+        # Confirm the browser's next save retains the same flag settings.
+        config_template = (
+            Path(__file__).resolve().parents[3]
+            / 'indi_allsky' / 'flask' / 'templates' / 'config.html'
+        ).read_text(encoding='utf-8')
+        field_names = config_template.split('const field_names = [', 1)[1].split('];', 1)[0]
+        assert "'IMAGE_LABEL_GROUPS_DISABLED'" in field_names
+
+        checkbox_field_names = config_template.split('const checkbox_field_names = [', 1)[1].split('];', 1)[0]
+        for body in ('SUN', 'MOON', 'MERCURY', 'VENUS', 'MARS', 'JUPITER', 'SATURN'):
+            assert f"'ORB_PROPERTIES__{body}_ENABLE'" in checkbox_field_names
+        for field in ('COUNTRY_FLAG', 'COUNTRY_FLAG_POSITION', 'COUNTRY_FLAG_X', 'COUNTRY_FLAG_Y'):
+
+            assert f"'{field}'" in field_names
+
+        with patch('indi_allsky.flask.views.current_user') as mock_user:
+            mock_user.is_admin = True
+            mock_user.username = 'admin'
+            with patch('indi_allsky.overlay.countryFlagCache._prepare_cache'):
+                res_again = client.post('/indi-allsky/ajax/config?camera_id=1', json=valid_payload)
+        assert res_again.status_code == 200
 
         # Mock send_allsky_map_ping warning
         valid_payload['ALLSKYMAP__ENABLE'] = True
@@ -1098,3 +1249,192 @@ def test_ajax_indiserver_change_view(flask_app, config_db, tmp_path):
     finally:
         if service_file.exists():
             service_file.unlink()
+
+def test_country_flag_config_survives_save_reload_and_resave(flask_app, config_db):
+    """Keep flag selection and placement intact when Config is reopened and saved again."""
+    client = flask_app.test_client()
+    payload = get_base_payload()
+    # Use plain labels here: the save endpoint validates template fields,
+    # and this test is about flag persistence rather than template formatting.
+    payload.update({
+        'IMAGE_LABEL_TEMPLATE': 'AllSky',
+        'WEB_STATUS_TEMPLATE': 'AllSky',
+        'YOUTUBE__TITLE_TEMPLATE': 'AllSky',
+        'S3UPLOAD__URL_TEMPLATE': 'https://example.com/file',
+        'ADSB__AIRCRAFT_LABEL_TEMPLATE': 'Aircraft',
+        'SATELLITE_TRACK__SAT_LABEL_TEMPLATE': 'Satellite',
+        'TEMP_SENSOR__A_TITLE_TEMPLATE': 'Temp',
+        'TEMP_SENSOR__B_TITLE_TEMPLATE': 'Temp',
+        'TEMP_SENSOR__C_TITLE_TEMPLATE': 'Temp',
+        'TEMP_SENSOR__D_TITLE_TEMPLATE': 'Temp',
+        'TEMP_SENSOR__E_TITLE_TEMPLATE': 'Temp',
+        'TEMP_SENSOR__F_TITLE_TEMPLATE': 'Temp',
+    })
+    payload.update({
+        'COUNTRY_FLAG': 'AU',
+        'COUNTRY_FLAG_POSITION': 'top-right',
+        'COUNTRY_FLAG_X': 123,
+        'COUNTRY_FLAG_Y': 456,
+        'LOGO_OVERLAY_X': 234,
+        'LOGO_OVERLAY_Y': 345,
+    })
+
+    with patch.dict(flask_app.config, {'LOGIN_DISABLED': True}):
+        with patch('indi_allsky.flask.views.current_user') as mock_user:
+            mock_user.is_admin = True
+            mock_user.username = 'admin'
+            with patch('indi_allsky.overlay.countryFlagCache._prepare_cache'):
+                with patch('indi_allsky.allsky_map.send_allsky_map_ping', return_value=(True, 'OK')):
+                    first_save = client.post(
+                        '/indi-allsky/ajax/config?camera_id=1',
+                        json=payload,
+                    )
+                assert first_save.status_code == 200
+
+            config_page = client.get('/indi-allsky/config?camera_id=1')
+            assert config_page.status_code == 200
+            html = config_page.get_data(as_text=True)
+
+            # Reopening Config must restore the saved values, or the next browser
+            # save would silently replace them with the form's defaults.
+            assert re.search(r'<option(?=[^>]*value="AU")(?=[^>]*selected)[^>]*>', html)
+            assert re.search(r'<option(?=[^>]*value="top-right")(?=[^>]*selected)[^>]*>', html)
+            assert re.search(r'name="COUNTRY_FLAG_X"[^>]*value="123"', html)
+            assert re.search(r'name="COUNTRY_FLAG_Y"[^>]*value="456"', html)
+            assert re.search(r'name="LOGO_OVERLAY_X"[^>]*value="234"', html)
+            assert re.search(r'name="LOGO_OVERLAY_Y"[^>]*value="345"', html)
+
+            # The browser serializes only fields listed in config.html. Keep all
+            # flag placement fields in that allowlist so they survive another save.
+            config_template = (
+                Path(__file__).resolve().parents[3]
+                / 'indi_allsky' / 'flask' / 'templates' / 'config.html'
+            ).read_text()
+            field_names = config_template.split('const field_names = [', 1)[1].split('];', 1)[0]
+            for field in (
+                'COUNTRY_FLAG',
+                'COUNTRY_FLAG_POSITION',
+                'COUNTRY_FLAG_X',
+                'COUNTRY_FLAG_Y',
+                'LOGO_OVERLAY_X',
+                'LOGO_OVERLAY_Y',
+            ):
+                assert f"'{field}'" in field_names
+
+            with patch('indi_allsky.overlay.countryFlagCache._prepare_cache'):
+                with patch('indi_allsky.allsky_map.send_allsky_map_ping', return_value=(True, 'OK')):
+                    second_save = client.post(
+                        '/indi-allsky/ajax/config?camera_id=1',
+                        json=payload,
+                    )
+            assert second_save.status_code == 200
+
+
+def test_country_flag_cache_worker_retries_transient_download_failure(monkeypatch):
+    from indi_allsky.overlay import countryFlagCache
+
+    attempts = []
+    delays = []
+
+    class FakeFlagOverlay:
+        def __init__(self, config):
+            assert config == {'VARLIB_FOLDER': '/tmp/varlib'}
+
+        def prepare_cache(self, country):
+            attempts.append(country)
+            return len(attempts) == 2
+
+    monkeypatch.setattr(countryFlagCache, 'IndiAllskyCountryFlagOverlay', FakeFlagOverlay)
+    monkeypatch.setattr(countryFlagCache.time, 'sleep', delays.append)
+
+    assert countryFlagCache._prepare_cache('AU', '/tmp/varlib') is True
+    assert attempts == ['AU', 'AU']
+    assert delays == [5]
+
+
+def test_country_flag_cache_worker_deduplicates_inflight(monkeypatch, tmp_path):
+    from indi_allsky.overlay import countryFlagCache
+
+    started = []
+
+    class FakeThread:
+        def __init__(self, target, args, name, daemon):
+            self.target = target
+            self.args = args
+            started.append(self)
+
+        def start(self):
+            return None
+
+    monkeypatch.setattr(countryFlagCache.threading, 'Thread', FakeThread)
+
+    first = countryFlagCache.start_country_flag_cache_worker('AU', tmp_path)
+    duplicate = countryFlagCache.start_country_flag_cache_worker('AU', tmp_path)
+
+    assert first is started[0]
+    assert duplicate is None
+    assert len(started) == 1
+
+    # Completion releases the key so a later retry/save can start a new worker.
+    monkeypatch.setattr(countryFlagCache, '_prepare_cache', lambda country, folder: True)
+    assert countryFlagCache._run_worker(*first.args) is True
+
+    retry = countryFlagCache.start_country_flag_cache_worker('AU', tmp_path)
+    assert retry is started[1]
+    assert len(started) == 2
+
+
+def test_preview_flag_cache_helper_queues_only_missing_flags(monkeypatch):
+    from indi_allsky.overlay import countryFlagCache
+
+    queued = []
+
+    class FakeFlagOverlay:
+        def __init__(self, config):
+            assert config == {'VARLIB_FOLDER': '/tmp/varlib'}
+
+        def cache_is_valid(self, country):
+            return country == 'NZ'
+
+    monkeypatch.setattr(countryFlagCache, 'IndiAllskyCountryFlagOverlay', FakeFlagOverlay)
+    monkeypatch.setattr(
+        countryFlagCache,
+        'start_country_flag_cache_worker',
+        lambda country, folder: queued.append((country, folder)),
+    )
+
+    assert countryFlagCache.ensure_country_flag_cache('NZ', '/tmp/varlib') is False
+    assert countryFlagCache.ensure_country_flag_cache('AU', '/tmp/varlib') is True
+    assert queued == [('AU', '/tmp/varlib')]
+
+
+def test_json_image_processing_flag_cache_status_is_lightweight(flask_app, config_db):
+    client = flask_app.test_client()
+
+    class FakeFlagOverlay:
+        def __init__(self, config):
+            assert config == {'VARLIB_FOLDER': '/tmp/varlib'}
+
+        def cache_is_valid(self, country):
+            return country == 'AU'
+
+    with patch.dict(flask_app.config, {'LOGIN_DISABLED': True}):
+        with patch(
+            'indi_allsky.flask.views.JsonImageProcessingView.cameraSetup',
+            autospec=True,
+            side_effect=lambda view, camera_id, include_sunset=True: setattr(
+                view, 'indi_allsky_config', {'VARLIB_FOLDER': '/tmp/varlib'},
+            ),
+        ):
+            with patch('indi_allsky.flask.views.IndiAllskyCountryFlagOverlay', FakeFlagOverlay):
+                response = client.post(
+                    '/indi-allsky/js/processing',
+                    json={
+                        'FLAG_CACHE_STATUS_ONLY': True,
+                        'CAMERA_ID': 1,
+                        'COUNTRY_FLAG': 'AU',
+                    },
+                )
+
+    assert response.status_code == 200
+    assert response.get_json() == {'ready': True}

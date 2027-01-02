@@ -495,8 +495,11 @@ def test_before_request_check_oidc_session_lifecycle(mock_app):
 
                                 check_fn = check_oidc_session
 
-                            # Execute the check function
-                            result = check_fn()
+                            # Keep the clock fixed so the activity timestamp cannot
+                            # cross a second boundary while this test is running.
+                            with patch('time.time', return_value=now_ts):
+                                result = check_fn()
+
                             assert result is None
                             assert flask_session.get('oidc_last_active') == now_ts
 

@@ -2,44 +2,104 @@ import time
 import io
 import cv2
 import logging
+import hashlib
+import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from collections import OrderedDict
+from urllib.parse import urlsplit
+from .overlay_constants import (
+    IMAGE_OVERLAY_DEFAULT_LOAD_INTERVAL_SECONDS, IMAGE_OVERLAY_DEFAULT_FILE_TYPE,
+    IMAGE_OVERLAY_DEFAULT_DIMENSION_PX, IMAGE_OVERLAY_DEFAULT_X_OFFSET_PX,
+    IMAGE_OVERLAY_DEFAULT_Y_OFFSET_PX, IMAGE_OVERLAY_JPEG_FILE_TYPE,
+)
 
 logger = logging.getLogger('indi_allsky')
 
 
+# Remote image I/O is shared across ImageProcessor instances and never blocks
+# apply(), which runs in both preview and capture processing.
+_IMAGE_OVERLAY_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix='image-overlay')
+_IMAGE_OVERLAY_CACHE_LOCK = threading.Lock()
+_IMAGE_OVERLAY_CACHE = OrderedDict()
+_IMAGE_OVERLAY_WORKERS = set()
+_IMAGE_OVERLAY_CACHE_MAX_ENTRIES = 8
+_IMAGE_OVERLAY_RETRY_COOLDOWN_SECONDS = 60
+_IMAGE_OVERLAY_RETRY_AFTER = {}
+
+
 class IndiAllSkyImageOverlay(object):
+    """Fetch, cache, position, and composite the configured remote image overlay.
+
+    Remote requests are rate-limited by LOAD_INTERVAL; apply() only composites
+    the most recently loaded image and reports its rendered image-space bounds.
+    """
+
+    REQUEST_TIMEOUT_SECONDS = 10
+    MAX_DOWNLOAD_BYTES = 5 * 1024 * 1024
 
     def __init__(self, config):
         self.config = config
 
-        self.load_interval = self.config.get('IMAGE_OVERLAY', {}).get('LOAD_INTERVAL', 600)
+        self.load_interval = self.config.get('IMAGE_OVERLAY', {}).get('LOAD_INTERVAL', IMAGE_OVERLAY_DEFAULT_LOAD_INTERVAL_SECONDS)
 
-        # can support multiple image overlays
         self.images_dict = {
             'a' : {
                 'data'     : None,
                 'url'      : self.config.get('IMAGE_OVERLAY', {}).get('A_URL', ''),
-                'image_file_type' : self.config.get('IMAGE_OVERLAY', {}).get('A_IMAGE_FILE_TYPE', 'jpg'),
+                'image_file_type' : self.config.get('IMAGE_OVERLAY', {}).get('A_IMAGE_FILE_TYPE', IMAGE_OVERLAY_DEFAULT_FILE_TYPE),
                 'username' : self.config.get('IMAGE_OVERLAY', {}).get('A_USERNAME', ''),
                 'password' : self.config.get('IMAGE_OVERLAY', {}).get('A_PASSWORD', ''),
-                'width'    : self.config.get('IMAGE_OVERLAY', {}).get('A_WIDTH', 250),
-                'height'   : self.config.get('IMAGE_OVERLAY', {}).get('A_HEIGHT', 250),
-                'x'        : self.config.get('IMAGE_OVERLAY', {}).get('A_X', 300),
-                'y'        : self.config.get('IMAGE_OVERLAY', {}).get('A_Y', -300),
+                'width'    : self.config.get('IMAGE_OVERLAY', {}).get('A_WIDTH', IMAGE_OVERLAY_DEFAULT_DIMENSION_PX),
+                'height'   : self.config.get('IMAGE_OVERLAY', {}).get('A_HEIGHT', IMAGE_OVERLAY_DEFAULT_DIMENSION_PX),
+                'x'        : self.config.get('IMAGE_OVERLAY', {}).get('A_X', IMAGE_OVERLAY_DEFAULT_X_OFFSET_PX),
+                'y'        : self.config.get('IMAGE_OVERLAY', {}).get('A_Y', IMAGE_OVERLAY_DEFAULT_Y_OFFSET_PX),
             },
         }
 
 
-        self.next_load_time = time.time()  # load immediately
-
-        self._timeout = 10
+        self._timeout = self.REQUEST_TIMEOUT_SECONDS
+        self.last_bounds = None
 
 
     def apply(self, image_data):
+        """Composite cached overlays in place and record the final image bounds."""
+        self.last_bounds = None
+        cache_key = self._cache_key()
         now_time = time.time()
+        worker_to_start = False
+        with _IMAGE_OVERLAY_CACHE_LOCK:
+            cached = _IMAGE_OVERLAY_CACHE.get(cache_key)
+            if cached:
+                self.images_dict['a']['data'] = cached[0]
+                cache_age = now_time - cached[1]
+                _IMAGE_OVERLAY_CACHE.move_to_end(cache_key)
+            else:
+                cache_age = self.load_interval
 
-        if now_time >= self.next_load_time:
-            self.next_load_time = now_time + self.load_interval
-            self.load_image()
+            retry_after = _IMAGE_OVERLAY_RETRY_AFTER.get(cache_key, 0)
+            if (cache_age >= self.load_interval and now_time >= retry_after
+                    and cache_key not in _IMAGE_OVERLAY_WORKERS):
+                _IMAGE_OVERLAY_WORKERS.add(cache_key)
+                worker_to_start = True
+
+        if worker_to_start:
+            previous_data = self.images_dict['a']['data']
+            try:
+                future = _IMAGE_OVERLAY_EXECUTOR.submit(self.load_image)
+            except Exception:
+                logger.exception('Unable to schedule image overlay background refresh')
+                with _IMAGE_OVERLAY_CACHE_LOCK:
+                    _IMAGE_OVERLAY_WORKERS.discard(cache_key)
+                    _IMAGE_OVERLAY_RETRY_AFTER[cache_key] = (
+                        time.time() + _IMAGE_OVERLAY_RETRY_COOLDOWN_SECONDS
+                    )
+                    while len(_IMAGE_OVERLAY_RETRY_AFTER) > _IMAGE_OVERLAY_CACHE_MAX_ENTRIES:
+                        _IMAGE_OVERLAY_RETRY_AFTER.pop(next(iter(_IMAGE_OVERLAY_RETRY_AFTER)))
+            else:
+                future.add_done_callback(
+                    lambda completed: self._cache_loaded_image(cache_key, previous_data, completed, self)
+                )
 
 
         image_height, image_width = image_data.shape[:2]
@@ -52,69 +112,142 @@ class IndiAllSkyImageOverlay(object):
 
             overlay_height, overlay_width = image_dict['data'].shape[:2]
 
-            # calculate coordinates
-            if image_dict['x'] < 0:
-                x = image_width + image_dict['x']  # negative
-            else:
-                x = image_dict['x']
+            # Negative coordinates are measured from the far image edge. Clip
+            # any remaining overflow at the source and destination boundaries.
+            x = image_width + image_dict['x'] if image_dict['x'] < 0 else image_dict['x']
+            y = image_height + image_dict['y'] if image_dict['y'] < 0 else image_dict['y']
 
-            if image_dict['y'] < 0:
-                y = image_height + image_dict['y']  # negative
-            else:
-                y = image_dict['y']
-
-
-            # sanity check coordinates
-            if x + overlay_width > image_width:
+            if overlay_width <= image_width and x + overlay_width > image_width:
                 x = image_width - overlay_width
+            elif overlay_width > image_width:
+                x = 0
 
-            if y + overlay_height > image_height:
+            if overlay_height <= image_height and y + overlay_height > image_height:
                 y = image_height - overlay_height
+            elif overlay_height > image_height:
+                y = 0
 
+            source_x = max(0, -x)
+            source_y = max(0, -y)
+            destination_x = max(0, x)
+            destination_y = max(0, y)
+            visible_width = min(overlay_width - source_x, image_width - destination_x)
+            visible_height = min(overlay_height - source_y, image_height - destination_y)
 
-            if image_dict['data'].shape[2] == 4:
+            if visible_width <= 0 or visible_height <= 0:
+                continue
+
+            # Bounds describe only pixels that are actually composited.
+            self.last_bounds = (destination_x, destination_y, visible_width, visible_height)
+            overlay_crop = image_dict['data'][
+                source_y:source_y + visible_height,
+                source_x:source_x + visible_width,
+            ]
+            image_crop = image_data[
+                destination_y:destination_y + visible_height,
+                destination_x:destination_x + visible_width,
+            ]
+
+            if overlay_crop.shape[2] == 4:
                 # data is PNG with alpha mask
                 import numpy
 
-                # extract are where overlay is to be applied
-                image_crop = image_data[
-                    y:y + overlay_height,
-                    x:x + overlay_width,
-                ]
-
-
-                overlay_bgr = image_dict['data'][:, :, :3]
-                overlay_alpha = (image_dict['data'][:, :, 3] / 255).astype(numpy.float32)
-
+                overlay_bgr = overlay_crop[:, :, :3]
+                overlay_alpha = (overlay_crop[:, :, 3] / 255).astype(numpy.float32)
                 alpha_mask = numpy.dstack((overlay_alpha, overlay_alpha, overlay_alpha))
-
-                # apply alpha mask
                 image_crop = (image_crop * (1 - alpha_mask) + overlay_bgr * alpha_mask).astype(numpy.uint8)
-
-
-                # add overlayed area back to image
                 image_data[
-                    y:y + overlay_height,
-                    x:x + overlay_width,
+                    destination_y:destination_y + visible_height,
+                    destination_x:destination_x + visible_width,
                 ] = image_crop
             else:
-                # normal 3 channel image
-
-                # add image overlay
+                # Replace the destination region when the source has no alpha channel.
                 image_data[
-                    y:y + overlay_height,
-                    x:x + overlay_width,
-                ] = image_dict['data']
+                    destination_y:destination_y + visible_height,
+                    destination_x:destination_x + visible_width,
+                ] = overlay_crop
 
+
+    def _cache_key(self):
+        """Return a stable key for the remote asset and its decode settings."""
+        image_config = self.config.get('IMAGE_OVERLAY', {})
+        transfer_config = self.config.get('FILETRANSFER', {})
+        key_data = {
+            'url': image_config.get('A_URL', ''),
+            'type': image_config.get('A_IMAGE_FILE_TYPE', IMAGE_OVERLAY_DEFAULT_FILE_TYPE),
+            'username': image_config.get('A_USERNAME', ''),
+            'password': image_config.get('A_PASSWORD', ''),
+            'width': image_config.get('A_WIDTH', IMAGE_OVERLAY_DEFAULT_DIMENSION_PX),
+            'height': image_config.get('A_HEIGHT', IMAGE_OVERLAY_DEFAULT_DIMENSION_PX),
+            'force_ipv4': transfer_config.get('FORCE_IPV4', False),
+            'force_ipv6': transfer_config.get('FORCE_IPV6', False),
+            'curl_options': transfer_config.get('LIBCURL_OPTIONS', {}),
+        }
+        encoded = json.dumps(key_data, sort_keys=True, default=str).encode('utf-8')
+        return hashlib.sha256(encoded).hexdigest()
+
+    @staticmethod
+    def _cache_loaded_image(cache_key, previous_data, future, overlay_instance):
+        """Publish a completed refresh and release its worker slot atomically."""
+        try:
+            future.result()
+            image_data = overlay_instance.images_dict['a']['data']
+        except Exception:
+            logger.exception('Image overlay background refresh failed')
+            image_data = None
+
+        with _IMAGE_OVERLAY_CACHE_LOCK:
+            try:
+                if image_data is None or image_data is previous_data:
+                    _IMAGE_OVERLAY_RETRY_AFTER[cache_key] = (
+                        time.time() + _IMAGE_OVERLAY_RETRY_COOLDOWN_SECONDS
+                    )
+                    while len(_IMAGE_OVERLAY_RETRY_AFTER) > _IMAGE_OVERLAY_CACHE_MAX_ENTRIES:
+                        _IMAGE_OVERLAY_RETRY_AFTER.pop(next(iter(_IMAGE_OVERLAY_RETRY_AFTER)))
+                else:
+                    _IMAGE_OVERLAY_RETRY_AFTER.pop(cache_key, None)
+                    _IMAGE_OVERLAY_CACHE[cache_key] = (image_data, time.time())
+                    _IMAGE_OVERLAY_CACHE.move_to_end(cache_key)
+                    while len(_IMAGE_OVERLAY_CACHE) > _IMAGE_OVERLAY_CACHE_MAX_ENTRIES:
+                        _IMAGE_OVERLAY_CACHE.popitem(last=False)
+            finally:
+                # Keep the key active until the cache or retry state is visible.
+                _IMAGE_OVERLAY_WORKERS.discard(cache_key)
+
+    @staticmethod
+    def _is_supported_url(url):
+        """Accept HTTP(S) URLs and local file URLs configured by an administrator."""
+        try:
+            parsed_url = urlsplit(str(url or '').strip())
+        except ValueError:
+            return False
+
+        scheme = parsed_url.scheme.lower()
+        if scheme in ('http', 'https'):
+            return bool(parsed_url.hostname)
+        if scheme == 'file':
+            return parsed_url.netloc in ('', 'localhost') and parsed_url.path.startswith('/')
+        return False
 
     def load_image(self):
+        """Fetch an administrator-configured HTTP(S) or local-file overlay outside capture.
+
+        Private and loopback destinations are intentionally allowed for trusted
+        observatory LAN sources. Only administrators can save these URLs through
+        the configuration view, so this is an administrator trust boundary,
+        not a general-purpose URL fetch endpoint. Redirects remain HTTP(S), and
+        connection, total-time and response-size limits apply to each download.
+        """
         import pycurl
 
         for image_dict in self.images_dict.values():
-            client = pycurl.Curl()
+            url = str(image_dict['url'] or '').strip()
+            if not self._is_supported_url(url):
+                logger.error('Image overlay URL must use HTTP, HTTPS, or a local file URL')
+                return
+            parsed_url = urlsplit(url)
 
-            # deprecated: will be replaced by PROTOCOLS_STR
-            client.setopt(pycurl.PROTOCOLS, pycurl.PROTO_HTTP | pycurl.PROTO_HTTPS | pycurl.PROTO_FILE)
+            client = pycurl.Curl()
 
             client.setopt(pycurl.CONNECTTIMEOUT, int(self._timeout))
 
@@ -140,16 +273,22 @@ class IndiAllSkyImageOverlay(object):
                 # Options are validated in web config
 
                 if k.startswith('#'):
-                    # comment
                     continue
 
                 if k.startswith('CURLOPT_'):
-                    # remove CURLOPT_ prefix
                     k = k[8:]
 
                 curlopt = getattr(pycurl, k)
                 client.setopt(curlopt, v)
 
+            # Apply this after custom options so redirects cannot switch to
+            # local-file or other non-HTTP protocols.
+            allowed_protocols = pycurl.PROTO_HTTP | pycurl.PROTO_HTTPS | pycurl.PROTO_FILE
+            client.setopt(pycurl.PROTOCOLS, allowed_protocols)
+            if hasattr(pycurl, 'REDIR_PROTOCOLS'):
+                client.setopt(pycurl.REDIR_PROTOCOLS, pycurl.PROTO_HTTP | pycurl.PROTO_HTTPS)
+            client.setopt(pycurl.CONNECTTIMEOUT, int(self._timeout))
+            client.setopt(pycurl.TIMEOUT, int(self._timeout))
 
             if image_dict['username']:
                 client.setopt(pycurl.USERPWD, '{0:s}:{1:s}'.format(image_dict['username'], image_dict['password']))
@@ -162,7 +301,13 @@ class IndiAllSkyImageOverlay(object):
 
 
             f_image = io.BytesIO()
-            client.setopt(pycurl.WRITEDATA, f_image)
+
+            def write_image_chunk(chunk):
+                if f_image.tell() + len(chunk) > self.MAX_DOWNLOAD_BYTES:
+                    raise ValueError('Image overlay download exceeds size limit')
+                return f_image.write(chunk)
+
+            client.setopt(pycurl.WRITEFUNCTION, write_image_chunk)
 
 
             try:
@@ -194,6 +339,8 @@ class IndiAllSkyImageOverlay(object):
             http_error = client.getinfo(pycurl.RESPONSE_CODE)
             if http_error >= 400:
                 logger.error('HTTP return code: %d', http_error)
+                client.close()
+                f_image.close()
                 return
 
 
@@ -201,7 +348,7 @@ class IndiAllSkyImageOverlay(object):
 
 
             f_image.seek(0)  # rewind file
-            if image_dict['image_file_type'] in ('jpg',):
+            if image_dict['image_file_type'] == IMAGE_OVERLAY_JPEG_FILE_TYPE:
                 import simplejpeg
 
                 try:

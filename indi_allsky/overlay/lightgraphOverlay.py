@@ -17,6 +17,11 @@ logger = logging.getLogger('indi_allsky')
 
 
 class IndiAllSkyLightgraphOverlay(object):
+    """Generate and composite the daily Sun/Moon altitude lightgraph.
+
+    The generated graph is cached between scheduled refreshes; apply() scales
+    and clamps it to the target image and returns the actual rendered bounds.
+    """
 
     top_border = 0
     text_area_height = 50
@@ -48,13 +53,13 @@ class IndiAllSkyLightgraphOverlay(object):
 
 
     def apply(self, image_data):
+        """Draw the cached graph in place and return its clamped (x, y, w, h)."""
         now = time.time()
 
         if now > self.next_generate:
             self.lightgraph = self.generate()
 
 
-        #lightgraph_overlay_start = time.time()
 
         lightgraph = self.lightgraph.copy()
 
@@ -80,7 +85,6 @@ class IndiAllSkyLightgraphOverlay(object):
         ],
             dtype=numpy.int32,
         )
-        #logger.info(now_tri)
 
 
         cv2.fillPoly(
@@ -190,9 +194,6 @@ class IndiAllSkyLightgraphOverlay(object):
             else:
                 # pillow is default
                 image_crop = self.drawText_pillow(image_crop)
-        else:
-            pass
-            #logger.warning('Lightgraph labels disabled')
 
 
         # add overlayed lightgraph area back to image
@@ -201,13 +202,14 @@ class IndiAllSkyLightgraphOverlay(object):
             crop_x1:crop_x2,
         ] = image_crop
 
+        # Return the final, clamped rectangle (including border and label area).
+        return (crop_x1, crop_y1, new_lightgraph_width, new_lightgraph_height)
 
-        #lightgraph_overlay_elapsed_s = time.time() - lightgraph_overlay_start
-        #logger.warning('Lightgraph Overlay processing in %0.4f s', lightgraph_overlay_elapsed_s)
+
 
 
     def generate(self):
-        #generate_start = time.time()
+        """Build the next daily graph from the configured observer position."""
 
 
         now = datetime.now()
@@ -279,10 +281,6 @@ class IndiAllSkyLightgraphOverlay(object):
 
                 lightgraph_list.append(self.mapColor(norm, color_1, color_2))
 
-        #logger.info(lightgraph_list)
-
-        #generate_elapsed_s = time.time() - generate_start
-        #logger.warning('Generate lightgraph in %0.4f s', generate_elapsed_s)
 
 
         lightgraph = numpy.array([lightgraph_list], dtype=numpy.uint8)

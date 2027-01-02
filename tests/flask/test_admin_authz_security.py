@@ -33,6 +33,7 @@ from indi_allsky.flask.models import (  # noqa: E402
     IndiAllSkyDbStateTable,
     IndiAllSkyDbUserTable,
 )
+from indi_allsky.flask.views import _image_overlay_preview_config  # noqa: E402
 
 
 @pytest.fixture
@@ -139,6 +140,53 @@ def _login(client, username, password):
         '/indi-allsky/login',
         json={'USERNAME': username, 'PASSWORD': password, 'NEXT': ''},
     )
+
+
+
+def test_image_overlay_preview_overrides_are_admin_only_and_credentials_are_bound_to_url():
+    saved = {
+        'IMAGE_OVERLAY': {
+            'ENABLE': True,
+            'A_URL': 'https://camera.example/image.jpg',
+            'A_IMAGE_FILE_TYPE': 'jpg',
+            'A_WIDTH': 250,
+            'A_HEIGHT': 250,
+            'A_X': 10,
+            'A_Y': 20,
+            'A_USERNAME': 'saved-user',
+            'A_PASSWORD': 'saved-secret',
+            'A_PASSWORD_E': 'encrypted-secret',
+        },
+    }
+    attacker_request = {
+        'IMAGE_OVERLAY__A_URL': 'https://attacker.example/image.png',
+        'IMAGE_OVERLAY__A_IMAGE_FILE_TYPE': 'png',
+        'IMAGE_OVERLAY__A_WIDTH': 999,
+        'IMAGE_OVERLAY__A_HEIGHT': 999,
+        'IMAGE_OVERLAY__A_X': 1,
+        'IMAGE_OVERLAY__A_Y': 2,
+        'IMAGE_OVERLAY__A_USERNAME': 'attacker',
+        'IMAGE_OVERLAY__A_PASSWORD': 'attacker-secret',
+    }
+
+    viewer_config = _image_overlay_preview_config(
+        saved,
+        attacker_request,
+        allow_overrides=False,
+    )
+    assert viewer_config == saved['IMAGE_OVERLAY']
+
+    changed_destination = _image_overlay_preview_config(
+        saved,
+        attacker_request,
+        allow_overrides=True,
+    )
+    assert changed_destination['A_URL'] == 'https://attacker.example/image.png'
+    assert changed_destination['A_USERNAME'] == ''
+    assert changed_destination['A_PASSWORD'] == ''
+    assert changed_destination['A_PASSWORD_E'] == ''
+    assert changed_destination['A_WIDTH'] == 999
+    assert changed_destination['A_X'] == 1
 
 
 def test_ws_control_rejects_non_admin_and_secret_key(admin_env):

@@ -1,5 +1,6 @@
 """Tests for extended timelapse, image processing, astropanel, and config view branches."""
 
+import base64
 import datetime
 from datetime import timedelta, timezone
 import io
@@ -10,7 +11,9 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import ephem
+import numpy as np
 from passlib.hash import argon2
+from PIL import Image
 import pytest
 from flask import session
 from flask_login import login_user
@@ -67,6 +70,8 @@ from indi_allsky.flask.views import (
     TimelapseImageView,
     TimelapseVideoView,
     UserInfoView,
+    _image_overlay_preview_config,
+    _scale_preview_example,
 )
 from indi_allsky.flask.forms import (
     IndiAllskyConfigForm,
@@ -84,6 +89,22 @@ def _always_valid(self):
 
 def _always_invalid(self):
     return False
+
+
+@pytest.mark.parametrize('size', [(3096, 2078), (1548, 1039), (1936, 1096), (1000, 3000)])
+def test_scale_preview_example_fits_camera_frame_without_distortion(size):
+    example = np.zeros((1096, 1936, 3), dtype=np.uint8)
+    example[448:648, 868:1068] = 255  # centred square
+    scaled = _scale_preview_example(example, *size)
+    assert scaled.shape[:2] == (size[1], size[0])
+
+    rows, columns = np.where(scaled[:, :, 0] > 127)
+    square_width = columns.max() - columns.min() + 1
+    square_height = rows.max() - rows.min() + 1
+    assert abs(square_width - square_height) <= 2
+    assert abs(square_width - 200 * max(size[0] / 1936, size[1] / 1096)) <= 2
+    assert abs((columns.min() + columns.max()) / 2 - size[0] / 2) <= 2
+    assert abs((rows.min() + rows.max()) / 2 - size[1] / 2) <= 2
 
 
 def test_status_latest_base_view_branches(flask_app, system_db):
@@ -541,7 +562,6 @@ def test_json_image_processing_view_extended(flask_app, system_db):
 
     with tempfile.NamedTemporaryFile(suffix='.fits') as f_tmp:
         from astropy.io import fits
-        import numpy as np
         hdu = fits.PrimaryHDU(data=np.ones((50, 50), dtype=np.uint16) * 100)
         hdu.header['EXPTIME'] = 10.0
         hdu.header['GAIN'] = 100.0
@@ -555,6 +575,87 @@ def test_json_image_processing_view_extended(flask_app, system_db):
                 with patch.object(IndiAllSkyDbFitsImageTable, 'getLocalOrCachedPath', return_value=Path(f_tmp.name)):
                     res = view.dispatch_request()
                     assert res.status_code == 200
+
+        # Exercise the actual JPEG-backed composition preview endpoint. Its
+        # ImageProcessor position array must include the RA/DEC slots consumed
+        # by the shared production processing pipeline.
+        preview_payload = dict(
+            payload,
+            OVERLAY_PREVIEW=True,
+            IMAGE_OVERLAY__A_URL='https://attacker.example/image.png',
+            IMAGE_OVERLAY__A_USERNAME='attacker',
+            IMAGE_OVERLAY__A_PASSWORD='attacker-secret',
+        )
+        overlay_request_seen = {}
+
+        def capture_preview_overlay_credentials(overlay):
+            overlay_request_seen.update(overlay.images_dict['a'])
+
+        with flask_app.test_request_context(method='POST', json=preview_payload):
+            view = JsonImageProcessingView()
+            view.indi_allsky_config['IMAGE_OVERLAY'].update({
+                'ENABLE': True,
+                'A_URL': 'https://saved.example/image.jpg',
+                'A_USERNAME': 'saved-user',
+                'A_PASSWORD': 'saved-secret',
+            })
+            login_user(user)
+            with patch.object(IndiAllskyImageProcessingForm, 'validate', _always_valid), \
+                 patch('indi_allsky.flask.views._can_save_standard_configuration', return_value=False), \
+                 patch('indi_allsky.flask.views._image_overlay_preview_config', wraps=_image_overlay_preview_config) as overlay_config_mock, \
+                 patch('indi_allsky.overlay.imageOverlay.IndiAllSkyImageOverlay.load_image', autospec=True, side_effect=capture_preview_overlay_credentials):
+                res = view.dispatch_request()
+                assert res.status_code == 200
+                assert res.get_json()['preview_source'] == 'example'
+                assert overlay_config_mock.call_args.kwargs['allow_overrides'] is False
+                assert overlay_request_seen['url'] == 'https://saved.example/image.jpg'
+                assert overlay_request_seen['username'] == 'saved-user'
+                assert overlay_request_seen['password'] == 'saved-secret'
+
+        # Unsaved text-group visibility must reach the preview renderer.
+        for disabled, expected_groups in (('', {'text_1', 'text_2'}), ('0', {'text_2'})):
+            group_payload = dict(
+                payload,
+                OVERLAY_PREVIEW=True,
+                RUN_DETECTION=False,
+                IMAGE_LABEL_SYSTEM='opencv',
+                IMAGE_LABEL_TEMPLATE='# xy:15,15\nFirst\n# xy:15,200\nSecond',
+                IMAGE_LABEL_GROUPS_DISABLED=disabled,
+            )
+            with flask_app.test_request_context(method='POST', json=group_payload):
+                view = JsonImageProcessingView()
+                login_user(user)
+                with patch.object(IndiAllskyImageProcessingForm, 'validate', _always_valid):
+                    res = view.dispatch_request()
+                    assert res.status_code == 200
+                    assert set(res.get_json()['overlay_bounds']['label_groups']) == expected_groups
+
+        # The preview uses the camera's own pixel coordinates, including binning,
+        # and keeps the example's native size when the camera size is unknown.
+        for camera_size, binning, expected_size in (
+                ((3096, 2078), 1, [3096, 2078]),
+                ((3096, 2078), 2, [1548, 1039]),
+                ((None, None), 1, [1936, 1096]),
+        ):
+            system_db.width, system_db.height = camera_size
+            db.session.commit()
+            size_payload = dict(
+                payload, OVERLAY_PREVIEW=True, RUN_DETECTION=False, MOON_OVERLAY__ENABLE=True,
+                MOON_OVERLAY__X=1000, MOON_OVERLAY__Y=700, IMAGE_LABEL_SYSTEM='',
+                # Raw-image processing would turn the finished example photo black.
+                NIGHT_CONTRAST_ENHANCE=True, CONTRAST_ENHANCE_16BIT=True, CCD_BIT_DEPTH=14,
+            )
+            with flask_app.test_request_context(method='POST', json=size_payload):
+                view = JsonImageProcessingView()
+                view.indi_allsky_config['CCD_CONFIG'] = {'NIGHT': {'GAIN': 100.0, 'BINNING': binning}}
+                login_user(user)
+                with patch.object(IndiAllskyImageProcessingForm, 'validate', _always_valid):
+                    result = view.dispatch_request().get_json()
+                assert [result['image_width'], result['image_height']] == expected_size
+                assert result['overlay_bounds']['moon'][:2] == [1000, 700]
+                with Image.open(io.BytesIO(base64.b64decode(result['image_b64']))) as preview:
+                    assert list(preview.size) == expected_size
+                    assert 20 < np.asarray(preview.convert('L')).mean() < 120
 
 
 def test_notification_and_user_info_views_extended(flask_app, system_db):

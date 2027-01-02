@@ -22,9 +22,29 @@ from passlib.hash import argon2
 from .. import constants
 from .. import asi676mc
 from .. import asi676mc_calibration
+from ..overlay.countryFlagChoices import (
+    COUNTRY_FLAG_CHOICES, COUNTRY_FLAG_DEFAULT_POSITION, COUNTRY_FLAG_POSITION_CHOICES,
+)
+from ..overlay.overlay_constants import IMAGE_OVERLAY_SUPPORTED_FILE_TYPE_CHOICES
 
 from flask_wtf import FlaskForm
 from wtforms import IntegerField
+
+
+class OptionalIntegerField(IntegerField):
+    """Treat unset JSON coordinates as empty optional integer values."""
+
+    def process_data(self, value):
+        if value is None or value in ('', 'None'):
+            self.data = None
+            return
+        super().process_data(value)
+
+    def process_formdata(self, valuelist):
+        if not valuelist or valuelist[0] is None or valuelist[0] in ('', 'None'):
+            self.data = None
+            return
+        super().process_formdata(valuelist)
 from wtforms import FloatField
 from wtforms import BooleanField
 from wtforms import SelectField
@@ -40,6 +60,16 @@ from wtforms.validators import DataRequired
 from wtforms.validators import NumberRange
 #from wtforms.validators import regexp as validator_regexp
 from wtforms.validators import ValidationError
+
+
+class OptionalNumberRange(NumberRange):
+    """Apply NumberRange only when an optional field has a value."""
+
+    def __call__(self, form, field):
+        if field.data is None:
+            return
+        super().__call__(form, field)
+
 from markupsafe import Markup
 
 from sqlalchemy import extract
@@ -982,6 +1012,7 @@ def IMAGE_LABEL_TEMPLATE_validator(form, field):
         'tiangong_next_h'   : 0.0,
         'tiangong_next_alt' : 0.0,
         'location'     : 'here',
+        'install_location' : 'here',
         'kpindex'      : 0.0,
         'ovation_max'  : 0,
         'aurora_mag_bt' : 0.0,
@@ -4178,10 +4209,7 @@ class IndiAllskyConfigForm(FlaskForm):
         ('1080', '1080x1080'),
     )
 
-    IMAGE_OVERLAY__IMAGE_FILE_TYPE_choices = (
-        ('jpg', 'JPEG'),
-        ('png', 'PNG'),
-    )
+    IMAGE_OVERLAY__IMAGE_FILE_TYPE_choices = IMAGE_OVERLAY_SUPPORTED_FILE_TYPE_CHOICES
 
     YOUTUBE__PRIVACY_STATUS_choices = (
         ('private', 'Private'),
@@ -4751,6 +4779,14 @@ class IndiAllskyConfigForm(FlaskForm):
     DETECT_MASK                      = StringField('Detection Mask', validators=[DETECT_MASK_validator])
     DETECT_DRAW                      = BooleanField('Mark Detections on Image')
     LOGO_OVERLAY                     = StringField('Logo Overlay', validators=[LOGO_OVERLAY_validator])
+    IMAGE_LABEL_GROUPS_DISABLED      = StringField('Disabled Image Label Groups')
+    IMAGE_LABEL_LOCATION_TEXT        = BooleanField('Show Location as Text')
+    LOGO_OVERLAY_X                   = IntegerField('Logo Overlay X', default=0)
+    LOGO_OVERLAY_Y                   = IntegerField('Logo Overlay Y', default=0)
+    COUNTRY_FLAG                     = SelectField('Country Flag (optional)', choices=COUNTRY_FLAG_CHOICES, default='')
+    COUNTRY_FLAG_POSITION            = SelectField('Country Flag Position', choices=COUNTRY_FLAG_POSITION_CHOICES, default=COUNTRY_FLAG_DEFAULT_POSITION)
+    COUNTRY_FLAG_X                   = OptionalIntegerField('Country Flag X', validators=[OptionalNumberRange(min=0)], widget=NumberInput(min=0, step=1))
+    COUNTRY_FLAG_Y                   = OptionalIntegerField('Country Flag Y', validators=[OptionalNumberRange(min=0)], widget=NumberInput(min=0, step=1))
     SQM_ROI_X1                       = IntegerField('SQM ROI x1', validators=[SQM_ROI_validator])
     SQM_ROI_Y1                       = IntegerField('SQM ROI y1', validators=[SQM_ROI_validator])
     SQM_ROI_X2                       = IntegerField('SQM ROI x2', validators=[SQM_ROI_validator])
@@ -5011,6 +5047,13 @@ class IndiAllskyConfigForm(FlaskForm):
     CARDINAL_DIRS__PIL_FONT_SIZE     = IntegerField('Font Size (pillow)', validators=[DataRequired(), TEXT_PROPERTIES__PIL_FONT_SIZE_validator])
     CARDINAL_DIRS__OUTLINE_CIRCLE    = BooleanField('Image Circle Outline')
     ORB_PROPERTIES__MODE             = SelectField('Orb Mode', choices=ORB_PROPERTIES__MODE_choices, validators=[DataRequired(), ORB_PROPERTIES__MODE_validator])
+    ORB_PROPERTIES__SUN_ENABLE      = BooleanField('Show Sun')
+    ORB_PROPERTIES__MOON_ENABLE      = BooleanField('Show Moon')
+    ORB_PROPERTIES__MERCURY_ENABLE      = BooleanField('Show Mercury')
+    ORB_PROPERTIES__VENUS_ENABLE      = BooleanField('Show Venus')
+    ORB_PROPERTIES__MARS_ENABLE      = BooleanField('Show Mars')
+    ORB_PROPERTIES__JUPITER_ENABLE      = BooleanField('Show Jupiter')
+    ORB_PROPERTIES__SATURN_ENABLE      = BooleanField('Show Saturn')
     ORB_PROPERTIES__RADIUS           = IntegerField('Orb Radius', validators=[DataRequired(), ORB_PROPERTIES__RADIUS_validator])
     ORB_PROPERTIES__SUN_COLOR        = StringField('Sun Orb Color (r,g,b)', validators=[DataRequired(), RGB_COLOR_validator])
     ORB_PROPERTIES__MOON_COLOR       = StringField('Moon Orb Color (r,g,b)', validators=[DataRequired(), RGB_COLOR_validator])

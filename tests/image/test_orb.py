@@ -104,6 +104,67 @@ def test_remap(base_config):
     assert gen.remap(100.0, 0.0, 100.0, 0.0, 50.0) == 50.0
 
 
+@pytest.mark.parametrize(
+    ('draw_method', 'position_method'),
+    [
+        ('drawOrbsHourAngle_opencv', 'getOrbHourAngleXY'),
+        ('drawOrbsAzimuth_opencv', 'getOrbAzimuthXY'),
+        ('drawOrbsAltitude_opencv', 'getOrbAltitudeXY'),
+    ],
+)
+@pytest.mark.parametrize(
+    ('sun_enabled', 'moon_enabled', 'expected_markers'),
+    [(True, True, 2), (False, True, 1), (True, False, 1), (False, False, 0)],
+)
+def test_sun_and_moon_markers_are_independent(
+    base_config, draw_method, position_method, sun_enabled, moon_enabled, expected_markers,
+):
+    base_config['ORB_PROPERTIES']['SUN_ENABLE'] = sun_enabled
+    base_config['ORB_PROPERTIES']['MOON_ENABLE'] = moon_enabled
+    gen = IndiAllskyOrbGenerator(base_config)
+    setattr(gen, position_method, MagicMock(return_value=(10, 10)))
+    gen.drawEdgeCircle_opencv = MagicMock()
+    gen.drawEdgeLine_opencv = MagicMock()
+
+    getattr(gen, draw_method)(
+        np.zeros((200, 200, 3), dtype=np.uint8),
+        datetime.datetime(2026, 1, 1, 12, 0, 0),
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+    )
+
+    assert gen.drawEdgeCircle_opencv.call_count == expected_markers
+    expected_keys = [key for enabled, key in ((sun_enabled, 'sun'), (moon_enabled, 'moon')) if enabled]
+    assert [call.args[3] for call in gen.drawEdgeCircle_opencv.call_args_list] == expected_keys
+
+
+
+def test_sun_disabled_suppresses_twilight_lines(base_config):
+    base_config['ORB_PROPERTIES']['SUN_ENABLE'] = False
+    gen = IndiAllskyOrbGenerator(base_config)
+    img = np.zeros((200, 200, 3), dtype=np.uint8)
+
+    with patch('indi_allsky.overlay.orb.cv2.line') as draw_line:
+        gen.drawEdgeLine_opencv(img, (0, 100), [0, 255, 0])
+
+    draw_line.assert_not_called()
+
+
+def test_sun_enabled_keeps_twilight_lines(base_config):
+    base_config['ORB_PROPERTIES']['SUN_ENABLE'] = True
+    gen = IndiAllskyOrbGenerator(base_config)
+    img = np.zeros((200, 200, 3), dtype=np.uint8)
+
+    with patch('indi_allsky.overlay.orb.cv2.line') as draw_line:
+        gen.drawEdgeLine_opencv(img, (0, 100), [0, 255, 0])
+
+    # The first call draws the black outline; the second draws the coloured tick.
+    assert draw_line.call_count == 2
+    assert draw_line.call_args_list[0].kwargs['color'] == (0, 0, 0)
+    assert draw_line.call_args_list[1].kwargs['color'] == (0, 255, 0)
+
+
 def test_draw_edge_circle_and_line(base_config):
     img = np.zeros((200, 200, 3), dtype=np.uint8)
     gen = IndiAllskyOrbGenerator(base_config)
@@ -377,3 +438,21 @@ def test_draw_orbs_azimuth_exceptions(base_config):
         obs.next_rising.side_effect = ephem.AlwaysUpError
         obs.next_setting.side_effect = ephem.NeverUpError
         gen.drawOrbsAzimuth_opencv(img, utcnow, obs, sun, moon)
+
+
+
+def test_orb_marker_bounds_are_recorded_and_reset(base_config):
+    gen = IndiAllskyOrbGenerator(base_config)
+    image = np.zeros((100, 120, 3), dtype=np.uint8)
+
+    gen.drawEdgeCircle_opencv(image, (20, 30), gen.sun_color_bgr, 'sun')
+    gen.drawEdgeCircle_opencv(image, (80, 60), gen.moon_color_bgr, 'moon')
+
+    assert gen.last_bounds['sun'] == [10, 20, 21, 21]
+    assert gen.last_bounds['moon'] == [70, 50, 21, 21]
+
+    # Ticks on opposite edges must not grow the marker to the whole image,
+    # which would leave the composition editor no free place to drop anything.
+    gen.drawEdgeLine_opencv(image, (0, 40), [0, 255, 0])
+    gen.drawEdgeLine_opencv(image, (120, 90), [0, 255, 0])
+    assert gen.last_bounds['sun'] == [10, 20, 21, 21]

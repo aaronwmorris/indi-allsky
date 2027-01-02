@@ -200,6 +200,7 @@ def _label_processor(config, sensors_temp_av, sensors_user_av, night_av):
     import ast
     import io
     import logging
+    import re
     from collections import defaultdict
     from fractions import Fraction
     from multiprocessing import Array
@@ -214,10 +215,13 @@ def _label_processor(config, sensors_temp_av, sensors_user_av, night_av):
     ) or (isinstance(node, ast.FunctionDef) and node.name in (
         'astrometric_data', 'camera_sqm_raw_mag', 'get_image_label', 'get_extra_text',
         'get_adsb_aircraft_text', 'get_satellite_tracking_text',
+        '_filter_disabled_image_label_groups', '_remove_disabled_celestial_fields',
+        '_show_location_as_text',
     ))]
     namespace = dict(
         constants=constants, Fraction=Fraction, Path=Path, io=io, math=math, logger=logging.getLogger('indi_allsky'),
     )
+    namespace['get_install_location'] = lambda: ''
     exec(compile(ast.Module(body=[cls], type_ignores=[]), 'processing-label-methods', 'exec'), namespace)
 
     processor = namespace['ImageProcessor']()
