@@ -4852,6 +4852,13 @@ class ImageProcessor(object):
 
 
     def _load_logo_overlay(self, image, binning):
+        """Load the logo and fit it to the image canvas (width × height pixels).
+
+        Binning first scales the source logo dimensions to (width / binning,
+        height / binning). If that does not match the image canvas, the artwork
+        is fitted proportionally and placed on a transparent, canvas-sized image
+        so logo placement uses the correct image coordinates.
+        """
         logo_overlay = self.config.get('LOGO_OVERLAY', '')
 
         if not logo_overlay:
