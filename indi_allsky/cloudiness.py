@@ -629,7 +629,13 @@ class CloudinessTracker:
     @staticmethod
     def _calculate_star_index(settings, clear_star_reference, star_count, is_night,
                               star_detection_success, sun_altitude, moon_altitude):
-        """Calculate the night-only camera source when its observing conditions are valid."""
+        """Calculate the night-only camera source when its observing conditions are valid.
+
+        Star counts are used only when the Sun is at least 12 degrees below
+        the horizon (sun altitude <= -12 degrees) and the Moon is below the
+        horizon. This avoids using detections during brighter twilight, when
+        sky brightness can make the star count unreliable.
+        """
         try:
             stars_are_reliable = (
                 all(not isinstance(value, bool) and math.isfinite(value)
