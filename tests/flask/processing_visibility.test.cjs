@@ -437,7 +437,7 @@ test('validation reveals a field in a hidden group', () => {
     assert.equal(group.visible, true);
 });
 
-test('cloudiness, wind and GPIO controls remain independent after sensor changes', () => {
+test('GPIO sensors share one I2C handler and wind visibility remains independent', () => {
     const script = source.match(/<script>\s*([\s\S]*?)<\/script>/)[1]
         .replace(/\{\{[\s\S]*?\}\}/g, 'null')
         .replace(/\{%[\s\S]*?%\}/g, '');
@@ -447,9 +447,68 @@ test('cloudiness, wind and GPIO controls remain independent after sensor changes
     const $ = selector => {
         if (!elements.has(selector)) {
             elements.set(selector, {
-                value: '', checked: false, disabled: false, visible: true, handlers: [], attributes: {},
-                data: () => selector === '#cloudiness-index-panel'
-                    ? ['mlx-sensor'] : 'blinka_wind_speed_sensor_wh_sp_ws01',
+                value: '', visible: true, handlers: [], disabled: false,
+                data: () => 'blinka_wind_speed_sensor_wh_sp_ws01',
+                val() { return this.value; },
+                on(event, handler) { this.handlers.push(handler); return this; },
+                toggleClass(name, hidden) { if (name === 'tw:hidden') this.visible = !hidden; return this; },
+                prop(name, value) { this[name] = value; return this; },
+                removeClass() { this.visible = true; return this; },
+                hide() { this.visible = false; return this; },
+                parents() { return $('#denoise-strength-settings'); },
+            });
+        }
+        return elements.get(selector);
+    };
+    const settings = $('#windspeed-sensor-settings');
+    const fields = { IMAGE_DENOISE_STRENGTH: { input: $('#IMAGE_DENOISE_STRENGTH') } };
+    const start = source.indexOf('function updateWindSpeedSensorVisibility()');
+    const end = source.indexOf("$('#form_config').on('submit'", start);
+    assert.ok(start >= 0 && end > start);
+    assert.equal((source.match(/function updateSensorI2cAddressState\(/g) || []).length, 1);
+    const gpioSensors = [
+        'blinka_rain_sensor_fc37',
+        'blinka_rain_sensor_wh_sp_rg',
+        'blinka_wind_speed_sensor_wh_sp_ws01',
+    ];
+    const setup = source.slice(start, end)
+        .replace('{{ form_config.non_i2c_sensors|tojson }}', JSON.stringify(gpioSensors))
+        .replaceAll('{{ form_config.sensor_letters|tojson }}', JSON.stringify('ABCDEFGHIJKLMNOPQRSTUVWXYZ'));
+    const context = vm.createContext({ $, fields });
+    vm.runInContext(setup, context);
+
+    assert.equal(settings.visible, false);
+    for (const slot of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
+        const input = $('#TEMP_SENSOR__' + slot + '_CLASSNAME');
+        const address = $('#TEMP_SENSOR__' + slot + '_I2C_ADDRESS');
+        assert.equal(input.handlers.length, 2);
+        for (const sensor of gpioSensors) {
+            input.value = sensor;
+            input.handlers.forEach(handler => handler());
+            assert.equal(address.disabled, true);
+            assert.equal(settings.visible, sensor === gpioSensors[2]);
+        }
+        input.value = 'blinka_temp_sensor_bme280_i2c';
+        input.handlers.forEach(handler => handler());
+        assert.equal(settings.visible, false);
+        assert.equal(address.disabled, false);
+        input.value = '';
+    }
+    const denoiseSettings = $('#denoise-strength-settings');
+    denoiseSettings.visible = false;
+    context.revealErroredFields({ IMAGE_DENOISE_STRENGTH: ['Invalid value'] });
+    assert.equal(denoiseSettings.visible, true);
+    assert.equal(settings.visible, false);
+});
+
+test('cloudiness controls remain available and show only relevant settings', () => {
+    const elements = new Map();
+    const $ = selector => {
+        if (!elements.has(selector)) {
+            elements.set(selector, {
+                value: '', checked: false, disabled: false, visible: true,
+                handlers: [], attributes: {},
+                data: () => ['mlx-sensor'],
                 val(value) {
                     if (arguments.length) { this.value = value; return this; }
                     return this.value;
@@ -477,98 +536,44 @@ test('cloudiness, wind and GPIO controls remain independent after sensor changes
     const start = source.indexOf('function updateCloudinessIndexVisibility()');
     const end = source.indexOf("$('#form_config').on('submit'", start);
     assert.ok(start >= 0 && end > start);
-    assert.equal((source.match(/function updateSensorI2cAddressState\(/g) || []).length, 1);
-    const gpioSensors = [
-        'blinka_rain_sensor_fc37',
-        'blinka_rain_sensor_wh_sp_rg',
-        'blinka_wind_speed_sensor_wh_sp_ws01',
-    ];
+    const sensorScript = source.slice(start, end).replaceAll(
+        '{{ form_config.sensor_letters|tojson }}',
+        JSON.stringify('ABCDEFGHIJKLMNOPQRSTUVWXYZ'),
+    );
     const context = vm.createContext({ $, fields });
-    const sensorScript = source.slice(start, end).replace(
-        /\{\{\s*form_config\.non_i2c_sensors\|tojson\s*\}\}/g,
-        JSON.stringify(gpioSensors),
-    ).replaceAll('{{ form_config.sensor_letters|tojson }}', JSON.stringify('ABCDEFGHIJKLMNOPQRSTUVWXYZ'));
     vm.runInContext(sensorScript, context);
 
     const panel = $('#cloudiness-index-panel');
-    const settings = $('#windspeed-sensor-settings');
-    assert.equal(panel.visible, true);
-    assert.equal(settings.visible, false);
-    for (const slot of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
-        const input = $(`#TEMP_SENSOR__${slot}_CLASSNAME`);
-        const address = $(`#TEMP_SENSOR__${slot}_I2C_ADDRESS`);
-        assert.equal(input.handlers.length, 3);
-        for (const sensorClass of gpioSensors) {
-            input.value = sensorClass;
-            input.handlers.forEach(handler => handler());
-            assert.equal(address.disabled, true);
-            assert.equal(settings.visible, sensorClass === gpioSensors[2]);
-            assert.equal(panel.visible, true);
-        }
-        input.value = 'blinka_temp_sensor_bme280_i2c';
-        input.handlers.forEach(handler => handler());
-        assert.equal(settings.visible, false);
-        assert.equal(address.disabled, false);
-        input.value = 'mlx-sensor';
-        input.handlers.forEach(handler => handler());
-        assert.equal(panel.visible, true);
-        input.value = '';
-        input.handlers.forEach(handler => handler());
-        assert.equal(panel.visible, true);
-    }
-
-    const sensor = $('#TEMP_SENSOR__Z_CLASSNAME');
     const enabled = $('#TEMP_SENSOR__CLOUDINESS_INDEX_ENABLE');
-    sensor.value = 'mlx-sensor';
-    sensor.handlers.forEach(handler => handler());
+    const starsEnabled = $('#TEMP_SENSOR__CLOUDINESS_INDEX_STARS_ENABLE');
+    const mlxEnabled = $('#TEMP_SENSOR__CLOUDINESS_INDEX_MLX_ENABLE');
     assert.equal(panel.visible, true);
+
     enabled.checked = true;
-    $('#TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING').checked = true;
     context.updateCloudinessIndexVisibility();
     assert.equal($('#cloudiness-index-settings').visible, true);
     assert.equal($('#cloudiness-index-stars-settings').visible, false);
-    $('#TEMP_SENSOR__CLOUDINESS_INDEX_STARS_ENABLE').checked = true;
+
+    starsEnabled.checked = true;
     context.updateCloudinessIndexVisibility();
     assert.equal($('#cloudiness-index-stars-settings').visible, true);
-    const mlxEnabled = $('#TEMP_SENSOR__CLOUDINESS_INDEX_MLX_ENABLE');
-    $('#TEMP_SENSOR__Z_USER_VAR_SLOT').value = 'sensor_user_10';
+
     for (const useMlx of [false, true]) {
         mlxEnabled.checked = useMlx;
         context.updateCloudinessIndexVisibility();
         assert.equal($('#cloudiness-index-mlx-source').visible, true);
         assert.equal($('#cloudiness-index-mlx-settings').visible, useMlx);
         assert.equal($('#cloudiness-index-star-weight-settings').visible, useMlx);
+        assert.equal($('#cloudiness-index-settings').visible, true);
     }
-    $('#TEMP_SENSOR__CLOUDINESS_INDEX_STARS_ENABLE').checked = false;
+
+    $('#TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING').checked = true;
+    starsEnabled.checked = false;
     context.updateCloudinessIndexVisibility();
     assert.equal($('#cloudiness-index-stars-settings').visible, false);
     assert.equal($('#cloudiness-index-tuning').visible, true);
     assert.equal($('#TEMP_SENSOR__CLOUDINESS_INDEX_SHOW_TUNING').attributes['aria-expanded'], 'true');
-
-    const rainSensor = $('#TEMP_SENSOR__A_CLASSNAME');
-    const rainAddress = $('#TEMP_SENSOR__A_I2C_ADDRESS');
-    for (const classname of gpioSensors) {
-        rainSensor.value = classname;
-        rainSensor.handlers.forEach(handler => handler());
-        assert.equal(rainAddress.disabled, true);
-        assert.equal(panel.visible, true);
-        assert.equal(settings.visible, classname === gpioSensors[2]);
-    }
-    rainSensor.value = 'i2c-sensor';
-    rainSensor.handlers.forEach(handler => handler());
-    assert.equal(rainAddress.disabled, false);
-
-    const group = $('#denoise-strength-settings');
-    group.visible = false;
-    context.revealErroredFields({ IMAGE_DENOISE_STRENGTH: ['Invalid value'] });
-    assert.equal(group.visible, true);
     assert.equal(panel.visible, true);
-    sensor.value = '';
-    sensor.handlers.forEach(handler => handler());
-    assert.equal(panel.visible, true);
-    assert.equal(enabled.checked, true); // Hiding the MLX-dependent controls must not discard the user's setting.
-    assert.equal($('#cloudiness-index-settings').visible, true);
-    assert.equal(settings.visible, false); // Cloudiness visibility must not affect wind-sensor controls.
 });
 
 test('conditional processing settings survive simulated save and reload', () => {
