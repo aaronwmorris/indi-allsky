@@ -632,9 +632,9 @@ class CloudinessTracker:
         """Calculate the night-only camera source when its observing conditions are valid.
 
         Star counts are used only when the Sun is at least 12 degrees below
-        the horizon (sun altitude <= -12 degrees) and the Moon is below the
-        horizon. This avoids using detections during brighter twilight, when
-        sky brightness can make the star count unreliable.
+        the horizon (nautical twilight or darker) and the Moon is below the
+        horizon. The -12 degree threshold may be tightened to -18 degrees
+        (astronomical night) if brighter twilight still affects reliability.
         """
         try:
             stars_are_reliable = (
