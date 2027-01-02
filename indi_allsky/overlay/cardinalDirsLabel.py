@@ -2,10 +2,13 @@ import math
 from pathlib import Path
 import numpy
 import cv2
-from PIL import Image
 from PIL import ImageFont
 from PIL import ImageDraw
 import logging
+
+from ..lowmem import bgr_to_pillow
+from ..lowmem import pillow_to_bgr
+
 
 logger = logging.getLogger('indi_allsky')
 
@@ -295,7 +298,7 @@ class IndiAllskyCardinalDirsLabel(object):
 
 
     def applyLabels_pillow(self, image, coord_dict):
-        img_rgb = Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
+        img_rgb = bgr_to_pillow(image)
         width, height  = img_rgb.size  # backwards from opencv
 
 
@@ -350,7 +353,7 @@ class IndiAllskyCardinalDirsLabel(object):
 
 
         # convert back to numpy array
-        return cv2.cvtColor(numpy.array(img_rgb), cv2.COLOR_RGB2BGR)
+        return pillow_to_bgr(img_rgb)
 
 
     def drawCircle(self, image):
@@ -512,7 +515,7 @@ class IndiAllskyCardinalDirsLabel(object):
 
 
     def panorama_label_pillow(self, image, coord_dict):
-        img_rgb = Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
+        img_rgb = bgr_to_pillow(image)
         width, height  = img_rgb.size  # backwards from opencv
 
 
@@ -567,5 +570,5 @@ class IndiAllskyCardinalDirsLabel(object):
 
 
         # convert back to numpy array
-        return cv2.cvtColor(numpy.array(img_rgb), cv2.COLOR_RGB2BGR)
+        return pillow_to_bgr(img_rgb)
 

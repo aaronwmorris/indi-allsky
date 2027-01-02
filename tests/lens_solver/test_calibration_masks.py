@@ -76,7 +76,7 @@ def test_browser_circle_tracks_cropped_photo_after_resize(processor_class, shape
     processor.config = dict(IMAGE_SCALE=scale, LENS_OFFSET_X=offset[0], LENS_OFFSET_Y=offset[1],
         IMAGE_CIRCLE_MASK=dict(DIAMETER=900, OPACITY=100, OUTLINE=False, BLUR=0),
         IMAGE_BORDER=dict(TOP=13, RIGHT=7, BOTTOM=3, LEFT=19))
-    processor.image = processor._generate_image_circle_mask(np.empty(shape), binning)*255
+    processor.image = np.dstack([processor._generate_image_circle_mask(np.empty(shape), binning)]*3)*255
     processor.scale_image()
     processor.add_border()
     height, width = processor.image.shape[:2]

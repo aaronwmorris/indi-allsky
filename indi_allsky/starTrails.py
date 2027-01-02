@@ -13,6 +13,8 @@ import tempfile
 import ephem
 import logging
 
+from .lowmem import apply_alpha
+from .lowmem import bgr_to_pillow
 from .stars import IndiAllSkyStars
 
 
@@ -278,7 +280,7 @@ class StarTrailGenerator(object):
             m_avg = adu
 
 
-        if m_avg < self.placeholder_adu:
+        if self.trail_count == 0 and m_avg < self.placeholder_adu:
             # placeholder should be the image with the lowest calculated ADU
             self.placeholder_image = image
             self.placeholder_adu = m_avg
@@ -345,11 +347,14 @@ class StarTrailGenerator(object):
                 self._image_circle_alpha_mask = self._generate_image_circle_mask(image)
 
 
-            image = (image * self._image_circle_alpha_mask).astype(numpy.uint8)
+            image = apply_alpha(image, self._image_circle_alpha_mask)
 
 
         ### Here is the magic
-        self.trail_image = cv2.max(self.trail_image, image)
+        cv2.max(self.trail_image, image, dst=self.trail_image)  # update in place
+
+        # placeholder is only used if there are no images in the star trail
+        self.placeholder_image = None
 
 
         # Star trail timelapse processing
@@ -488,7 +493,7 @@ class StarTrailGenerator(object):
         logger.warning('Creating star trail: %s', outfile_p)
         if self.config['IMAGE_FILE_TYPE'] in ('jpg', 'jpeg'):
             # opencv is faster, but we have exif data
-            img_rgb = Image.fromarray(cv2.cvtColor(self.trail_image, cv2.COLOR_BGR2RGB))
+            img_rgb = bgr_to_pillow(self.trail_image)
             img_rgb.save(str(outfile_p), quality=self.config['IMAGE_FILE_COMPRESSION']['jpg'], exif=jpeg_exif)
         elif self.config['IMAGE_FILE_TYPE'] in ('png',):
             #img_rgb = Image.fromarray(cv2.cvtColor(self.trail_image, cv2.COLOR_BGR2RGB))
@@ -593,9 +598,5 @@ class StarTrailGenerator(object):
             )
 
 
-        channel_alpha = (channel_mask / 255).astype(numpy.float32)
-
-        alpha_mask = numpy.dstack((channel_alpha, channel_alpha, channel_alpha))
-
-        return alpha_mask
+        return numpy.divide(channel_mask, 255, dtype=numpy.float32)  # single channel
 

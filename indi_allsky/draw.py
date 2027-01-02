@@ -3,6 +3,8 @@ import numpy
 import cv2
 import logging
 
+from .lowmem import apply_alpha
+
 
 logger = logging.getLogger('indi_allsky')
 
@@ -31,7 +33,7 @@ class IndiAllSkyDraw(object):
 
 
         # apply mask to image
-        data = (data * self._draw_alpha_mask_dict[binning]).astype(numpy.uint8)
+        data = apply_alpha(data, self._draw_alpha_mask_dict[binning])
 
 
         # flip image to draw text
@@ -119,9 +121,4 @@ class IndiAllSkyDraw(object):
         # set excluded area to 75% opacity
         alpha[alpha == 0] = 0.75
 
-        if len(image.shape) == 2:
-            # mono
-            return alpha
-
-        # color
-        return numpy.dstack((alpha, alpha, alpha))
+        return alpha  # single channel

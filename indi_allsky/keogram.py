@@ -190,11 +190,14 @@ class KeogramGenerator(object):
         #logger.info('New: %d x %d', recenter_width, recenter_height)
 
 
-        recenter_image = numpy.zeros([recenter_height, recenter_width, 3], dtype=numpy.uint8)
-        recenter_image[
-            int((recenter_height / 2) - (image_height / 2) + self.y_offset):int((recenter_height / 2) + (image_height / 2) + self.y_offset),
-            int((recenter_width / 2) - (image_width / 2) - self.x_offset):int((recenter_width / 2) + (image_width / 2) - self.x_offset),
-        ] = image  # recenter the image circle in the new image
+        if self.x_offset or self.y_offset:
+            recenter_image = numpy.zeros([recenter_height, recenter_width, 3], dtype=numpy.uint8)
+            recenter_image[
+                int((recenter_height / 2) - (image_height / 2) + self.y_offset):int((recenter_height / 2) + (image_height / 2) + self.y_offset),
+                int((recenter_width / 2) - (image_width / 2) - self.x_offset):int((recenter_width / 2) + (image_width / 2) - self.x_offset),
+            ] = image  # recenter the image circle in the new image
+        else:
+            recenter_image = image  # already centered, not modified below
 
 
         ### Draw a crosshair for reference
@@ -204,14 +207,7 @@ class KeogramGenerator(object):
         #raise Exception()
 
 
-        rotated_image = self.rotate(recenter_image)
-
-
-        rot_height, rot_width = rotated_image.shape[:2]
-        self.rotated_height = rot_height
-        self.rotated_width = rot_width
-
-        rotated_center_line = rotated_image[:, [int(rot_width / 2)]]
+        rotated_center_line = self.rotateCenterLine(recenter_image)
 
 
         if isinstance(self.keogram_data, type(None)):
@@ -388,7 +384,8 @@ class KeogramGenerator(object):
         return degrees, minutes, seconds
 
 
-    def rotate(self, image):
+    def rotateCenterLine(self, image):
+        # Only the vertical center line of the rotated image is needed for the keogram
         height, width = image.shape[:2]
         center_x = int(width / 2)
         center_y = int(height / 2)
@@ -404,9 +401,13 @@ class KeogramGenerator(object):
         rot[0, 2] += bound_w / 2 - center_x
         rot[1, 2] += bound_h / 2 - center_y
 
-        rotated = cv2.warpAffine(image, rot, (bound_w, bound_h))
+        self.rotated_height = bound_h
+        self.rotated_width = bound_w
 
-        return rotated
+        # shift the center line to the first column and only calculate that column
+        rot[0, 2] -= int(bound_w / 2)
+
+        return cv2.warpAffine(image, rot, (1, bound_h))
 
 
     def trimEdges(self, keogram):

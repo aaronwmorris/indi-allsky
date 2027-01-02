@@ -11,6 +11,8 @@ import numpy
 import logging
 
 from . import constants
+from .lowmem import apply_lut
+from .lowmem import row_chunks
 
 
 logger = logging.getLogger('indi_allsky')
@@ -45,20 +47,22 @@ class IndiAllskyScnr(object):
 
         #logger.warning('Applying SCNR additive mask')
 
-        b, g, r = cv2.split(scidata)
-
         data_max = 65535.0 if scidata.dtype == numpy.uint16 else 255.0
 
-        r_norm = r.astype(numpy.float32) / data_max
-        b_norm = b.astype(numpy.float32) / data_max
-        m = numpy.minimum(1.0, r_norm + b_norm)
+        out = scidata.copy()
+        for rows in row_chunks(scidata.shape[0]):
+            b, g, r = cv2.split(scidata[rows])
 
-        g_float = g.astype(numpy.float32)
-        g_new = g_float * (1.0 - self.amount * (1.0 - m))
+            r_norm = r.astype(numpy.float32) / data_max
+            b_norm = b.astype(numpy.float32) / data_max
+            m = numpy.minimum(1.0, r_norm + b_norm)
 
-        g = numpy.clip(g_new, 0, data_max).astype(scidata.dtype)
+            g_float = g.astype(numpy.float32)
+            g_new = g_float * (1.0 - self.amount * (1.0 - m))
 
-        return cv2.merge((b, g, r))
+            out[rows, :, 1] = numpy.clip(g_new, 0, data_max).astype(scidata.dtype)
+
+        return out
 
 
     def average_neutral(self, scidata):
@@ -69,18 +73,20 @@ class IndiAllskyScnr(object):
         #logger.warning('Applying SCNR average neutral')
 
 
-        b, g, r = cv2.split(scidata)
-
         #start = time.time()
 
-        # casting to uint16 (for uint8 data) to fix the magenta cast caused by overflows
-        m = numpy.add(r.astype(numpy.uint16), b.astype(numpy.uint16)) * 0.5
-        g = numpy.minimum(g, m.astype(numpy.uint8))
+        out = scidata.copy()
+        for rows in row_chunks(scidata.shape[0]):
+            b, g, r = cv2.split(scidata[rows])
+
+            # casting to uint16 (for uint8 data) to fix the magenta cast caused by overflows
+            m = numpy.add(r.astype(numpy.uint16), b.astype(numpy.uint16)) * 0.5
+            out[rows, :, 1] = numpy.minimum(g, m.astype(numpy.uint8))
 
         #elapsed_s = time.time() - start
         #logger.info('SCNR average neutral in %0.4f s', elapsed_s)
 
-        return cv2.merge((b, g, r))
+        return out
 
 
     def maximum_neutral(self, scidata):
@@ -158,7 +164,7 @@ class IndiAllskyScnr(object):
         b, g, r = cv2.split(scidata)
 
 
-        mtf_g = self._mtf_lut.take(g, mode='raise')
+        mtf_g = apply_lut(g, self._mtf_lut)
 
 
         #stretch_elapsed_s = time.time() - mtf_start

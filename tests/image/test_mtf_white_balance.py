@@ -5,7 +5,7 @@ import cv2
 import numpy
 import pytest
 
-from indi_allsky import constants
+from indi_allsky import constants, lowmem
 
 
 @pytest.fixture
@@ -16,7 +16,7 @@ def processor():
                if isinstance(node, ast.ClassDef) and node.name == 'ImageProcessor')
     cls.body = [node for node in cls.body if isinstance(node, ast.FunctionDef) and node.name in (
         'white_balance_mtf', '_white_balance_mtf', '_generate_white_balance_lut')]
-    namespace = dict(cv2=cv2, numpy=numpy, constants=constants)
+    namespace = dict(cv2=cv2, numpy=numpy, constants=constants, lowmem=lowmem)
     exec(compile(ast.Module(body=[cls], type_ignores=[]), 'processing-mtf-methods', 'exec'), namespace)
     obj = namespace['ImageProcessor']()
     obj.focus_mode = False
