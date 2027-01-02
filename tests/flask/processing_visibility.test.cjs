@@ -536,10 +536,9 @@ test('cloudiness controls remain available and show only relevant settings', () 
     const start = source.indexOf('function updateCloudinessIndexVisibility()');
     const end = source.indexOf("$('#form_config').on('submit'", start);
     assert.ok(start >= 0 && end > start);
-    const sensorScript = source.slice(start, end).replaceAll(
-        '{{ form_config.sensor_letters|tojson }}',
-        JSON.stringify('ABCDEFGHIJKLMNOPQRSTUVWXYZ'),
-    );
+    const sensorScript = source.slice(start, end)
+        .replaceAll('{{ form_config.sensor_letters|tojson }}', JSON.stringify('ABCDEFGHIJKLMNOPQRSTUVWXYZ'))
+        .replaceAll('{{ form_config.non_i2c_sensors|tojson }}', JSON.stringify([]));
     const context = vm.createContext({ $, fields });
     $('#TEMP_SENSOR__A_CLASSNAME').value = 'mlx-sensor';
     $('#TEMP_SENSOR__A_USER_VAR_SLOT').value = 'sensor_user_10';
