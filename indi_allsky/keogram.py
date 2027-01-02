@@ -611,7 +611,7 @@ class KeogramGenerator(object):
 
             if self.config['TEXT_PROPERTIES']['FONT_OUTLINE']:
                 draw.line(
-                    ((line_start[0] - 2, line_start[1] - 2), line_end),
+                    ((line_start[0] - 2), (line_start[1] - 2), line_end),
                     fill=(0, 0, 0),
                     width=self.line_thickness + 5,  # +4
                 )
